@@ -1,0 +1,8 @@
+node_modules/
+
+src/infraestructure/config/config.js
+
+package-lock.json
+*.env
+.env
+.vscode

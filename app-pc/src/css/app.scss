@@ -1,0 +1,14 @@
+// app global css in SCSS form
+.btn-modo-noche {
+  position: fixed;
+  top: 15%;
+  right: 10%;
+  z-index: 1;
+  color: #121212;
+  transition: 1s;
+}
+
+.btn-modo-noche:hover {
+  font-size: 1rem;
+  transition: 1s;
+}
