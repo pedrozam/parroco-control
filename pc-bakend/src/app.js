@@ -17,7 +17,7 @@ const familiaRoutes = require("./app/routes/comun_familiar.routes")
 const juzgadoRoutes = require("./app/routes/comun_juzgados.routes")
 const formularioRoutes = require("./app/routes/comun_formulario.routes")
 const documentosRoutes=require("./app/routes/documentos.routes")
-const flujoRoutes=require("./app/routes/comun_flujo.routes")
+const paginaPrincipalRoutes=require("./app/routes/pagina_principal.routes")
 
 const cors = require("cors")
 
@@ -55,7 +55,7 @@ app.use('/api/familia',familiaRoutes);
 app.use('/api/juzgados',juzgadoRoutes);
 app.use('/api/formulario',formularioRoutes);
 app.use('/api/documentos',documentosRoutes);
-app.use('/api/flujos',flujoRoutes);
+app.use('/api/principal', paginaPrincipalRoutes);
 
 
 

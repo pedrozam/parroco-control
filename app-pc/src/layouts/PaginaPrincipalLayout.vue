@@ -7,7 +7,7 @@
 
         <q-toolbar-title>
           <q-avatar style="width: 150px; height: 150px;">
-            <img src="src/assets/logo_pc_bo.png">
+            <img src="src/assets/logo_pc_bo.png"  alt="Logo">
           </q-avatar>
 
         </q-toolbar-title>
@@ -15,7 +15,7 @@
     </q-header>
 
     <q-drawer show-if-above v-model="leftDrawerOpen" side="left" behavior="desktop" bordered>
-      <!-- drawer content -->
+      <menus-pagina-principal/>
     </q-drawer>
 
     <q-page-container>
@@ -75,13 +75,25 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import {onMounted, ref} from 'vue'
+import MenusPaginaPrincipal from "components/menus/menusPaginaPrincipal.vue";
 const leftDrawerOpen = ref(false);
 const toggleLeftDrawer =() =>{
   leftDrawerOpen.value = !leftDrawerOpen.value
 }
+onMounted(() => {
+  window.addEventListener('beforeunload', handleBeforeUnload);
+})
 
+const handleBeforeUnload = (event) => {
+  const message = '¿Estás seguro de que deseas salir? Los cambios no guardados se perderán.';
+  event.returnValue = message; // Para la mayoría de los navegadores
+  return message; // Para algunos navegadores como Firefox
+};
 </script>
+
+
+
 <style scoped>
 .bg-dark {
   background-color: #1a1a1a; /* Color de fondo oscuro */
@@ -89,7 +101,5 @@ const toggleLeftDrawer =() =>{
 .text-white {
   color: white; /* Color del texto */
 }
-.q-footer {
-  padding: 16px; /* Ajusta el padding para que no ocupe mucho espacio */
-}
+
 </style>
