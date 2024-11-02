@@ -3,73 +3,42 @@
 
     <q-header elevated class="bg-white text-blue-grey">
       <q-toolbar>
-        <q-btn dense flat round icon="menu" @click="toggleLeftDrawer" />
+        <router-link to="/">
+          <img
+            :class="{ 'rotate': isRotated }"
+            @click="rotateImage"
+            src="/src/assets/pc_letras.jpeg"
+            alt="Logo"
+            style="width: 150px; margin: 0.5rem; cursor: pointer; transition: transform 0.5s;"
+          />
+        </router-link>
 
-        <q-toolbar-title>
-          <q-avatar style="width: 150px; height: 150px;">
-            <img src="src/assets/logo_pc_bo.png"  alt="Logo">
-          </q-avatar>
-
-        </q-toolbar-title>
+        <div style="margin-left: auto;">
+          <q-btn dense flat icon="person_add"  class="q-mx-sm" to="/pp/planes-precios"
+                 :label="isMobile ? '' : 'Suscríbete'" />
+          <q-btn dense flat icon="login" class="q-mx-sm" @click="onLogin"
+                 :label="isMobile ? '' : 'Entrar al sistema'" />
+          <q-btn dense flat round icon="menu" @click="toggleLeftDrawer" />
+        </div>
       </q-toolbar>
     </q-header>
 
-    <q-drawer show-if-above v-model="leftDrawerOpen" side="left" behavior="desktop" bordered>
-      <menus-pagina-principal/>
+    <q-drawer show-if-above v-model="leftDrawerOpen" side="right" behavior="desktop" bordered>
+      <img
+        src="/src/assets/logo_pc_bo.png"
+        alt="Logo"
+        style="width: 100%;"
+      />
+      <q-separator/>
+      <menus-pagina-principal
+        v-model:leftDrawerOpen="leftDrawerOpen"
+      />
     </q-drawer>
 
     <q-page-container>
       <router-view />
     </q-page-container>
-
-<!--    <q-footer style="background:#fff; opacity: 0.9; color:#1d1d1d; padding: 0.5rem; overflow: hidden; ">
-      <q-toolbar>
-        <q-toolbar-title>
-
-          <div> Copyright © 2024 Pedro Zambrana Rivera, Taller de Grado 2, Universidad Salesiana de Bolivia</div>
-        </q-toolbar-title>
-      </q-toolbar>
-    </q-footer>-->
-    <q-footer class="bg-dark text-white" padded>
-      <div class="q-gutter-md row">
-        <div class="col-2">
-          <q-list>
-            <q-item to="/link1" clickable>
-              <q-item-section>Link 1</q-item-section>
-            </q-item>
-            <q-item to="/link2" clickable>
-              <q-item-section>Link 2</q-item-section>
-            </q-item>
-          </q-list>
-        </div>
-
-        <div class="col-2">
-          <q-list>
-            <q-item to="/link3" clickable>
-              <q-item-section>Link 3</q-item-section>
-            </q-item>
-            <q-item to="/link4" clickable>
-              <q-item-section>Link 4</q-item-section>
-            </q-item>
-          </q-list>
-        </div>
-
-        <div class="col-2">
-          <q-list>
-            <q-item to="/link5" clickable>
-              <q-item-section>Link 5</q-item-section>
-            </q-item>
-            <q-item to="/link6" clickable>
-              <q-item-section>Link 6</q-item-section>
-            </q-item>
-          </q-list>
-        </div>
-      </div>
-
-      <div class="text-center q-mt-md q-mb-xs">
-        <p>Copyright © 2024 Pedro Zambrana Rivera, Taller de Grado 2, Universidad Salesiana de Bolivia</p>
-      </div>
-    </q-footer>
+    <footer-pagina-principal/>
 
   </q-layout>
 </template>
@@ -77,19 +46,50 @@
 <script setup>
 import {onMounted, ref} from 'vue'
 import MenusPaginaPrincipal from "components/menus/menusPaginaPrincipal.vue";
+import {useQuasar} from "quasar";
+import FooterPaginaPrincipal from "components/footers/FooterPaginaPrincipal.vue";
+const $q = useQuasar();
 const leftDrawerOpen = ref(false);
+const isMobile = ref(window.innerWidth < 600);
+const isRotated = ref(false);
 const toggleLeftDrawer =() =>{
   leftDrawerOpen.value = !leftDrawerOpen.value
 }
+const modoOscuro = ref($q.dark.isActive);
+
 onMounted(() => {
   window.addEventListener('beforeunload', handleBeforeUnload);
+  window.addEventListener('resize', () => {
+    isMobile.value = window.innerWidth < 600;
+  });
+  leftDrawerOpen.value=false;
 })
-
+const rotateImage = () => {
+  isRotated.value = !isRotated.value; // Alterna la rotación
+};
 const handleBeforeUnload = (event) => {
   const message = '¿Estás seguro de que deseas salir? Los cambios no guardados se perderán.';
   event.returnValue = message; // Para la mayoría de los navegadores
   return message; // Para algunos navegadores como Firefox
 };
+
+
+const toggleModoOscuro = () => {
+  modoOscuro.value = !modoOscuro.value;
+  $q.dark.set(modoOscuro.value);
+};
+
+const onSubscribe = () => {
+  // Lógica para suscribirse
+  console.log('Suscríbete');
+};
+
+const onLogin = () => {
+  // Lógica para entrar al sistema
+  console.log('Entrar al sistema');
+};
+
+
 </script>
 
 
@@ -101,5 +101,8 @@ const handleBeforeUnload = (event) => {
 .text-white {
   color: white; /* Color del texto */
 }
+.rotate {
+  transform: rotateY(360deg); /* Rotación vertical */
 
+}
 </style>

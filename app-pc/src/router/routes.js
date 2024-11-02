@@ -1,3 +1,4 @@
+import ppRoutes from "./ppRoutes";
 
 const routes = [
   {
@@ -6,6 +7,13 @@ const routes = [
     children: [
       { path: '', component: () => import('pages/IndexPage.vue') }
     ]
+  },
+
+  // Rutas principales de la aplicación para acceder a los diferentes módulos
+  {
+    path: "/pp",
+    component: () => import("layouts/PaginaPrincipalLayout.vue"),
+    children: [...ppRoutes],
   },
 
   // Always leave this as last one,

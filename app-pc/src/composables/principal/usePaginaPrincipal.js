@@ -18,18 +18,18 @@ export default function (dat) {
   });
 
   const obtenerMenusPrincipal = async () => {
-    console.log($q);
-    //$q.loading.show();
-    const resp = await service.obtenerMenusPrincipal();
-    state.dataPrincipal.listMenu = resp.data;
-    $q.loading.hide();
 
-    $q.notify({
+
+    const resp = await service.obtenerMenusPrincipal();
+    state.dataPrincipal.listMenu = resp.datos;
+
+
+    /*$q.notify({
       message:
         "Datos obtenidos del sistema",
       color: "positive",
       icon: "done",
-    });
+    });*/
   };
 
 

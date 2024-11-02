@@ -1,3 +1,37 @@
+// src/css/app.scss o src/css/quasar.variables.scss
+* {
+  font-family: 'Poppins', sans-serif;
+}
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins/Poppins-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins/Poppins-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins/Poppins-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Poppins';
+  src: url('../assets/fonts/poppins/Poppins-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+}
+
+
+
 // app global css in SCSS form
 .btn-modo-noche {
   position: fixed;
@@ -11,4 +45,67 @@
 .btn-modo-noche:hover {
   font-size: 1rem;
   transition: 1s;
+}
+
+
+/*COLORES DEL MOSPA*/
+.bg1 {
+  background: #1b4a9b;
+}
+.bg2 {
+  background: #52cbbe;
+}
+.bg3 {
+  background: #abe4e4;
+}
+
+.c1 {
+  color: #1b4a9b;
+}
+.c2 {
+  color: #52cbbe;
+}
+.c3 {
+  color: #abe4e4;
+}
+
+//estilos de la pagina prinicipal
+
+.titulo-pp{
+  font-size: 1rem;
+  color: #1976D2;
+  text-align: center;
+  font-weight: bold;
+  transition: 2s;
+}
+
+.animated-title {
+  font-size: 2rem;
+  color: #33292a; /* Color azul */
+  text-align: center;
+  margin: 1rem;
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+}
+
+.animated-title::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  height: 5px;
+  width: 100%;
+  background: #5d5a5a; /* Color de la línea */
+  transform: translateX(-50%);
+  animation: slide 1s forwards; /* Animación */
+}
+
+@keyframes slide {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
 }
