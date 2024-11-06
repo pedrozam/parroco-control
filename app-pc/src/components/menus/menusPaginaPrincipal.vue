@@ -58,10 +58,7 @@ const router = useRouter();
 
 const { dataPrincipal, obtenerMenusPrincipal } = usePaginaPrincipal();
 const subMenu=ref([]);
-const props = defineProps({
-  leftDrawerOpen: Boolean,
-});
-const { leftDrawerOpen} = toRefs(props);
+const emit = defineEmits(["closeMenu"]);
 onMounted(() => {
   obtenerDatos();
 })
@@ -73,8 +70,9 @@ const obtenerDatos =async()=>{
 }
 
 
+
 const abrirMenu=(ruta)=>{
-  leftDrawerOpen.value=!leftDrawerOpen.value;
+  emit('closeMenu');
   router.push(ruta);
 
 }

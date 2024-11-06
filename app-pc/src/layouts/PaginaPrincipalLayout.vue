@@ -14,7 +14,20 @@
         </router-link>
 
         <div style="margin-left: auto;">
-          <q-btn dense flat icon="person_add"  class="q-mx-sm" to="/pp/planes-precios"
+          <q-btn
+            @click="toggleModoOscuro"
+            :icon="modoOscuro ? 'light_mode' : 'dark_mode'"
+            round
+            dense
+            flat
+            :class="{'q-btn-dark': modoOscuro, 'q-btn-light': !modoOscuro}"
+            style="font-size: 1rem; margin: 0 1rem 0 0;"
+          >
+            <q-tooltip>
+              {{ modoOscuro ? 'Modo claro' : 'Modo oscuro' }}
+            </q-tooltip>
+          </q-btn>
+          <q-btn dense flat icon="add_home_work"  class="q-mx-sm" @click="onSubscribe"
                  :label="isMobile ? '' : 'Suscríbete'" />
           <q-btn dense flat icon="login" class="q-mx-sm" @click="onLogin"
                  :label="isMobile ? '' : 'Entrar al sistema'" />
@@ -31,7 +44,8 @@
       />
       <q-separator/>
       <menus-pagina-principal
-        v-model:leftDrawerOpen="leftDrawerOpen"
+        @closeMenu="closeMenu"
+
       />
     </q-drawer>
 
@@ -48,10 +62,12 @@ import {onMounted, ref} from 'vue'
 import MenusPaginaPrincipal from "components/menus/menusPaginaPrincipal.vue";
 import {useQuasar} from "quasar";
 import FooterPaginaPrincipal from "components/footers/FooterPaginaPrincipal.vue";
+import {useRouter} from "vue-router";
 const $q = useQuasar();
 const leftDrawerOpen = ref(false);
 const isMobile = ref(window.innerWidth < 600);
 const isRotated = ref(false);
+const router = useRouter();
 const toggleLeftDrawer =() =>{
   leftDrawerOpen.value = !leftDrawerOpen.value
 }
@@ -81,15 +97,19 @@ const toggleModoOscuro = () => {
 
 const onSubscribe = () => {
   // Lógica para suscribirse
-  console.log('Suscríbete');
+  router.push('/pp/planes-precios');
+  leftDrawerOpen.value=false;
 };
 
 const onLogin = () => {
   // Lógica para entrar al sistema
-  console.log('Entrar al sistema');
+  router.push('/pp/login');
+  leftDrawerOpen.value=false;
 };
 
-
+const closeMenu=()=>{
+  leftDrawerOpen.value=false;
+}
 </script>
 
 

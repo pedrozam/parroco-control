@@ -39,6 +39,14 @@ export default [
       title: "Planes y precios",
     },
   },
+  {
+    path: "login",
+    component: () => import("pages/pagina_principal/LoginPage.vue"),
+    meta: {
+      requiresAuth: true,
+      title: "Entrar al sistema",
+    },
+  },
 
 
 ];
