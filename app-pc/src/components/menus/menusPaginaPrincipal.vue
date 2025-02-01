@@ -1,5 +1,4 @@
 <template>
-
   <div v-for="menu in dataPrincipal.listMenu" :key="menu.nro_menu">
     <q-expansion-item
       :icon="menu.icono"
@@ -9,7 +8,6 @@
       group="grupMenu"
       expand-separator
       default-closed
-
     >
       <div v-for="sm in dataPrincipal.listMenu" :key="sm.nro_menu">
         <q-item
@@ -53,28 +51,21 @@
 import {onMounted, ref, toRefs} from "vue";
 import usePaginaPrincipal from "src/composables/principal/usePaginaPrincipal";
 import {useRouter} from "vue-router";
-
 const router = useRouter();
-
 const { dataPrincipal, obtenerMenusPrincipal } = usePaginaPrincipal();
 const subMenu=ref([]);
 const emit = defineEmits(["closeMenu"]);
 onMounted(() => {
   obtenerDatos();
 })
-
 const obtenerDatos =async()=>{
   await obtenerMenusPrincipal();
   subMenu.value=dataPrincipal.value.listMenu;
-
 }
-
-
 
 const abrirMenu=(ruta)=>{
   emit('closeMenu');
   router.push(ruta);
-
 }
 
 </script>

@@ -33,10 +33,26 @@ export default [
   },
   {
     path: "tutoriales",
-    component: () => import("pages/pagina_principal/PlanesPreciosPage.vue"),
+    component: () => import("pages/pagina_principal/TutorialesPage.vue"),
     meta: {
       requiresAuth: true,
-      title: "Planes y precios",
+      title: "Tutoriales",
+    },
+  },
+  {
+    path: "noticias",
+    component: () => import("pages/pagina_principal/NoticiasPage.vue"),
+    meta: {
+      requiresAuth: true,
+      title: "Noticias",
+    },
+  },
+  {
+    path: "sync",
+    component: () => import("pages/pagina_principal/ActualizacionesPage.vue"),
+    meta: {
+      requiresAuth: true,
+      title: "Actualizaciones",
     },
   },
   {
@@ -47,7 +63,22 @@ export default [
       title: "Entrar al sistema",
     },
   },
-
+  {
+    path: "contactanos",
+    component: () => import("pages/pagina_principal/ContactanosPage.vue"),
+    meta: {
+      requiresAuth: true,
+      title: "Contactanos",
+    },
+  },
+  {
+    path: "soporte",
+    component: () => import("pages/pagina_principal/ContactanosPage.vue"),
+    meta: {
+      requiresAuth: true,
+      title: "Soporte",
+    },
+  },
 
 ];
 

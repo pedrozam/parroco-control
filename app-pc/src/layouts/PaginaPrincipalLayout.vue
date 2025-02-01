@@ -7,7 +7,7 @@
           <img
             :class="{ 'rotate': isRotated }"
             @click="rotateImage"
-            src="/src/assets/pc_letras.jpeg"
+            src="~src/assets/pc_letras.jpeg"
             alt="Logo"
             style="width: 150px; margin: 0.5rem; cursor: pointer; transition: transform 0.5s;"
           />
@@ -38,7 +38,7 @@
 
     <q-drawer show-if-above v-model="leftDrawerOpen" side="right" behavior="desktop" bordered>
       <img
-        src="/src/assets/logo_pc_bo.png"
+        src="~src/assets/logo_pc_bo.png"
         alt="Logo"
         style="width: 100%;"
       />
