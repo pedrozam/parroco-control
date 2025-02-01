@@ -26,19 +26,19 @@ import { ref } from 'vue';
 const plans = ref([
   {
     title: 'Plan Mensual',
-    cost: 70,
+    cost: 0,
     icon: 'calendar_today',
     color: '#64B5F6', // Azul claro
   },
   {
     title: 'Plan Trimestral',
-    cost: 180,
+    cost: 0,
     icon: 'calendar_view_week',
     color: '#7c4b7e', // Verde claro
   },
   {
     title: 'Plan Anual',
-    cost: 550,
+    cost: 0,
     icon: 'calendar_today',
     color: '#81C784', // Amarillo
   },

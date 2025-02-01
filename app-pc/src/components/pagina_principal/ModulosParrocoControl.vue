@@ -13,10 +13,15 @@
 
 <script setup>
 import ModuleCard from './ModuleCard.vue';
+const abririmg=(img)=>{
+  return process.env.API_URL + "public/imagenes/modulos/"+img;
+}
+
+
 
 const modules = [
   {
-    imgSrc: '/src/assets/modulos/sacramentos.jpg',
+    imgSrc: abririmg('sacramentos.jpg'),
     title: 'Sacramentos',
     caption: 'Para el registro de solicitudes de sacramentos de la parroquia, según los requisitos que se solicite.',
     items: [
@@ -29,7 +34,7 @@ const modules = [
     ]
   },
   {
-    imgSrc: '/src/assets/modulos/web.jpg',
+    imgSrc: abririmg('web.jpg'),
     title: 'Web y redes sociales',
     caption: 'Gestión de tu sitio web oficial y redes sociales, tu vista en la internet de tu parroquia.',
     items: [
@@ -42,7 +47,7 @@ const modules = [
     ]
   },
   {
-    imgSrc: '/src/assets/modulos/infraestructura.jpeg',
+    imgSrc: abririmg('infraestructura.jpeg'),
     title: 'Infraestructura y activos',
     caption: 'Te permite gestionar la infraestructura con la que cuenta la parroquia, pudiendo crear inventarios y control de activos.',
     items: [
@@ -53,7 +58,7 @@ const modules = [
     ]
   },
   {
-    imgSrc: '/src/assets/modulos/misas.jpg',
+    imgSrc: abririmg('misas.jpg'),
     title: 'Organización de misas',
     caption: 'Para registrar el cronograma de misas habitual, y tener un registro de intenciones para cada misa, además de asignar el sacerdote responsable.',
     items: [
@@ -64,7 +69,7 @@ const modules = [
     ]
   },
   {
-    imgSrc: '/src/assets/modulos/grupos.jpeg',
+    imgSrc: abririmg('grupos.jpeg'),
     title: 'Grupos de la parroquia',
     caption: 'Podrás tener un registro de los grupos o ministerios con los que cuenta la parroquia, lo que te ayudará en tu plan pastoral.',
     items: [
@@ -75,7 +80,7 @@ const modules = [
     ]
   },
   {
-    imgSrc: '/src/assets/modulos/clero.jpg',
+    imgSrc: abririmg('clero.jpg'),
     title: 'Clero',
     caption: 'Te permitirá crear a los miembros del clero que son parte de la parroquia, así como realizar las asignaciones de trabajos que correspondan.',
     items: [
@@ -85,7 +90,7 @@ const modules = [
     ]
   },
   {
-    imgSrc: '/src/assets/modulos/actividades.jpg',
+    imgSrc: abririmg('actividades.jpg'),
     title: 'Actividades',
     caption: 'Para gestionar eventos, actividades, festividades o fechas importantes de la parroquia.',
     items: [
@@ -96,7 +101,7 @@ const modules = [
     ]
   },
   {
-    imgSrc: '/src/assets/modulos/contabilidad.jpeg',
+    imgSrc: abririmg('contabilidad.jpeg'),
     title: 'Control de gastos e ingresos',
     caption: 'Gestión económica de la parroquia, donde se establece el alcance de la oficina parroquial.',
     items: [
