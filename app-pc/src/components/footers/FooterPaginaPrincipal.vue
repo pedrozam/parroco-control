@@ -8,7 +8,7 @@
           <q-item to="/" clickable class="col-4">
             <q-item-section >
               <img
-                src="/src/assets/rrss/whatsaap.png"
+                src="~src/assets/rrss/whatsaap.png"
                 alt="Logo"
                 style="width: 40px; height: 40px; "
               />
@@ -17,7 +17,7 @@
           <q-item to="/" clickable class="col-4">
             <q-item-section >
               <img
-                src="/src/assets/rrss/telegram.png"
+                src="~src/assets/rrss/telegram.png"
                 alt="Logo"
                 style="width: 32px; height: 32px; "
               />
@@ -26,7 +26,7 @@
           <q-item to="/" clickable class="col-4">
             <q-item-section >
               <img
-                src="/src/assets/rrss/gmail.png"
+                src="~src/assets/rrss/gmail.png"
                 alt="Logo"
                 style="width: 32px; height: 32px; "
               />
@@ -43,7 +43,7 @@
           <q-item to="/" clickable class="col-12" style="padding: 0;">
             <q-item-section class="row" >
               <img
-                src="/src/assets/rrss/facebook.png"
+                src="~src/assets/rrss/facebook.png"
                 alt="Logo"
                 style="width: 50px; height: 50px; "
                 class="col-2"
@@ -54,7 +54,7 @@
           <q-item to="/" clickable class="col-12" style="padding: 0;">
             <q-item-section class="row" >
               <img
-                src="/src/assets/rrss/twitter-x.png"
+                src="~src/assets/rrss/twitter-x.png"
                 alt="Logo"
                 style="width: 50px; height: 50px; "
                 class="col-2"
@@ -65,7 +65,7 @@
           <q-item to="/" clickable class="col-12" style="padding: 0;">
             <q-item-section class="row" >
               <img
-                src="/src/assets/rrss/instagram.png"
+                src="~src/assets/rrss/instagram.png"
                 alt="Logo"
                 style="width: 50px; height: 50px; "
                 class="col-2"

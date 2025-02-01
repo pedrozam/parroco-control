@@ -65,16 +65,20 @@
 import {ref} from "vue";
 
 const slide=ref(0);
+const abririmg=(img)=>{
+
+  return process.env.API_URL + "public/imagenes/parroquias/"+img;
+}
 const images=ref([
   {
-    foto:'~src/assets/fotos_parroquias/2.jpg',
+    foto:abririmg('2.jpg'),
     nombre:'Nuestra Señora de Copacabana',
     zona:'Las Villas',
     fecha_creacion:'01-01-1980',
     descripcion:'La iglesia, dedicada a la Virgen de Copacabana, patrona de Bolivia, tiene un diseño modesto pero significativo, acorde a las características de un barrio popular. Si bien no se compara en magnitud ni en ornamentación con la Basílica de Copacabana a orillas del Lago Titicaca, es un lugar de devoción muy querido por los feligreses locales.',
   },
   {
-    foto:'~src/assets/fotos_parroquias/3.jpg',
+    foto:abririmg('3.jpg'),
     nombre:'El Salvador (El tejar)',
     zona:'Munaypata',
     fecha_creacion:'01-01-1976',
@@ -82,6 +86,9 @@ const images=ref([
   },
 
 ]);
+
+
+
 </script>
 
 <style scoped>
@@ -99,4 +106,5 @@ const images=ref([
   margin: 0 0.5rem 0 0.5rem;
   padding: 0.2rem;
 }
+
 </style>
