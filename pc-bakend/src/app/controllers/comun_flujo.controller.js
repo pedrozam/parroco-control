@@ -1,5 +1,5 @@
 const con = require('../../infraestructure/config/config');
-
+const nodemailer = require('nodemailer');
 
 const listarFlujos = async (req, res) => {
     const modulo = req.params.m;

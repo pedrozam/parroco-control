@@ -1,0 +1,65 @@
+version: "3.9"
+services:
+  app:
+    build:
+      context: .
+      dockerfile: backend.dockerfile
+    container_name: cdn_node
+    restart: unless-stopped
+    ports:
+      - 5000:5000
+    depends_on:
+      - postgres
+    networks:
+      - cdn
+    environment:
+      - TZ=America/La_Paz
+    volumes:
+      - ./bakend-cdn-defensor/src/app/public:/app/src/app/public
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
+  nginx:
+    build:
+      context: .
+      dockerfile: nginx.dockerfile
+    container_name: cdn_web
+    restart: always
+    ports:
+      - 80:80
+    volumes:
+      - ./nginx/frontend.conf:/etc/nginx/frontend.conf
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
+    depends_on:
+      - app
+      - postgres
+    networks:
+      - cdn
+    environment:
+      - TZ=America/La_Paz
+  postgres:
+    image: postgres:16.6
+    container_name: cdn_db
+    restart: always
+    environment:
+      - POSTGRES_USER=db_cdn
+      - POSTGRES_DB=db_cdn
+      - POSTGRES_PASSWORD=qwerty.123
+      - TZ=America/La_Paz
+    ports:
+      - 5555:5432
+    volumes:
+      - ./schemas:/var/lib/postgresql/data
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
+    networks:
+      - cdn
+
+volumes:
+  cdn: 
+  nginx:
+
+networks:
+  cdn:
+    driver: bridge
+

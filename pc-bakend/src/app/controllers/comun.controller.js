@@ -47,11 +47,9 @@ const listarPersonas = async (req, res) => {
 const gestionPersona = async (req, res) => {
     req.body.ci_usuario = req.user.ci;
     const v_json = req.body;
-    //console.log(v_json);
     const query = {
-        //text: `call comun.p_personas($1) `,
         text: `call comun.p_personas($1) `,
-        values:[v_json]        
+        values:[v_json]
     };
     await con
         .query(query)

@@ -72,7 +72,7 @@ module.exports = configure(function ( ctx ) {
        env: {
          API_URL: ctx.dev
            ? "http://localhost:5000/"
-           : "http://24.144.108.228:5000/",
+           : "http://24.144.108.228:8082/",
        },
       // rawDefine: {}
       // ignorePublicFolder: true,
