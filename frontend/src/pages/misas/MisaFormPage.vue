@@ -42,6 +42,24 @@
       <p v-if="misa?.colecta !== null && misa?.colecta !== undefined" class="text-sm">Colecta registrada: <span class="font-semibold">Bs {{ bs(misa.colecta) }}</span></p>
     </form>
 
+    <section v-if="misa?.puede_intenciones" class="space-y-3 print:hidden">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-lg font-semibold">Celebrante externo</h2>
+        <div class="flex flex-wrap gap-2">
+          <PcBoton variante="secundario" icono="chat" @click="abrirWhatsapp">Pedir por WhatsApp</PcBoton>
+          <PcBoton variante="secundario" icono="travel_explore" @click="abrirDirectorio">Invitar del directorio</PcBoton>
+        </div>
+      </div>
+      <ul v-if="solicitudes.length" class="divide-y divide-borde rounded-2xl border border-borde bg-superficie">
+        <li v-for="s in solicitudes" :key="s.id_solicitud" class="flex flex-wrap items-center gap-3 px-4 py-2 text-sm">
+          <span class="min-w-0 flex-1"><span class="font-medium">{{ s.nombre }}</span> <span class="text-suave">· {{ s.medio === 'WHATSAPP' ? 'por WhatsApp' : 'invitado en el sistema' }}</span></span>
+          <PcEstadoBadge :texto="s.estado_descripcion" :tono="s.estado_tono" />
+          <PcAccionesWorkflow :acciones="s.acciones" @accion="(a) => responderSolicitud(s, a)" />
+        </li>
+      </ul>
+      <p v-else class="text-sm text-suave">Si los celebrantes propios están ocupados, pida a un sacerdote externo que la celebre.</p>
+    </section>
+
     <section v-if="misa" class="space-y-3">
       <div class="flex items-center justify-between gap-3 print:hidden">
         <h2 class="text-lg font-semibold">Intenciones ({{ misa.intenciones.length }}) · Bs {{ bs(totalOfrendas) }}</h2>
@@ -65,6 +83,41 @@
       </ul>
     </section>
   </div>
+
+  <PcDialog v-model="dialogoWhatsapp" titulo="Pedir por WhatsApp">
+    <form id="form-whatsapp" class="space-y-4" @submit.prevent="enviarWhatsapp">
+      <PcSelect v-model="externo.id_clero" etiqueta="Sacerdote" :opciones="externos" mostrar-descripcion limpiable :buscable="externos.length > 6" ayuda="Elija uno o registre uno nuevo" @actualizar="actualizarMensaje" />
+      <template v-if="!externo.id_clero">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <PcInput v-model="externo.nombres" etiqueta="Nombres" requerido @update:model-value="mensajeConRetardo" />
+          <PcInput v-model="externo.apellidos" etiqueta="Apellidos" requerido />
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <PcInput v-model="externo.celular" etiqueta="Celular" tipo="tel" requerido />
+          <PcInput v-model="externo.parroquia_origen" etiqueta="Parroquia donde trabaja (opcional)" />
+        </div>
+      </template>
+      <PcTextarea v-model="externo.mensaje" etiqueta="Mensaje" :filas="5" requerido />
+      <p class="text-sm text-suave">Se abrirá WhatsApp con este mensaje. Cuando responda, márquelo aquí como confirmado o que no puede.</p>
+    </form>
+    <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="abrirWhatsapp" />
+      <PcBoton variante="secundario" @click="dialogoWhatsapp = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-whatsapp" icono="chat" :cargando="guardando">Abrir WhatsApp</PcBoton>
+    </template>
+  </PcDialog>
+
+  <PcDialog v-model="dialogoDirectorio" titulo="Invitar del directorio">
+    <PcInput v-model="buscar" etiqueta="Buscar" ayuda="Nombre o parroquia" @update:model-value="buscarDirectorio" />
+    <ul class="mt-3 max-h-80 divide-y divide-borde overflow-y-auto">
+      <li v-for="d in directorio" :key="d.id_usuario" class="flex flex-wrap items-center justify-between gap-2 py-2">
+        <span><span class="font-medium">{{ d.nombre }}</span><br><span class="text-sm text-suave">{{ [d.tipo_nombre, d.jurisdiccion, d.parroquia_texto].filter(Boolean).join(' · ') }}</span></span>
+        <PcBoton variante="secundario" icono="mail" :cargando="guardando" @click="invitar(d)">Invitar a esta misa</PcBoton>
+      </li>
+      <li v-if="!directorio.length" class="py-3 text-sm text-suave">No hay sacerdotes en el directorio con ese nombre.</li>
+    </ul>
+    <template #pie><PcBoton variante="secundario" @click="dialogoDirectorio = false">Cerrar</PcBoton></template>
+  </PcDialog>
 
   <PcDialog v-model="dialogoIntencion" :titulo="formIntencion.id_intencion ? 'Editar intención' : 'Agregar intención'">
     <form id="form-intencion" class="space-y-4" @submit.prevent="guardarIntencion">
@@ -163,6 +216,7 @@ const limpiar = () => { llenar(esNueva.value ? null : misa.value); propuestos.va
 const cargarMisa = async () => {
   misa.value = await api.get(`/misas/${route.params.id}`);
   llenar(misa.value);
+  if (misa.value.puede_intenciones) await cargarSolicitudes();
 };
 
 const proponer = () => ejecutarPropuesta(async () => {
@@ -214,6 +268,79 @@ const accionIntencion = (i, a) => {
   if (a.transaccion === 'EDITAR_INTENCION') abrirIntencion(i);
   else enviarIntencion({ id_intencion: i.id_intencion, transaccion: a.transaccion });
 };
+
+// ---------------------------------------------------------------- celebrante externo
+const solicitudes = ref([]);
+const externos = ref([]);
+const dialogoWhatsapp = ref(false);
+const dialogoDirectorio = ref(false);
+const directorio = ref([]);
+const buscar = ref('');
+const EXTERNO_VACIO = { id_clero: null, nombres: '', apellidos: '', celular: '', parroquia_origen: '', mensaje: '' };
+const externo = reactive({ ...EXTERNO_VACIO });
+
+const cargarSolicitudes = async () => {
+  const d = await api.get(`/misas/${misa.value.id_misa}/solicitudes`);
+  solicitudes.value = d.solicitudes;
+  externos.value = d.externos;
+};
+
+const mensajePara = async (nombre) => (await api.get(`/misas/${misa.value.id_misa}/mensaje?nombre=${encodeURIComponent(nombre)}`)).mensaje;
+
+const actualizarMensaje = async () => {
+  const elegido = externos.value.find((e) => e.id === externo.id_clero);
+  externo.mensaje = await mensajePara((elegido?.nombre ?? externo.nombres).split(' ')[0]);
+};
+
+let retardoMensaje;
+const mensajeConRetardo = () => {
+  clearTimeout(retardoMensaje);
+  retardoMensaje = setTimeout(actualizarMensaje, 400);
+};
+
+const abrirWhatsapp = async () => {
+  Object.assign(externo, EXTERNO_VACIO);
+  await actualizarMensaje();
+  dialogoWhatsapp.value = true;
+};
+
+const enviarWhatsapp = () => ejecutar(async () => {
+  const celular = externos.value.find((e) => e.id === externo.id_clero)?.celular ?? externo.celular;
+  const { mensaje } = await api.post('/misas/solicitudes', { ...externo, id_misa: misa.value.id_misa, transaccion: 'SOLICITAR_WHATSAPP' });
+  window.open(`https://wa.me/591${celular}?text=${encodeURIComponent(externo.mensaje)}`, '_blank', 'noopener');
+  toasts.exito(mensaje);
+  dialogoWhatsapp.value = false;
+  await cargarSolicitudes();
+});
+
+let temporizador;
+const buscarDirectorio = () => {
+  clearTimeout(temporizador);
+  temporizador = setTimeout(async () => { directorio.value = (await api.get(`/misas/directorio?buscar=${encodeURIComponent(buscar.value)}`)).datos; }, 300);
+};
+
+const abrirDirectorio = () => ejecutar(async () => {
+  buscar.value = '';
+  directorio.value = (await api.get('/misas/directorio')).datos;
+  dialogoDirectorio.value = true;
+});
+
+const invitar = (d) => ejecutar(async () => {
+  const { mensaje } = await api.post('/misas/solicitudes', {
+    transaccion: 'INVITAR_SISTEMA', id_usuario: d.id_usuario, id_misa: misa.value.id_misa, mensaje: await mensajePara(d.nombre.split(' ')[0]),
+  });
+  toasts.exito(mensaje);
+  dialogoDirectorio.value = false;
+  await cargarSolicitudes();
+});
+
+const responderSolicitud = (s, a) => ejecutar(async () => {
+  const { mensaje } = await api.post('/misas/solicitudes', { id_solicitud: s.id_solicitud, transaccion: a.transaccion });
+  toasts.exito(mensaje);
+  // Quien confirma pasa a la lista de celebrantes.
+  parametros.value = await api.get('/misas/parametros');
+  await cargarMisa();
+});
 
 const imprimir = () => window.print();
 

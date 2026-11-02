@@ -41,6 +41,34 @@ rutas.post('/clero', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_clero', req.body)));
 });
 
+rutas.get('/clero/:id', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT parroquia.f_detalle_clero($1) AS datos', [Number(req.params.id) || 0]));
+  if (!fila.datos) throw new ErrorApi(404, 'No encontramos ese registro');
+  res.json(fila.datos);
+});
+
+rutas.get('/clero/:id/liquidacion', async (req, res) => {
+  const periodo = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.periodo ?? '')) ? req.query.periodo : new Date().toISOString().slice(0, 10);
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT parroquia.f_liquidacion($1, $2) AS datos', [Number(req.params.id) || 0, periodo]));
+  res.json(fila.datos ?? {});
+});
+
+rutas.get('/clero/:id/servicios', async (req, res) => {
+  const fecha = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? v : null);
+  const desde = fecha(req.query.desde);
+  const hasta = fecha(req.query.hasta);
+  if (!desde || !hasta || hasta < desde) throw new ErrorApi(422, 'Indique un rango de fechas válido');
+  res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM parroquia.f_servicios_clero($1, $2, $3)', [Number(req.params.id) || 0, desde, hasta])) });
+});
+
+rutas.post('/clero/estipendio', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_estipendio', req.body)));
+});
+
+rutas.post('/clero/pagos', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_pago_clero', req.body)));
+});
+
 rutas.get('/parametros', async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM parroquia.f_listar_parametros()')) });
 });

@@ -1,5 +1,5 @@
 <template>
-  <PcPageHeader titulo="Mi agenda" descripcion="Misas y sacramentos que tiene asignados en esta parroquia" />
+  <PcPageHeader titulo="Mi agenda" descripcion="Misas y sacramentos que tiene asignados en todas las parroquias donde celebra" />
 
   <div class="mb-4 flex items-center gap-2">
     <button type="button" class="grid size-10 place-items-center rounded-lg hover:bg-hover" aria-label="Semanas anteriores" @click="mover(-14)"><PcIcono nombre="chevron_left" /></button>
@@ -16,7 +16,7 @@
       <span class="w-36 text-sm font-medium capitalize">{{ nombreDia(e.fecha) }}<br><span class="text-lg">{{ e.hora?.slice(0, 5) ?? '—' }}</span></span>
       <span class="min-w-0 flex-1">
         <span class="block font-medium">{{ e.titulo }}</span>
-        <span class="block text-sm text-suave">{{ e.lugar ?? '' }}{{ e.intenciones ? ` · ${e.intenciones} ${e.intenciones === '1' ? 'intención' : 'intenciones'}` : '' }} · {{ e.duracion_min }} min</span>
+        <span class="block text-sm text-suave">{{ e.parroquia }}{{ e.lugar ? ` · ${e.lugar}` : '' }}{{ e.intenciones ? ` · ${e.intenciones} ${e.intenciones === '1' ? 'intención' : 'intenciones'}` : '' }} · {{ e.duracion_min }} min</span>
       </span>
       <PcEstadoBadge :texto="e.tipo === 'MISA' ? 'Misa' : 'Sacramento'" :tono="e.tipo === 'MISA' ? 'info' : 'exito'" />
     </li>
@@ -38,7 +38,7 @@ const sumar = (v, n) => { const d = new Date(`${v}T12:00:00`); d.setDate(d.getDa
 const nombreDia = (v) => new Date(`${fecha(v)}T12:00:00`).toLocaleDateString('es-BO', { weekday: 'short', day: 'numeric', month: 'short' });
 
 const cargar = () => ejecutar(async () => {
-  agenda.value = (await api.get(`/misas/agenda?desde=${desde.value}&hasta=${sumar(desde.value, 13)}`)).datos;
+  agenda.value = (await api.get(`/colaboraciones/agenda?desde=${desde.value}&hasta=${sumar(desde.value, 13)}`)).datos;
 });
 const mover = (n) => { desde.value = sumar(desde.value, n); cargar(); };
 

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
+import { avisarInvitacion } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 
 export const rutas = Router();
@@ -52,11 +53,39 @@ rutas.get('/usuarios-clero', async (req, res) => {
   res.json(await enContexto(req.ctx, async (c) => ({
     usuarios: await filas(c, 'SELECT * FROM misas.f_usuarios_clero()'),
     vinculos: await filas(c, 'SELECT * FROM misas.f_clero_usuarios()'),
+    origenes: await filas(c, 'SELECT * FROM parroquia.f_clero_origen()'),
   })));
 });
 
 rutas.post('/vincular-clero', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'misas.p_vincular_clero', req.body)));
+});
+
+// ---------------------------------------------------------------- colaboradores externos
+rutas.get('/directorio', async (req, res) => {
+  res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM parroquia.f_buscar_directorio($1)', [String(req.query.buscar ?? '')])) });
+});
+
+rutas.get('/:id/solicitudes', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT misas.f_solicitudes_misa($1) AS datos', [Number(req.params.id) || 0]));
+  res.json(fila.datos ?? { solicitudes: [], externos: [] });
+});
+
+rutas.get('/:id/mensaje', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT misas.f_mensaje_invitacion($1, $2) AS m', [Number(req.params.id) || 0, String(req.query.nombre ?? '').slice(0, 80)]));
+  res.json({ mensaje: fila.m ?? '' });
+});
+
+// Una invitación por el sistema (código 201) también se avisa por correo.
+rutas.post('/solicitudes', async (req, res) => {
+  res.json(await enContexto(req.ctx, async (c) => {
+    const r = await gestionar(c, 'misas.p_gestion_solicitud', req.body);
+    if (r.codigo === 201) {
+      const [aviso] = await filas(c, 'SELECT * FROM parroquia.f_aviso_invitacion($1)', [r.id]);
+      if (aviso) await avisarInvitacion(aviso.correo, aviso);
+    }
+    return r;
+  }));
 });
 
 rutas.post('/intenciones', async (req, res) => {

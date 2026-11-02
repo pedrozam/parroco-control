@@ -1841,3 +1841,101 @@ describe('misas e intenciones', () => {
     assert.equal((await misa({ transaccion: 'EDITAR_MISA', id_misa: m, tipo_misa: comunitaria, fecha: dia(3), hora: '19:00', duracion_min: 60, id_templo: templo })).correcto, false);
   });
 });
+
+describe('colaboradores y estipendio del clero', () => {
+  let admin, a, b, parroco, parrocoB, secretaria, padreB, templo, comunitaria, sacerdote, juan, misaId;
+
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const sol = (d) => llamar('misas.p_gestion_solicitud', d);
+  const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  const mes = (n = 0) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + n); return d.toLocaleDateString('en-CA'); };
+
+  beforeEach(async () => {
+    admin = await usuario('admin16@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia A', 'parroco.a@prueba.bo');
+    b = await crearParroquia(admin, 'Parroquia B', 'parroco.b@prueba.bo');
+    parroco = await idPorCorreo('parroco.a@prueba.bo');
+    parrocoB = await idPorCorreo('parroco.b@prueba.bo');
+    secretaria = await usuario('sec11@prueba.bo');
+    padreB = await usuario('padre.b@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    await asignar(padreB, 'VICARIO', b);
+    sacerdote = await id('TIPO_CLERO', 'SACERDOTE');
+    // El vicario de la parroquia B está registrado y vinculado allí.
+    await comoApp(parrocoB, b);
+    const cB = (await llamar('parroquia.p_gestion_clero', { transaccion: 'CREAR_CLERO', tipo: sacerdote, nombres: 'Mario', apellidos: 'Ríos' })).datoadicional;
+    await llamar('misas.p_vincular_clero', { id_clero: cB, id_usuario: padreB });
+    await comoApp(secretaria, a);
+    templo = (await llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo: await id('TIPO_TEMPLO', 'TEMPLO'), nombre: 'Templo A' })).datoadicional;
+    comunitaria = await id('TIPO_MISA', 'COMUNITARIA');
+    juan = (await llamar('parroquia.p_gestion_clero', { transaccion: 'CREAR_CLERO', tipo: sacerdote, nombres: 'Juan', apellidos: 'Choque' })).datoadicional;
+    misaId = (await llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(4), hora: '19:00', duracion_min: 60, id_templo: templo })).datoadicional;
+  });
+
+  it('pide por WhatsApp a un externo sin cuenta y al confirmar queda como celebrante', async () => {
+    const msj = (await q('SELECT misas.f_mensaje_invitacion($1, $2) m', [misaId, 'José']))[0].m;
+    assert.match(msj, /^Estimado P\. José, tenemos una misa en la Parroquia A/);
+    assert.match(msj, /a las 19:00, en Templo A/);
+    assert.equal((await sol({ transaccion: 'SOLICITAR_WHATSAPP', id_misa: misaId, nombres: 'José', apellidos: 'Mamani', celular: '0123', mensaje: msj })).correcto, false);
+    const r = await sol({ transaccion: 'SOLICITAR_WHATSAPP', id_misa: misaId, nombres: 'José', apellidos: 'Mamani', celular: '71112222', parroquia_origen: 'San Pedro', mensaje: msj });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.ok(!(await q('SELECT misas.f_parametros() p'))[0].p.celebrantes.some((c) => c.nombre === 'José Mamani'));
+    const c = await sol({ transaccion: 'MARCAR_CONFIRMADA', id_solicitud: r.datoadicional });
+    assert.equal(c.correcto, true, c.notificacion);
+    assert.equal((await q('SELECT misas.f_detalle($1) d', [misaId]))[0].d.celebrante, 'José Mamani');
+    assert.ok((await q('SELECT misas.f_parametros() p'))[0].p.celebrantes.some((x) => x.nombre === 'José Mamani'));
+  });
+
+  it('el sacerdote decide aparecer en el directorio y acepta la invitación desde su cuenta', async () => {
+    assert.equal((await q('SELECT * FROM parroquia.f_buscar_directorio($1)', ['']))[0], undefined);
+    await comoApp(padreB, b);
+    const ficha = (await q('SELECT parroquia.f_mi_ficha() f'))[0].f;
+    assert.equal(ficha.nombres, 'Mario');
+    assert.equal((await llamar('parroquia.p_mi_ficha', { ...ficha, visible: true })).correcto, false);
+    assert.equal((await llamar('parroquia.p_mi_ficha', { ...ficha, celular: '72223333', visible: true })).correcto, true);
+    await comoApp(secretaria, a);
+    const [d] = await q('SELECT * FROM parroquia.f_buscar_directorio($1)', ['rios']);
+    assert.equal(d.nombre, 'Mario Ríos');
+    const inv = await sol({ transaccion: 'INVITAR_SISTEMA', id_usuario: d.id_usuario, id_misa: misaId, mensaje: 'Por favor' });
+    assert.equal(inv.codigoresultado, 201, inv.notificacion);
+    // Otro usuario no puede responder por él.
+    assert.equal((await sol({ transaccion: 'ACEPTAR_INVITACION', id_solicitud: inv.datoadicional })).correcto, false);
+    await comoApp(padreB, null);
+    const [i] = await q('SELECT * FROM parroquia.f_mis_invitaciones()');
+    assert.equal(i.parroquia, 'Parroquia A');
+    const r = await sol({ transaccion: 'ACEPTAR_INVITACION', id_solicitud: inv.datoadicional });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.match(r.notificacion, /quedó como celebrante/);
+    assert.deepEqual((await q('SELECT parroquia FROM parroquia.f_mis_colaboraciones()')).map((x) => x.parroquia).sort(), ['Parroquia A', 'Parroquia B']);
+    assert.equal((await q('SELECT * FROM misas.f_agenda_global($1, $2)', [dia(0), dia(10)]))[0].parroquia, 'Parroquia A');
+    // Colaborar no le da acceso a los datos de la parroquia.
+    assert.equal(await comoApp(padreB, a), false);
+  });
+
+  it('sólo el párroco configura el estipendio, liquida el mes y registra pagos con adicionales', async () => {
+    const cfg = { transaccion: 'EDITAR_ESTIPENDIO', id_clero: juan, modalidad: 'MIXTO', monto_mensual: '500', monto_misa: '50', monto_sacramento: '30' };
+    assert.equal((await llamar('parroquia.p_gestion_estipendio', cfg)).correcto, false);
+    assert.equal((await q('SELECT parroquia.f_liquidacion($1, $2) l', [juan, mes()]))[0].l, null);
+    await comoApp(parroco, a);
+    assert.equal((await llamar('parroquia.p_gestion_estipendio', cfg)).correcto, true);
+    // Una misa celebrada hoy cuenta para la liquidación del mes.
+    const hoy = (await llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(0), hora: '23:00', duracion_min: 30, id_templo: templo, id_clero: juan })).datoadicional;
+    await llamar('misas.p_gestion_misa', { transaccion: 'MARCAR_CELEBRADA', id_misa: hoy });
+    let l = (await q('SELECT parroquia.f_liquidacion($1, $2) l', [juan, mes()]))[0].l;
+    assert.deepEqual([l.misas, Number(l.total), Number(l.saldo)], [1, 550, 550]);
+    const [estip, transp] = [await id('CONCEPTO_PAGO_CLERO', 'ESTIPENDIO'), await id('CONCEPTO_PAGO_CLERO', 'TRANSPORTE')];
+    const pago = { transaccion: 'REGISTRAR_PAGO', id_clero: juan, periodo: mes(), fecha_pago: dia(0), lineas: [{ concepto: estip, monto: '300' }, { concepto: transp, monto: '40', detalle: 'Taxi' }] };
+    assert.equal((await llamar('parroquia.p_gestion_pago_clero', { ...pago, fecha_pago: dia(1) })).correcto, false);
+    assert.equal((await llamar('parroquia.p_gestion_pago_clero', { ...pago, fecha_pago: dia(-61) })).correcto, false);
+    assert.equal((await llamar('parroquia.p_gestion_pago_clero', { ...pago, periodo: mes(1) })).correcto, false);
+    const r = await llamar('parroquia.p_gestion_pago_clero', pago);
+    assert.equal(r.correcto, true, r.notificacion);
+    l = (await q('SELECT parroquia.f_liquidacion($1, $2) l', [juan, mes()]))[0].l;
+    assert.deepEqual([Number(l.pagado), Number(l.saldo)], [300, 250]);
+    const det = (await q('SELECT parroquia.f_detalle_clero($1) d', [juan]))[0].d;
+    assert.equal(Number(det.pagos[0].total), 340);
+    await comoApp(secretaria, a);
+    assert.equal((await q('SELECT parroquia.f_detalle_clero($1) d', [juan]))[0].d.pagos, null);
+    assert.equal((await llamar('parroquia.p_gestion_pago_clero', { transaccion: 'ANULAR_PAGO', id_pago: r.datoadicional, motivo: 'Error de monto' })).correcto, false);
+  });
+});

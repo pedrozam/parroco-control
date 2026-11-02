@@ -144,7 +144,22 @@
 - Sólo en misas programadas de hoy en adelante. Una misa con intenciones no se cancela.
   Nombres y solicitante se guardan cifrados.
 - La colecta se registra al marcar la misa como celebrada. Las cajitas de diezmo pasan a la contabilidad (Fase 7).
-- El párroco vincula cada registro del clero con su usuario; así vicario, diácono y párroco ven *Mi agenda*.
+- El párroco vincula cada registro del clero con su usuario; así vicario, diácono y párroco ven *Mi agenda*,
+  que reúne las celebraciones de todas las parroquias donde celebra.
+
+## Colaboradores y estipendio del clero (Fase 6)
+
+- Colaborador sin cuenta: desde la misa se le pide por WhatsApp con nombre, celular y parroquia de origen
+  (opcional). El mensaje sale de `MISA_MENSAJE_INVITACION` (la empresa lo edita en Configuración) y se puede
+  cambiar antes de enviarlo. Queda "por confirmar"; cuando responde, secretaría o el párroco marcan
+  "Confirmó" y pasa a la lista de colaboradores externos, asignado a la misa si sigue libre.
+- Sacerdote con cuenta: desde *Colaboraciones* decide aparecer en el directorio (con celular). Otra parroquia
+  lo invita, con o sin misa; le llega en el sistema y por correo. Sólo él acepta o rechaza; al aceptar queda
+  como colaborador de esa parroquia, sin acceso a sus datos.
+- Estipendio: sólo el párroco lo configura (sin estipendio, por servicio con monto por misa y por sacramento,
+  mensual o mixto). La liquidación del mes es una referencia; nada se paga solo. Cada pago lleva líneas
+  (estipendio, transporte, refrigerio, alimentos u otro); el saldo sólo descuenta las de estipendio.
+- Fecha del pago: de `CLERO_PAGO_DIAS_ATRAS` días atrás (60) hasta hoy. Mes liquidado: el actual o uno de los 12 anteriores.
 
 ## Aranceles
 

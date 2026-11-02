@@ -16,6 +16,7 @@ import { rutas as comunion } from './modulos/comunion.rutas.js';
 import { rutas as importacion } from './modulos/importacion.rutas.js';
 import { rutas as transcripcion } from './modulos/transcripcion.rutas.js';
 import { rutas as misas } from './modulos/misas.rutas.js';
+import { rutas as colaboraciones } from './modulos/colaboraciones.rutas.js';
 
 export const app = express();
 
@@ -40,6 +41,7 @@ app.use('/api/comunion-domicilio', comunion);
 app.use('/api/importacion', importacion);
 app.use('/api/transcripcion', transcripcion);
 app.use('/api/misas', misas);
+app.use('/api/colaboraciones', colaboraciones);
 
 app.use('/api', (_req, res) => res.status(404).json({ mensaje: 'Recurso no encontrado' }));
 app.use(manejarErrores);

@@ -58,3 +58,13 @@ export const enviarBienvenida = (destino, nombre, password) =>
       <p><a style="color:#d9b36c" href="${env.frontUrl}/login">Ingresar al sistema</a></p>`),
     `Usuario: ${destino}. Contraseña temporal: ${password}. Ingrese en ${env.frontUrl}/login`,
   );
+
+export const avisarInvitacion = (destino, i) =>
+  enviar(
+    destino,
+    `Invitación a colaborar: ${i.parroquia}`,
+    plantilla(`Estimado P. ${i.nombre}`, `<p>La <b>${escapar(i.parroquia)}</b> le invita a colaborar${i.misa ? ` en la misa del ${escapar(i.misa)}` : ''}.</p>
+      ${i.mensaje ? `<p>${escapar(i.mensaje)}</p>` : ''}
+      <p><a style="color:#d9b36c" href="${env.frontUrl}/colaboraciones">Responder la invitación</a></p>`),
+    `La ${i.parroquia} le invita a colaborar${i.misa ? ` en la misa del ${i.misa}` : ''}. ${i.mensaje ?? ''} Responda en ${env.frontUrl}/colaboraciones`,
+  );
