@@ -364,3 +364,112 @@ describe('datos públicos del sitio', () => {
     assert.equal(Object.keys(datos).length, 4);
   });
 });
+
+describe('jerarquía eclesiástica', () => {
+  const sede = async (codigo) => (await q('SELECT id_territorio_sede s FROM parametricas.par_eclesiastico WHERE codigo = $1', [codigo]))[0].s;
+
+  it('todo cuelga de la raíz de Bolivia y tiene sede', async () => {
+    const raices = await q('SELECT codigo FROM parametricas.par_eclesiastico WHERE id_padre IS NULL');
+    assert.deepEqual(raices.map((r) => r.codigo), ['JURISDICCION_BOLIVIA']);
+    const [{ n }] = await q('SELECT count(*)::int n FROM parametricas.par_eclesiastico WHERE id_territorio_sede IS NULL');
+    assert.equal(n, 0);
+    const [{ p }] = await q(`SELECT p.codigo p FROM parametricas.par_eclesiastico h JOIN parametricas.par_eclesiastico p ON p.id_circunscripcion = h.id_padre WHERE h.codigo = 'VIC_PANDO'`);
+    assert.equal(p, 'JURISDICCION_BOLIVIA');
+  });
+
+  it('corrige Potosí y la sede de Pando, y las vicarías toman la sede de su diócesis', async () => {
+    assert.equal(await sede('DIO_POTOSI'), 6);
+    assert.equal(await sede('VIC_PANDO'), 9);
+    const filas = await q(`SELECT v.id_territorio_sede s, d.codigo p FROM parametricas.par_eclesiastico v
+      JOIN parametricas.par_clasificador c ON c.id_clasificador = v.tipo AND c.codigo = 'VICARIA'
+      JOIN parametricas.par_eclesiastico d ON d.id_circunscripcion = v.id_padre`);
+    assert.equal(filas.length, 10);
+    assert.ok(filas.every((f) => f.s === 3 && f.p === 'ARQ_LA_PAZ'));
+  });
+
+  it('la base rechaza filas sin sede y una segunda raíz sin marcar', async () => {
+    const [{ t }] = await q(`SELECT tipo t FROM parametricas.par_eclesiastico WHERE codigo = 'ARQ_LA_PAZ'`);
+    await c.query('SAVEPOINT s');
+    await assert.rejects(q(`INSERT INTO parametricas.par_eclesiastico (id_padre, tipo, codigo, nombre) VALUES (1, $1, 'X1', 'X')`, [t]), /nulo|null/i);
+    await c.query('ROLLBACK TO SAVEPOINT s');
+    await assert.rejects(q(`INSERT INTO parametricas.par_eclesiastico (tipo, codigo, nombre, id_territorio_sede) VALUES ($1, 'X2', 'X', 3)`, [t]), /ck_eclesiastico_raiz/);
+    await c.query('ROLLBACK TO SAVEPOINT s');
+  });
+
+  it('el combo prioriza la sede de la diócesis sin esconder otros departamentos', async () => {
+    const [{ id }] = await q(`SELECT id_circunscripcion id FROM parametricas.par_eclesiastico WHERE codigo = 'ARQ_LA_PAZ'`);
+    const [primero] = await q('SELECT * FROM parametricas.f_buscar_territorio($1, 20, $2)', ['', id]);
+    assert.equal(primero.departamento, 'La Paz');
+    assert.equal((await q('SELECT * FROM parametricas.f_buscar_territorio($1)', ['']))[0].departamento, 'Chuquisaca');
+    assert.ok((await q('SELECT * FROM parametricas.f_buscar_territorio($1, 20, $2)', ['azurduy', id])).length > 0);
+  });
+
+  it('la raíz no aparece en el combo de diócesis', async () => {
+    assert.equal((await q(`SELECT * FROM parametricas.f_buscar_circunscripcion('jurisdiccion')`)).length, 0);
+  });
+
+  it('la parroquia hereda la vicaría del directorio y rechaza una ajena', async () => {
+    const admin = await usuario('admin3@prueba.bo', 'SUPERADMIN');
+    await comoApp(admin, null);
+    const [s] = await q(`SELECT * FROM parametricas.f_buscar_sede('catedral metropolitana')`);
+    const r = await llamar('parroquia.p_gestion_parroquia', { transaccion: 'CREAR_PARROQUIA', id_sede: s.id, nombre: 'Catedral', correo: 'p3@prueba.bo', nombres: 'Juan', apellidos: 'Pérez', id_circunscripcion: s.id_circunscripcion, id_territorio: 157 });
+    assert.equal(r.correcto, true, r.notificacion);
+    await comoDueno();
+    const [{ v }] = await q(`SELECT e.codigo v FROM parroquia.parroquias p JOIN parametricas.par_eclesiastico e ON e.id_circunscripcion = p.id_vicaria WHERE p.id_parroquia = $1`, [r.datoadicional]);
+    assert.equal(v, 'VIC_LP_VICARIA_CENTRAL');
+    await c.query('SAVEPOINT s');
+    await assert.rejects(q(`UPDATE parroquia.parroquias SET id_vicaria = (SELECT id_circunscripcion FROM parametricas.par_eclesiastico WHERE codigo = 'DIO_ORURO') WHERE id_parroquia = $1`, [r.datoadicional]), /no pertenece/);
+    await c.query('ROLLBACK TO SAVEPOINT s');
+  });
+});
+
+describe('jurisdicción de alcance nacional', () => {
+  const idDe = async (codigo) => (await q('SELECT id_circunscripcion id FROM parametricas.par_eclesiastico WHERE codigo = $1', [codigo]))[0].id;
+
+  it('el Obispado Castrense no prioriza ningún departamento y admite cualquier municipio', async () => {
+    const castrense = await idDe('OBI_CASTRENSE');
+    const [{ a }] = await q('SELECT alcance_nacional a FROM parametricas.par_eclesiastico WHERE id_circunscripcion = $1', [castrense]);
+    assert.equal(a, true);
+    const conJurisdiccion = await q('SELECT id FROM parametricas.f_buscar_territorio($1, 400, $2)', ['', castrense]);
+    const sinJurisdiccion = await q('SELECT id FROM parametricas.f_buscar_territorio($1, 400)', ['']);
+    assert.deepEqual(conJurisdiccion, sinJurisdiccion);
+    assert.equal(conJurisdiccion.length, 342);
+
+    const admin = await usuario('admin4@prueba.bo', 'SUPERADMIN');
+    await comoApp(admin, null);
+    for (const id_territorio of [157, 464]) {
+      const r = await llamar('parroquia.p_gestion_parroquia', { transaccion: 'CREAR_PARROQUIA', nombre: `Capellanía ${id_territorio}`, correo: 'cap@prueba.bo', nombres: 'Juan', apellidos: 'Pérez', id_circunscripcion: castrense, id_territorio });
+      assert.equal(r.correcto, true, r.notificacion);
+    }
+  });
+
+  it('una diócesis territorial conserva su prioridad', async () => {
+    const [primero] = await q('SELECT * FROM parametricas.f_buscar_territorio($1, 20, $2)', ['', await idDe('DIO_POTOSI')]);
+    assert.equal(primero.departamento, 'Potosi');
+  });
+});
+
+describe('validación de correo y teléfono', () => {
+  it('acepta sólo 8 dígitos que no inician en 0', async () => {
+    const casos = [['60140028', true], ['22408363', true], ['06014002', false], ['6014002', false], ['601400288', false], ['6014002a', false], ['2-240836', false]];
+    for (const [t, esperado] of casos) {
+      const [{ v }] = await q('SELECT parametricas.f_telefono_valido($1) v', [t]);
+      assert.equal(v, esperado, t);
+    }
+  });
+
+  it('la base rechaza teléfono y correo inválidos', async () => {
+    await q(`INSERT INTO workflow.wf_usuario (correo, nombres, apellidos, telefono) VALUES ('t@prueba.bo', 'N', 'A', '60140028')`);
+    await c.query('SAVEPOINT s');
+    await assert.rejects(q(`UPDATE workflow.wf_usuario SET telefono = '012' WHERE correo = 't@prueba.bo'`), /ck_wf_usuario_telefono/);
+    await c.query('ROLLBACK TO SAVEPOINT s');
+    await assert.rejects(q(`UPDATE workflow.wf_usuario SET correo = 'sin-arroba' WHERE correo = 't@prueba.bo'`), /ck_wf_usuario_correo/);
+    await c.query('ROLLBACK TO SAVEPOINT s');
+  });
+
+  it('una visita no puede dejar un celular inválido', async () => {
+    await c.query('SAVEPOINT s');
+    await assert.rejects(llamar('empresa.p_registrar_solicitud', { nombre: 'Rosa Quispe', correo: 'rosa@prueba.bo', telefono: '0123' }), /ck_solicitudes_telefono/);
+    await c.query('ROLLBACK TO SAVEPOINT s');
+  });
+});

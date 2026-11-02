@@ -9,6 +9,7 @@
         class="size-12 min-w-0 rounded-xl border border-borde bg-elevada text-center text-lg font-semibold text-texto outline-none focus:border-acento"
       />
     </PinInputRoot>
+    <button v-if="digitos.length" type="button" class="mt-2 text-sm text-suave hover:text-texto" @click="modelo = ''">Borrar código</button>
   </div>
 </template>
 

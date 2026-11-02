@@ -5,7 +5,7 @@
 <script setup>
 import { api } from '@/services/api';
 
-const modelo = defineModel({ type: Number, default: null });
+const modelo = defineModel({ type: [Number, Array], default: null });
 
 defineProps({
   etiqueta: { type: String, default: 'Diócesis' },

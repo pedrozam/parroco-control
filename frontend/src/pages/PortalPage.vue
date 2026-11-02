@@ -135,16 +135,14 @@
             <PcInput v-model="form.nombre" etiqueta="Nombre completo" autocompletar="name" requerido />
             <PcInput v-model="form.parroquia" etiqueta="Parroquia" />
             <div class="grid gap-4 sm:grid-cols-2">
-              <PcInput v-model="form.correo" etiqueta="Correo electrónico" tipo="email" modo-entrada="email" autocompletar="email" requerido />
-              <PcInput v-model="form.telefono" etiqueta="Celular" tipo="tel" modo-entrada="tel" autocompletar="tel" />
+              <PcInput v-model="form.correo" etiqueta="Correo electrónico" tipo="email" autocompletar="email" requerido />
+              <PcInput v-model="form.telefono" etiqueta="Celular" tipo="tel" autocompletar="tel-national" />
             </div>
             <PcSelect v-model="form.id_plan" etiqueta="Plan de interés" :opciones="opcionesPlan" ayuda="Elija un plan (opcional)" />
-            <label class="block">
-              <span class="mb-1.5 block text-sm font-medium text-suave">Mensaje</span>
-              <textarea v-model="form.mensaje" rows="3" maxlength="2000" class="w-full rounded-xl border border-borde bg-elevada px-3 py-2.5 text-base text-texto outline-none focus:border-acento sm:text-sm" />
-            </label>
+            <PcTextarea v-model="form.mensaje" etiqueta="Mensaje" />
             <div class="hidden" aria-hidden="true"><input v-model="form.sitio_web" type="text" tabindex="-1" autocomplete="off" /></div>
             <PcBoton tipo="submit" bloque :cargando="cargando">Enviar</PcBoton>
+            <PcBotonLimpiar bloque @click="limpiar" />
           </form>
         </div>
       </section>
@@ -247,10 +245,12 @@ const elegirPlan = (id) => {
   form.id_plan = id;
 };
 
+const limpiar = () => Object.assign(form, VACIO);
+
 const enviar = () => ejecutar(async () => {
   const { mensaje } = await api.post('/publico/contacto', { ...form });
   toasts.exito(mensaje);
-  Object.assign(form, VACIO);
+  limpiar();
 });
 
 onMounted(async () => {

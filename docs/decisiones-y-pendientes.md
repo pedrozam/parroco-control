@@ -31,8 +31,12 @@
   - Parroquia Iglesia Rectoral La Recoleta y Capilla "San José de la Recoleta" (Central).
 - Las coordenadas de `parroquiasLpz` perdieron el punto decimal en Excel y se reconstruyeron. Divino Maestro
   y Divina Misericordia tienen una ubicación poco precisa.
-- En `par_eclesiastico`, las sufragáneas de cada arquidiócesis se cargaron de memoria, no de los Excel.
-  El nombre de Ñuflo de Chávez se dejó con esa ortografía.
+- `par_eclesiastico` tiene una raíz por país: Jurisdicción Eclesiástica de Bolivia. De ella cuelgan las
+  arquidiócesis, los vicariatos apostólicos y el Obispado Castrense; de las arquidiócesis, sus sufragáneas;
+  y de la diócesis, sus vicarías. Sólo están cargadas las vicarías de La Paz.
+- Sufragáneas verificadas en GCatholic y Wikipedia: Cochabamba (Oruro, Aiquile), La Paz (El Alto, Coroico),
+  Santa Cruz (San Ignacio de Velasco). Falta confirmar en un directorio oficial Corocoro, y Potosí y Tarija
+  bajo Sucre. Las sedes de Ñuflo de Chávez, Camiri y Reyes se dedujeron del nombre de sus catedrales.
 
 ## Portal público
 

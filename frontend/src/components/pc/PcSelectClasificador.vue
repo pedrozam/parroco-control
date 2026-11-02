@@ -7,7 +7,7 @@
 import { onMounted, ref } from 'vue';
 import { api } from '@/services/api';
 
-const modelo = defineModel({ type: Number, default: null });
+const modelo = defineModel({ type: [Number, Array], default: null });
 
 const props = defineProps({
   grupo: { type: String, required: true },

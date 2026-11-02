@@ -20,6 +20,7 @@
         <PcInput v-model="password" etiqueta="Contraseña" tipo="password" icono="lock" autocompletar="current-password" requerido />
         <p v-if="error" class="rounded-xl bg-peligro/10 px-3 py-2.5 text-sm text-peligro" role="alert">{{ error }}</p>
         <PcBoton tipo="submit" bloque :cargando="cargando">Ingresar</PcBoton>
+        <PcBotonLimpiar bloque @click="limpiar" />
       </form>
     </section>
     <PcThemeToggle class="fixed top-3 right-3" />
@@ -39,6 +40,12 @@ const correo = ref('');
 const password = ref('');
 const error = ref('');
 const cargando = ref(false);
+
+const limpiar = () => {
+  correo.value = '';
+  password.value = '';
+  error.value = '';
+};
 
 const enviar = async () => {
   error.value = '';

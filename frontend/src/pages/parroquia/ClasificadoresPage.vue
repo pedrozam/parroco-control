@@ -23,6 +23,7 @@
       <PcInput v-model="form.descripcion" etiqueta="Descripción" />
     </form>
     <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
       <PcBoton variante="secundario" @click="dialogo = false">Cancelar</PcBoton>
       <PcBoton tipo="submit" form="form-clasificador" :cargando="guardando">Guardar</PcBoton>
     </template>
@@ -59,6 +60,8 @@ const abrir = (fila) => {
   Object.assign(form, { id: fila?.id ?? null, nombre: fila?.nombre ?? '', descripcion: fila?.descripcion ?? '' });
   dialogo.value = true;
 };
+
+const limpiar = () => Object.assign(form, { nombre: '', descripcion: '' });
 
 const enviar = (datos) => ejecutarGuardado(async () => {
   const { mensaje } = await api.post('/parametricas/clasificador', datos);

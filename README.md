@@ -47,4 +47,14 @@ npm run dev                   # http://localhost:5173
 - Toda consulta corre con su contexto (`enContexto`): RLS aísla a cada parroquia.
 - Los datos cifrados sólo pasan por `parroquia.f_cifrar` y `parroquia.f_descifrar`.
 
+## Reglas de formularios
+
+- Todo campo de correo usa `PcInput tipo="email"`: se valida en pantalla y en la base.
+- Todo celular o teléfono usa `PcInput tipo="tel"`: sólo dígitos, 8 en total y sin iniciar en 0.
+- Cada campo tiene un botón para limpiar lo escrito.
+- Cada formulario tiene `PcBotonLimpiar`, que vacía todo el formulario.
+- Los combos usan `PcSelect`: búsqueda en nombre y descripción, `multiple`, `compacto`, `buscable`,
+  `limpiable`, `mostrar-descripcion`, `deshabilitar` y opciones con `inactivo`.
+- Antes de crear un campo de fecha hay que definir con el usuario si tendrá fechas límite.
+
 Ver [docs/despliegue.md](docs/despliegue.md) y [docs/decisiones-y-pendientes.md](docs/decisiones-y-pendientes.md).

@@ -13,14 +13,17 @@
       <PcSelect v-model="form.id_sede" etiqueta="Buscar en el directorio" :buscar="buscarSede" ayuda="Escriba el nombre o la zona" @elegir="autocompletar" />
       <PcInput v-model="form.nombre" etiqueta="Nombre de la parroquia" requerido />
       <PcSelectCircunscripcion v-model="form.id_circunscripcion" requerido />
-      <PcSelectTerritorio v-model="form.id_territorio" requerido />
+      <PcSelectTerritorio v-model="form.id_territorio" :circunscripcion="form.id_circunscripcion" requerido />
       <PcInput v-model="form.direccion" etiqueta="Dirección" />
+      <PcInput v-model="form.telefono_parroquia" etiqueta="Teléfono de la parroquia" tipo="tel" />
+      <PcInput v-model="form.correo_parroquia" etiqueta="Correo de la parroquia" tipo="email" />
       <p class="pt-2 text-sm font-semibold">Párroco titular de la suscripción</p>
-      <PcInput v-model="form.correo" etiqueta="Correo del párroco" tipo="email" modo-entrada="email" requerido />
+      <PcInput v-model="form.correo" etiqueta="Correo del párroco" tipo="email" requerido />
       <PcInput v-model="form.nombres" etiqueta="Nombres" requerido />
       <PcInput v-model="form.apellidos" etiqueta="Apellidos" requerido />
     </form>
     <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
       <PcBoton variante="secundario" @click="dialogo = false">Cancelar</PcBoton>
       <PcBoton tipo="submit" form="form-parroquia" :cargando="guardando">Guardar</PcBoton>
     </template>
@@ -32,6 +35,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
+import { telefonoValido } from '@/utils/validaciones';
 
 const columnas = [
   { campo: 'nombre', titulo: 'Parroquia' },
@@ -41,7 +45,7 @@ const columnas = [
   { campo: 'estado', titulo: 'Estado' },
 ];
 
-const VACIO = { id_sede: null, nombre: '', id_circunscripcion: null, id_territorio: null, direccion: '', correo: '', nombres: '', apellidos: '' };
+const VACIO = { id_sede: null, nombre: '', id_circunscripcion: null, id_territorio: null, direccion: '', telefono_parroquia: '', correo_parroquia: '', correo: '', nombres: '', apellidos: '' };
 
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();
@@ -63,11 +67,13 @@ const cargar = () => ejecutar(async () => {
 const buscarSede = async (texto) => (await api.get(`/empresa/sedes?buscar=${encodeURIComponent(texto)}`)).datos;
 
 const autocompletar = (sede) => {
-  Object.assign(form, { nombre: sede.nombre, id_circunscripcion: sede.id_circunscripcion, direccion: sede.direccion ?? '', telefono_parroquia: sede.telefono ?? '' });
+  Object.assign(form, { nombre: sede.nombre, id_circunscripcion: sede.id_circunscripcion, direccion: sede.direccion ?? '', telefono_parroquia: telefonoValido(sede.telefono) });
 };
 
+const limpiar = () => Object.assign(form, VACIO);
+
 const abrir = () => {
-  Object.assign(form, VACIO);
+  limpiar();
   dialogo.value = true;
 };
 

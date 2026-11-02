@@ -11,13 +11,14 @@
 
   <PcDialog v-model="dialogo" titulo="Agregar usuario">
     <form id="form-usuario" class="space-y-4" @submit.prevent="guardar">
-      <PcInput v-model="form.correo" etiqueta="Correo electrónico" tipo="email" modo-entrada="email" requerido />
+      <PcInput v-model="form.correo" etiqueta="Correo electrónico" tipo="email" requerido />
       <PcInput v-model="form.nombres" etiqueta="Nombres" requerido />
       <PcInput v-model="form.apellidos" etiqueta="Apellidos" requerido />
-      <PcInput v-model="form.telefono" etiqueta="Teléfono" tipo="tel" modo-entrada="tel" />
+      <PcInput v-model="form.telefono" etiqueta="Celular" tipo="tel" />
       <PcSelect v-model="form.perfil" etiqueta="Perfil" :opciones="perfiles" ayuda="Elija un perfil" requerido />
     </form>
     <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
       <PcBoton variante="secundario" @click="dialogo = false">Cancelar</PcBoton>
       <PcBoton tipo="submit" form="form-usuario" :cargando="guardando">Guardar</PcBoton>
     </template>
@@ -45,7 +46,8 @@ const usuarios = ref([]);
 const perfiles = ref([]);
 const accionesAlta = ref([]);
 const dialogo = ref(false);
-const form = reactive({ correo: '', nombres: '', apellidos: '', telefono: '', perfil: null });
+const VACIO = { correo: '', nombres: '', apellidos: '', telefono: '', perfil: null };
+const form = reactive({ ...VACIO });
 
 const puedeAgregar = computed(() => accionesAlta.value.some((a) => a.transaccion === 'ASIGNAR_USUARIO'));
 
@@ -56,8 +58,10 @@ const cargar = () => ejecutar(async () => {
   accionesAlta.value = datos.acciones;
 });
 
+const limpiar = () => Object.assign(form, VACIO);
+
 const abrir = () => {
-  Object.assign(form, { correo: '', nombres: '', apellidos: '', telefono: '', perfil: null });
+  limpiar();
   dialogo.value = true;
 };
 

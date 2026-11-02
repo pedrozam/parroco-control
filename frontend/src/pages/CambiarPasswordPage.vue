@@ -9,6 +9,7 @@
       <PcInput v-model="nueva" etiqueta="Nueva contraseña" tipo="password" autocompletar="new-password" requerido />
       <PcInput v-model="confirmacion" etiqueta="Repita la nueva contraseña" tipo="password" autocompletar="new-password" requerido :error="distintas ? 'Las contraseñas no coinciden' : null" />
       <PcBoton tipo="submit" bloque :cargando="cargando" :deshabilitado="distintas">Guardar</PcBoton>
+      <PcBotonLimpiar bloque @click="limpiar" />
     </form>
   </main>
 </template>
@@ -30,6 +31,12 @@ const actual = ref('');
 const nueva = ref('');
 const confirmacion = ref('');
 const distintas = computed(() => Boolean(confirmacion.value) && nueva.value !== confirmacion.value);
+
+const limpiar = () => {
+  actual.value = '';
+  nueva.value = '';
+  confirmacion.value = '';
+};
 
 const enviar = () => ejecutar(async () => {
   const { mensaje } = await api.post('/auth/cambiar-password', { actual: actual.value, nueva: nueva.value });
