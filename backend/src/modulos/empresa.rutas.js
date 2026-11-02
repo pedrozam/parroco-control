@@ -29,8 +29,16 @@ rutas.post('/solicitudes', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_solicitud', req.body)));
 });
 
+rutas.get('/configuracion', async (req, res) => {
+  res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM parametricas.f_listar_configuracion()')) });
+});
+
+rutas.post('/configuracion', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parametricas.p_gestion_configuracion', req.body)));
+});
+
 rutas.get('/sedes', async (req, res) => {
-  const datos = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM parametricas.f_buscar_sede($1)', [String(req.query.buscar ?? '')]));
+  const datos = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM parametricas.f_buscar_sede($1, NULL)', [String(req.query.buscar ?? '')]));
   res.json({ datos });
 });
 

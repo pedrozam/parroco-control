@@ -8,6 +8,7 @@ import { rutas as parametricas } from './modulos/parametricas.rutas.js';
 import { rutas as parroquia } from './modulos/parroquia.rutas.js';
 import { rutas as empresa } from './modulos/empresa.rutas.js';
 import { rutas as publico } from './modulos/publico.rutas.js';
+import { rutas as personas } from './modulos/personas.rutas.js';
 
 export const app = express();
 
@@ -24,6 +25,7 @@ app.use('/api/inicio', inicio);
 app.use('/api/parametricas', parametricas);
 app.use('/api/parroquia', parroquia);
 app.use('/api/empresa', empresa);
+app.use('/api/personas', personas);
 
 app.use('/api', (_req, res) => res.status(404).json({ mensaje: 'Recurso no encontrado' }));
 app.use(manejarErrores);

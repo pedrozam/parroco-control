@@ -49,6 +49,9 @@ const props = defineProps({
   requerido: { type: Boolean, default: false },
   deshabilitado: { type: Boolean, default: false },
   limpiable: { type: Boolean, default: true },
+  patron: { type: String, default: null }, // expresión regular, por ejemplo la de un tipo de documento
+  mensajePatron: { type: String, default: null },
+  mayusculas: { type: Boolean, default: false },
 });
 
 const REGLAS = {
@@ -60,14 +63,20 @@ const campo = ref(null);
 const visible = ref(false);
 const tocado = ref(false);
 
-const regla = computed(() => REGLAS[props.tipo] ?? null);
+// El atributo pattern ya compara el valor completo: no lleva ^ ni $.
+const regla = computed(() => {
+  if (!props.patron) return REGLAS[props.tipo] ?? null;
+  const patron = props.patron.replace(/^\^|\$$/g, '');
+  return { patron, mensaje: props.mensajePatron, valido: (v) => new RegExp(`^${patron}$`).test(v) };
+});
 const tipoReal = computed(() => (props.tipo === 'password' && visible.value ? 'text' : props.tipo));
 
 // En un teléfono no se puede escribir nada que no sea un dígito válido.
 const valor = computed({
   get: () => modelo.value,
   set: (v) => {
-    modelo.value = props.tipo === 'tel' ? limpiarTelefono(v) : v;
+    if (props.tipo === 'tel') modelo.value = limpiarTelefono(v);
+    else modelo.value = props.mayusculas ? String(v).toUpperCase() : v;
     if (campo.value && props.tipo === 'tel') campo.value.value = modelo.value;
   },
 });

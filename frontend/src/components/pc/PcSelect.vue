@@ -89,6 +89,7 @@ const props = defineProps({
   mostrarDescripcion: { type: Boolean, default: true },
   compacto: { type: Boolean, default: false },
   buscable: { type: Boolean, default: true },
+  iniciales: { type: Array, default: () => [] }, // opciones ya elegidas que no hace falta buscar
 });
 
 const emit = defineEmits(['elegir', 'actualizar', 'filtrar']);
@@ -177,6 +178,11 @@ watch(abierto, (valor) => {
   texto.value = '';
   if (props.buscar) consultar('');
 });
+
+watch(() => props.iniciales, (lista) => {
+  recordar(lista);
+  if (lista.length) refrescar();
+}, { immediate: true });
 
 watch(() => props.opciones, (lista) => {
   recordar(lista);

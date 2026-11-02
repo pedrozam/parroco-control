@@ -38,6 +38,22 @@
   Santa Cruz (San Ignacio de Velasco). Falta confirmar en un directorio oficial Corocoro, y Potosí y Tarija
   bajo Sucre. Las sedes de Ñuflo de Chávez, Camiri y Reyes se dedujeron del nombre de sus catedrales.
 
+## Registro de feligreses
+
+- Se cifran nombres, apellidos y documentos. Fechas, contacto y dirección quedan en claro, a pedido del usuario.
+- Nacimiento: desde la fecha mínima configurable (1800 por defecto) hasta hoy; exacta, sólo año o vacía. El
+  parámetro se edita en *Administración > Configuración* y no admite fechas futuras.
+- Fallecimiento: desde el nacimiento hasta hoy; exacta, sólo año o desconocida.
+- Documentos: CI nacional con dígitos y complemento opcional, CI de extranjero alfanumérico, y certificado de
+  nacimiento con letras, dígitos y guiones. El departamento de expedición no se registra.
+- Gestionan Párroco, Administrador y Secretaría. Sólo el párroco elimina y restaura.
+- Fusión de duplicados: sólo el párroco, desde *Posibles duplicados*. La principal conserva sus datos y completa
+  los que le faltan; los documentos pasan a ella recifrados. Se deshace con *Deshacer fusión* en el listado.
+- Todo módulo con una columna que apunte a una persona debe registrarla en `comun.persona_referencias`.
+- Carga simulada de 100.000 personas en la PC de desarrollo: alta en 3,7 minutos; búsquedas entre 0,2 y 1,1
+  segundos; recifrado de 500 personas en 2 segundos; 323 MB en disco. No se midió en el Droplet.
+- Para importaciones masivas (Fase 5), `f_indexar_persona` debe llamarse con `p_nueva = true`.
+
 ## Portal público
 
 Primera versión adelantada de la Fase 8: presentación, módulos, planes, servicios y formulario de contacto.

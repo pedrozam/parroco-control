@@ -55,6 +55,7 @@ npm run dev                   # http://localhost:5173
 - Cada formulario tiene `PcBotonLimpiar`, que vacía todo el formulario.
 - Los combos usan `PcSelect`: búsqueda en nombre y descripción, `multiple`, `compacto`, `buscable`,
   `limpiable`, `mostrar-descripcion`, `deshabilitar` y opciones con `inactivo`.
-- Antes de crear un campo de fecha hay que definir con el usuario si tendrá fechas límite.
+- Antes de crear un campo de fecha hay que definir con el usuario si tendrá fechas límite. Los campos
+  usan `PcFecha`, o `PcFechaPrecision` cuando se admite sólo el año.
 
 Ver [docs/despliegue.md](docs/despliegue.md) y [docs/decisiones-y-pendientes.md](docs/decisiones-y-pendientes.md).

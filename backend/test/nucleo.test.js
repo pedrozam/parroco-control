@@ -473,3 +473,342 @@ describe('validación de correo y teléfono', () => {
     await c.query('ROLLBACK TO SAVEPOINT s');
   });
 });
+
+describe('combos de catálogo', () => {
+  it('sin límite devuelven todas las opciones, con la sede primero', async () => {
+    const [{ id }] = await q(`SELECT id_circunscripcion id FROM parametricas.par_eclesiastico WHERE codigo = 'ARQ_LA_PAZ'`);
+    const todos = await q('SELECT departamento FROM parametricas.f_buscar_territorio($1, NULL, $2)', ['', id]);
+    assert.equal(todos.length, 342);
+    const [{ n }] = await q(`SELECT count(*)::int n FROM parametricas.par_territorial m JOIN parametricas.par_territorial p ON p.id_parametro = m.id_parametro_padre
+      JOIN parametricas.par_territorial d ON d.id_parametro = p.id_parametro_padre WHERE m.id_nivel = 3 AND d.nombre = 'La Paz'`);
+    assert.ok(n > 21);
+    assert.ok(todos.slice(0, n).every((t) => t.departamento === 'La Paz'));
+    assert.ok((await q('SELECT * FROM parametricas.f_buscar_sede($1, NULL)', [''])).length > 20);
+  });
+});
+
+describe('registro de feligreses', () => {
+  let admin, a, b, otra, parroco, parrocoOtra, secretaria, sacristan, ci, cert, extranjero;
+
+  const alta = (datos) => llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'María', primer_apellido: 'Quispe', segundo_apellido: 'Mamani', ...datos });
+  const doc = (tipo, numero, complemento) => ({ tipo, numero, complemento });
+  const ids = async (texto) => (await q('SELECT id_persona FROM comun.f_listar_personas($1)', [texto])).map((f) => f.id_persona);
+
+  beforeEach(async () => {
+    admin = await usuario('admin5@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia A', 'parroco.a@prueba.bo');
+    b = await crearParroquia(admin, 'Parroquia B', 'parroco.a@prueba.bo');
+    otra = await crearParroquia(admin, 'Parroquia C', 'parroco.c@prueba.bo');
+    parroco = await idPorCorreo('parroco.a@prueba.bo');
+    parrocoOtra = await idPorCorreo('parroco.c@prueba.bo');
+    secretaria = await usuario('sec@prueba.bo');
+    sacristan = await usuario('sac@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    await asignar(sacristan, 'SACRISTAN', a);
+    const tipos = await q(`SELECT id, codigo FROM parametricas.f_clasificador('TIPO_DOCUMENTO')`);
+    const t = Object.fromEntries(tipos.map((x) => [x.codigo, x.id]));
+    ci = t.CI_NACIONAL; cert = t.CERT_NACIMIENTO; extranjero = t.CI_EXTRANJERO;
+    await comoApp(secretaria, a);
+  });
+
+  it('guarda cifrado y sólo muestra el texto por función', async () => {
+    const r = await alta({ documentos: [doc(ci, '1234567', '1A')], celular: '60140028', direccion: 'Zona Sur' });
+    assert.equal(r.correcto, true, r.notificacion);
+    await comoDueno();
+    const [fila] = await q('SELECT * FROM comun.personas WHERE id_persona = $1', [r.datoadicional]);
+    assert.ok(!fila.nombres_cif.toString('latin1').includes('María'));
+    assert.equal(fila.direccion, 'Zona Sur');
+    await comoApp(secretaria, a);
+    const [{ d }] = await q('SELECT comun.f_detalle_persona($1) d', [r.datoadicional]);
+    assert.equal(d.nombres, 'María');
+    assert.equal(d.documentos[0].numero, '1234567');
+    assert.equal(d.documentos[0].complemento, '1A');
+  });
+
+  it('el rol de la aplicación no escribe directo ni lee el índice', async () => {
+    await c.query('SAVEPOINT s');
+    await assert.rejects(q('SELECT * FROM comun.persona_indice'), /permiso denegado|permission denied/);
+    await c.query('ROLLBACK TO SAVEPOINT s');
+    await assert.rejects(q(`UPDATE comun.personas SET celular = '60140028'`), /permiso denegado|permission denied/);
+    await c.query('ROLLBACK TO SAVEPOINT s');
+  });
+
+  it('encuentra por nombre con errores de escritura, tildes y en cualquier orden', async () => {
+    const { datoadicional: id } = await alta({ nombres: 'José Luis', primer_apellido: 'Quispe', segundo_apellido: 'Huanca' });
+    for (const texto of ['Quizpe', 'kispe jose', 'huanca quispe', 'JOSE', 'Wanca', 'quis']) {
+      assert.ok((await ids(texto)).includes(id), texto);
+    }
+    assert.equal((await ids('Mamani')).includes(id), false);
+  });
+
+  it('encuentra por número de documento exacto', async () => {
+    const { datoadicional: id } = await alta({ documentos: [doc(ci, '7654321')] });
+    assert.ok((await ids('7654321')).includes(id));
+  });
+
+  it('avisa del duplicado, y al confirmar lo registra con una alerta', async () => {
+    const primera = await alta({ documentos: [doc(ci, '5555555')] });
+    const aviso = await alta({ nombres: 'Otra', documentos: [doc(extranjero, '5555555')] });
+    assert.equal(aviso.correcto, false);
+    assert.equal(aviso.codigoresultado, -3);
+    const r = await alta({ nombres: 'Otra', documentos: [doc(extranjero, '5555555')], confirmar_duplicado: true });
+    assert.equal(r.correcto, true, r.notificacion);
+    const [al] = await q('SELECT * FROM comun.f_listar_alertas()');
+    assert.equal(al.id_coincidente, primera.datoadicional);
+    assert.equal(al.estado, 'PENDIENTE');
+    assert.equal((await llamar('comun.p_gestion_alerta', { id_alerta: al.id_alerta, transaccion: 'REVISAR_ALERTA' })).correcto, true);
+  });
+
+  it('una persona con certificado puede llegar a tener CI y conserva el historial', async () => {
+    const { datoadicional: id } = await alta({ documentos: [doc(cert, 'ABC-123')] });
+    const [{ d }] = await q('SELECT comun.f_detalle_persona($1) d', [id]);
+    const base = { id_persona: id, transaccion: 'EDITAR_PERSONA', nombres: 'María', primer_apellido: 'Quispe' };
+    assert.equal((await llamar('comun.p_gestion_persona', { ...base, documentos: [{ ...d.documentos[0] }, doc(ci, '1112223')] })).correcto, true);
+    assert.equal((await q('SELECT comun.f_detalle_persona($1) d', [id]))[0].d.documentos.length, 2);
+    assert.equal((await llamar('comun.p_gestion_persona', { ...base, documentos: [doc(ci, '1112223')] })).correcto, true);
+    await comoDueno();
+    const estados = await q('SELECT estado, count(*)::int n FROM comun.persona_documentos WHERE id_persona = $1 GROUP BY 1 ORDER BY 1', [id]);
+    assert.ok(estados.some((e) => e.estado === 'RETIRADO'));
+  });
+
+  it('valida el formato según el tipo de documento', async () => {
+    assert.equal((await alta({ documentos: [doc(ci, '12A4567')] })).correcto, false);
+    assert.equal((await alta({ documentos: [doc(cert, 'ABC-123', '1A')] })).correcto, false);
+    assert.equal((await alta({ documentos: [doc(extranjero, 'E1234')] })).correcto, true);
+  });
+
+  it('respeta los límites de fechas', async () => {
+    assert.equal((await alta({ fecha_nacimiento: '1799-12-31', precision_nacimiento: 'EXACTA' })).correcto, false);
+    assert.equal((await alta({ fecha_nacimiento: '2999-01-01', precision_nacimiento: 'EXACTA' })).correcto, false);
+    assert.equal((await alta({ fecha_nacimiento: '1850-01-01', precision_nacimiento: 'ANIO' })).correcto, true);
+    assert.equal((await alta({ fallecido: true, fecha_nacimiento: '1950-05-05', precision_nacimiento: 'EXACTA', fecha_fallecimiento: '1950-05-04', precision_fallecimiento: 'EXACTA' })).correcto, false);
+    assert.equal((await alta({ fallecido: true, fecha_nacimiento: '1950-05-05', precision_nacimiento: 'EXACTA', fecha_fallecimiento: '1950-01-01', precision_fallecimiento: 'ANIO' })).correcto, true);
+    assert.equal((await alta({ fallecido: true })).correcto, true);
+  });
+
+  it('el administrador cambia la fecha mínima y no puede ser futura', async () => {
+    await comoApp(admin, null);
+    const clave = 'PERSONA_NACIMIENTO_FECHA_MINIMA';
+    assert.equal((await llamar('parametricas.p_gestion_configuracion', { transaccion: 'EDITAR_CONFIGURACION', clave, valor: '2999-01-01' })).correcto, false);
+    assert.equal((await llamar('parametricas.p_gestion_configuracion', { transaccion: 'EDITAR_CONFIGURACION', clave, valor: '1700-01-01' })).correcto, true);
+    await comoApp(secretaria, a);
+    assert.equal((await alta({ fecha_nacimiento: '1750-01-01', precision_nacimiento: 'EXACTA' })).correcto, true);
+    assert.equal((await llamar('parametricas.p_gestion_configuracion', { transaccion: 'EDITAR_CONFIGURACION', clave, valor: '1800-01-01' })).correcto, false);
+  });
+
+  it('sólo los perfiles autorizados gestionan, y sólo el párroco elimina', async () => {
+    const { datoadicional: id } = await alta({});
+    await comoApp(sacristan, a);
+    assert.equal((await alta({})).correcto, false);
+    await comoApp(secretaria, a);
+    assert.equal((await llamar('comun.p_gestion_persona', { id_persona: id, transaccion: 'ELIMINAR_PERSONA' })).correcto, false);
+    await comoApp(parroco, a);
+    assert.equal((await llamar('comun.p_gestion_persona', { id_persona: id, transaccion: 'ELIMINAR_PERSONA' })).correcto, true);
+    assert.equal((await llamar('comun.p_gestion_persona', { id_persona: id, transaccion: 'RESTAURAR_PERSONA' })).correcto, true);
+  });
+
+  it('las parroquias del mismo párroco comparten el registro, las demás no', async () => {
+    const { datoadicional: id } = await alta({ documentos: [doc(ci, '9999111')] });
+    await comoApp(parroco, b);
+    assert.ok((await ids('quispe')).includes(id));
+    assert.equal((await alta({ nombres: 'Otra', documentos: [doc(ci, '9999111')] })).codigoresultado, -3);
+    await comoApp(parrocoOtra, otra);
+    assert.equal((await ids('quispe')).includes(id), false);
+    assert.equal((await q('SELECT comun.f_detalle_persona($1) d', [id]))[0].d, null);
+    assert.equal((await alta({ documentos: [doc(ci, '9999111')] })).correcto, true);
+    assert.equal((await llamar('comun.p_gestion_persona', { id_persona: id, transaccion: 'EDITAR_PERSONA', nombres: 'Robo', primer_apellido: 'X' })).correcto, false);
+  });
+
+  it('vincula padres y rechaza incoherencias', async () => {
+    const { datoadicional: madre } = await alta({ nombres: 'Madre' });
+    const { datoadicional: hijo } = await alta({ nombres: 'Hijo', id_madre: madre });
+    assert.equal((await q('SELECT comun.f_detalle_persona($1) d', [hijo]))[0].d.madre, 'Madre Quispe Mamani');
+    assert.equal((await alta({ id_madre: madre, id_padre: madre })).correcto, false);
+    assert.equal((await llamar('comun.p_gestion_persona', { id_persona: hijo, transaccion: 'EDITAR_PERSONA', nombres: 'Hijo', primer_apellido: 'Q', id_padre: hijo })).correcto, false);
+  });
+
+  it('la rotación de clave recifra personas, documentos e índices sin dejar de buscar', async () => {
+    await comoApp(parroco, a);
+    const creados = [];
+    for (let i = 0; i < 3; i += 1) creados.push((await alta({ nombres: `Persona${i}`, documentos: [doc(ci, `800000${i}`)] })).datoadicional);
+    await q(`SELECT workflow.f_crear_codigo('ROTAR_CLAVE', 'h')`);
+    const { datoadicional: idRot, correcto } = await llamar('parroquia.p_gestion_clave', { transaccion: 'ROTAR_CLAVE', codigo_hash: 'h' });
+    assert.equal(correcto, true);
+    await comoDueno();
+    await c.query(`UPDATE parametricas.par_configuracion SET valor = '2' WHERE clave = 'ROTACION_TAMANO_LOTE'`);
+    await c.query('SET LOCAL ROLE pc_app');
+    const [lote] = await q('CALL parroquia.p_rotacion_lote($1)', [idRot]);
+    assert.equal(lote.procesados, 2);
+
+    await comoApp(parroco, a);
+    for (let i = 0; i < 3; i += 1) assert.ok((await ids(`Persona${i}`)).includes(creados[i]), `búsqueda ${i} a mitad de rotación`);
+    assert.ok((await ids('8000002')).includes(creados[2]));
+    const nuevo = await alta({ nombres: 'Durante', documentos: [doc(ci, '8000009')] });
+    assert.equal(nuevo.correcto, true, nuevo.notificacion);
+
+    let terminado = false;
+    for (let i = 0; i < 6 && !terminado; i += 1) [{ terminado }] = await q('CALL parroquia.p_rotacion_lote($1)', [idRot]);
+    assert.equal(terminado, true);
+
+    await comoApp(parroco, a);
+    assert.ok((await ids('Persona1')).includes(creados[1]));
+    assert.ok((await ids('8000002')).includes(creados[2]));
+    assert.equal((await q('SELECT comun.f_detalle_persona($1) d', [creados[0]]))[0].d.documentos[0].numero, '8000000');
+    assert.equal((await alta({ documentos: [doc(ci, '8000000')] })).codigoresultado, -3);
+    await comoDueno();
+    const [{ n }] = await q('SELECT count(*)::int n FROM comun.personas WHERE id_parroquia = $1 AND version_clave <> 2', [a]);
+    assert.equal(n, 0);
+  });
+});
+
+describe('fusión de personas', () => {
+  let admin, a, b, parroco, secretaria, ci;
+
+  const alta = (datos) => llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Rosa', primer_apellido: 'Quispe', ...datos });
+  const doc = (numero) => ({ tipo: ci, numero });
+  const detalle = async (id) => (await q('SELECT comun.f_detalle_persona($1) d', [id]))[0].d;
+  const fusionar = (id_principal, id_secundaria) => llamar('comun.p_gestion_fusion', { transaccion: 'FUSIONAR_PERSONA', id_principal, id_secundaria });
+  const separar = (id_persona) => llamar('comun.p_gestion_fusion', { transaccion: 'SEPARAR_PERSONA', id_persona });
+
+  beforeEach(async () => {
+    admin = await usuario('admin6@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia A', 'parroco.a@prueba.bo');
+    b = await crearParroquia(admin, 'Parroquia B', 'parroco.a@prueba.bo');
+    parroco = await idPorCorreo('parroco.a@prueba.bo');
+    secretaria = await usuario('sec2@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    ci = (await q(`SELECT id FROM parametricas.f_clasificador('TIPO_DOCUMENTO') WHERE codigo = 'CI_NACIONAL'`))[0].id;
+    await comoApp(parroco, a);
+  });
+
+  it('sólo el párroco fusiona, y la principal conserva lo suyo y completa lo que falta', async () => {
+    const { datoadicional: x } = await alta({ celular: '60140028', documentos: [doc('4001001')] });
+    const { datoadicional: y } = await alta({ celular: '70140028', direccion: 'Calle 1', fecha_nacimiento: '1980-01-02', precision_nacimiento: 'EXACTA', documentos: [doc('4001002')] });
+    await comoApp(secretaria, a);
+    assert.equal((await fusionar(x, y)).correcto, false);
+    await comoApp(parroco, a);
+    const r = await fusionar(x, y);
+    assert.equal(r.correcto, true, r.notificacion);
+    const d = await detalle(x);
+    assert.equal(d.celular, '60140028');
+    assert.equal(d.direccion, 'Calle 1');
+    assert.equal(d.fecha_nacimiento, '1980-01-02');
+    assert.deepEqual(d.documentos.map((f) => f.numero).sort(), ['4001001', '4001002']);
+    assert.equal((await detalle(y)).estado, 'FUSIONADA');
+    assert.equal((await q(`SELECT 1 FROM comun.f_listar_personas('')  WHERE id_persona = $1`, [y])).length, 0);
+    const [hallada] = await q(`SELECT * FROM comun.f_coincidencias(ARRAY['4001002'])`);
+    assert.equal(hallada.id_persona, x);
+  });
+
+  it('actualiza a los hijos y al deshacer deja todo como estaba', async () => {
+    const { datoadicional: x } = await alta({ celular: '60140028', documentos: [doc('4002001')] });
+    const { datoadicional: y } = await alta({ direccion: 'Calle 2', documentos: [doc('4002002')] });
+    const { datoadicional: hijo } = await alta({ nombres: 'Hijo', id_madre: y });
+    assert.equal((await fusionar(x, y)).correcto, true);
+    assert.equal((await detalle(hijo)).id_madre, x);
+    const r = await separar(y);
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal((await detalle(hijo)).id_madre, y);
+    const dx = await detalle(x);
+    const dy = await detalle(y);
+    assert.equal(dx.direccion, null);
+    assert.equal(dx.celular, '60140028');
+    assert.equal(dy.estado, 'ACTIVA');
+    assert.deepEqual(dx.documentos.map((f) => f.numero), ['4002001']);
+    assert.deepEqual(dy.documentos.map((f) => f.numero), ['4002002']);
+  });
+
+  it('respeta lo editado después de fusionar al deshacer', async () => {
+    const { datoadicional: x } = await alta({});
+    const { datoadicional: y } = await alta({ direccion: 'Calle 3' });
+    await fusionar(x, y);
+    const d = await detalle(x);
+    await llamar('comun.p_gestion_persona', { ...d, transaccion: 'EDITAR_PERSONA', direccion: 'Calle nueva', documentos: [] });
+    assert.equal((await separar(y)).correcto, true);
+    assert.equal((await detalle(x)).direccion, 'Calle nueva');
+  });
+
+  it('entre parroquias del mismo párroco recifra los documentos con la clave de la principal', async () => {
+    const { datoadicional: x } = await alta({ documentos: [doc('4003001')] });
+    await comoApp(parroco, b);
+    const { datoadicional: y } = await alta({ documentos: [doc('4003002')] });
+    const r = await fusionar(x, y);
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.deepEqual((await detalle(x)).documentos.map((f) => f.numero).sort(), ['4003001', '4003002']);
+    await comoDueno();
+    const parroquias = await q('SELECT DISTINCT id_parroquia FROM comun.persona_documentos WHERE id_persona = $1', [x]);
+    assert.deepEqual(parroquias.map((f) => f.id_parroquia), [a]);
+    await comoApp(parroco, b);
+    assert.equal((await separar(y)).correcto, true);
+    assert.deepEqual((await detalle(y)).documentos.map((f) => f.numero), ['4003002']);
+    await comoDueno();
+    const [dev] = await q('SELECT id_parroquia FROM comun.persona_documentos WHERE id_persona = $1', [y]);
+    assert.equal(dev.id_parroquia, b);
+  });
+
+  it('el duplicado revisado se resuelve, y el listado indica la parroquia de cada uno', async () => {
+    const { datoadicional: x } = await alta({ documentos: [doc('4004001')] });
+    await comoApp(parroco, b);
+    const { datoadicional: y } = await alta({ nombres: 'Otra', documentos: [doc('4004001')], confirmar_duplicado: true });
+    const [al] = await q('SELECT * FROM comun.f_listar_alertas()');
+    assert.equal(al.parroquia, 'Parroquia B');
+    assert.equal(al.parroquia_coincidente, 'Parroquia A');
+    assert.equal(al.puede_fusionar, true);
+    const fila = (await q(`SELECT * FROM comun.f_listar_personas('quispe')`)).find((f) => f.id_persona === x);
+    assert.equal(fila.parroquia, 'Parroquia A');
+    assert.equal((await fusionar(x, y)).correcto, true);
+    assert.equal((await q('SELECT * FROM comun.f_listar_alertas()'))[0].estado, 'REVISADA');
+  });
+
+  it('una secretaria de una parroquia ve el nombre de la hermana', async () => {
+    await comoApp(parroco, b);
+    await alta({ nombres: 'Hermana', documentos: [] });
+    await comoApp(secretaria, a);
+    const [f] = await q(`SELECT * FROM comun.f_listar_personas('hermana')`);
+    assert.equal(f.parroquia, 'Parroquia B');
+  });
+
+  it('rechaza fusiones incoherentes y transacciones por la vía equivocada', async () => {
+    const { datoadicional: madre } = await alta({ nombres: 'Madre' });
+    const { datoadicional: hijo } = await alta({ nombres: 'Hijo', id_madre: madre });
+    assert.equal((await fusionar(madre, hijo)).correcto, false);
+    assert.equal((await fusionar(madre, madre)).correcto, false);
+    const { datoadicional: padre } = await alta({ nombres: 'Padre' });
+    await alta({ nombres: 'Otro', id_madre: madre, id_padre: padre });
+    assert.equal((await fusionar(madre, padre)).correcto, false);
+    assert.equal((await llamar('comun.p_gestion_persona', { id_persona: hijo, transaccion: 'FUSIONAR_PERSONA', nombres: 'X', primer_apellido: 'Y' })).correcto, false);
+  });
+
+  it('una cadena de fusiones se deshace en orden', async () => {
+    const { datoadicional: x } = await alta({});
+    const { datoadicional: y } = await alta({});
+    const { datoadicional: z } = await alta({});
+    await fusionar(y, z);
+    await fusionar(x, y);
+    assert.equal((await separar(z)).correcto, false);
+    assert.equal((await separar(y)).correcto, true);
+    assert.equal((await separar(z)).correcto, true);
+  });
+
+  it('otra parroquia no puede fusionar registros ajenos', async () => {
+    const { datoadicional: x } = await alta({});
+    const { datoadicional: y } = await alta({});
+    const otra = await crearParroquia(admin, 'Parroquia C', 'parroco.d@prueba.bo');
+    await comoApp(await idPorCorreo('parroco.d@prueba.bo'), otra);
+    assert.equal((await fusionar(x, y)).correcto, false);
+  });
+
+  it('la rotación alcanza a las personas fusionadas y a sus documentos', async () => {
+    const { datoadicional: x } = await alta({ documentos: [doc('4005001')] });
+    const { datoadicional: y } = await alta({ documentos: [doc('4005002')] });
+    await fusionar(x, y);
+    await q(`SELECT workflow.f_crear_codigo('ROTAR_CLAVE', 'h')`);
+    const { datoadicional: rot } = await llamar('parroquia.p_gestion_clave', { transaccion: 'ROTAR_CLAVE', codigo_hash: 'h' });
+    let terminado = false;
+    for (let i = 0; i < 5 && !terminado; i += 1) [{ terminado }] = await q('CALL parroquia.p_rotacion_lote($1)', [rot]);
+    assert.equal(terminado, true);
+    await comoApp(parroco, a);
+    assert.equal((await separar(y)).correcto, true);
+    assert.deepEqual((await detalle(y)).documentos.map((f) => f.numero), ['4005002']);
+  });
+});

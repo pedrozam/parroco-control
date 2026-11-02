@@ -9,8 +9,9 @@ const consulta = (sql, valores) => async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, sql, valores(req))) });
 };
 
-rutas.get('/territorios', consulta('SELECT * FROM parametricas.f_buscar_territorio($1, 20, $2)', (r) => [String(r.query.buscar ?? ''), Number(r.query.circunscripcion) || null]));
-rutas.get('/circunscripciones', consulta('SELECT * FROM parametricas.f_buscar_circunscripcion($1)', (r) => [String(r.query.buscar ?? '')]));
+// Son catálogos: el combo muestra todas las opciones (LIMIT NULL no recorta).
+rutas.get('/territorios', consulta('SELECT * FROM parametricas.f_buscar_territorio($1, NULL, $2)', (r) => [String(r.query.buscar ?? ''), Number(r.query.circunscripcion) || null]));
+rutas.get('/circunscripciones', consulta('SELECT * FROM parametricas.f_buscar_circunscripcion($1, NULL)', (r) => [String(r.query.buscar ?? '')]));
 rutas.get('/grupos', consulta('SELECT * FROM parametricas.f_grupos_configurables()', () => []));
 rutas.get('/clasificador/:grupo', consulta('SELECT * FROM parametricas.f_clasificador($1)', (r) => [r.params.grupo]));
 rutas.get('/clasificador/:grupo/gestion', consulta('SELECT * FROM parametricas.f_listar_clasificador($1)', (r) => [r.params.grupo]));

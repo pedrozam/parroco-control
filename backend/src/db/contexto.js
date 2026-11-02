@@ -26,11 +26,14 @@ export const enContexto = async ({ idUsuario, idParroquia = null }, fn) => {
 
 export const filas = async (cliente, sql, valores = []) => (await cliente.query(sql, valores)).rows;
 
+// -2: código de confirmación inválido. -3: posible duplicado que el usuario debe confirmar.
+const CODIGOS_RECHAZO = { '-2': 422, '-3': 409 };
+
 // Llama a un procedimiento de gestión. Un rechazo del procedimiento no escribió datos de negocio,
 // así que se confirma: de ese modo cuenta, por ejemplo, el intento fallido de un código.
 export const gestionar = async (cliente, procedimiento, datos) => {
   const { rows } = await cliente.query(`CALL ${procedimiento}($1)`, [JSON.stringify(datos)]);
   const r = rows[0];
-  if (!r.correcto) throw new ErrorApi(r.codigoresultado === -2 ? 422 : 400, r.notificacion, { confirmar: true });
+  if (!r.correcto) throw new ErrorApi(CODIGOS_RECHAZO[r.codigoresultado] ?? 400, r.notificacion, { confirmar: true });
   return { mensaje: r.notificacion, codigo: r.codigoresultado, id: r.datoadicional };
 };
