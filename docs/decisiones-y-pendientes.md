@@ -1,0 +1,64 @@
+# Decisiones y pendientes
+
+## Decisiones de negocio
+
+- **Reconciliación**: sólo horarios y estadísticas. Por el secreto de confesión no hay registro por persona.
+- **Comunión a domicilio**: se agregó a `TIPO_SACRAMENTO`. La lleva el sacerdote o una persona autorizada.
+- **Clave de cifrado**: la genera el sistema; el párroco la rota desde *Mi parroquia > Clave de cifrado* con
+  un código enviado a su correo. Nadie la escribe ni la ve, porque una clave perdida haría irrecuperables
+  los datos.
+- **Facturación**: carga manual de la factura del SIAT. La integración directa queda para más adelante.
+- **Personas**: pertenecen a una parroquia y se comparten entre las parroquias del mismo párroco.
+
+## Postergado
+
+- **Recargo por foto en transcripción**: el precio es por partida con foto, cobrado por la empresa como
+  servicio adicional. No se implementa hasta ampliar el disco o contratar almacenamiento especializado en
+  DigitalOcean. Las fotos muestran nombres en texto claro: al implementarlo deben guardarse cifradas y
+  entregarse sólo con autorización.
+
+## Por revisar en el directorio de sedes
+
+`database/seeds/sedes_la_paz.json` combina la Hoja 2 de *Listado parroquias.xlsx* (96 sedes) con
+`parroquiasLpz` de *BD datos parrocontrol.xlsx* (74). Resultaron 112 sedes en 10 vicarías.
+
+- Las zonas Calvario, Río Abajo, Los Yungas y Sur de La Paz equivalen a las vicarías Norte, Illimani, Yungas y Sur.
+- Cuando ambas listas difieren en la vicaría o el tipo, prevalece `parroquiasLpz`.
+- Se mantuvieron separadas porque el tipo no coincide; podrían ser la misma sede:
+  - Parroquia Nuestra Señora del Carmen y Capilla "Nuestra Señora del Carmen" (Central).
+  - Parroquia Santa Bárbara y Capilla "Santa Barbara y San Ignacio" (Gran Poder).
+  - Parroquia Señor de la Exaltación y Capilla "Señor de Exaltación" (Gran Poder).
+  - Parroquia Iglesia Rectoral La Recoleta y Capilla "San José de la Recoleta" (Central).
+- Las coordenadas de `parroquiasLpz` perdieron el punto decimal en Excel y se reconstruyeron. Divino Maestro
+  y Divina Misericordia tienen una ubicación poco precisa.
+- En `par_eclesiastico`, las sufragáneas de cada arquidiócesis se cargaron de memoria, no de los Excel.
+  El nombre de Ñuflo de Chávez se dejó con esa ortografía.
+
+## Para la Fase 8 (hoja `Planes`)
+
+Precios del Excel a cargar como datos:
+
+| Plan | Mensual (Bs) | Anual (Bs) | Templos | Capillas | Usuarios |
+|---|---|---|---|---|---|
+| Básico | 100 | 1000 | 1 | 1 | 3 |
+| Intermedio | 200 | 2000 | 1 | 3 | 5 |
+| Total | 450 | 4500 | Ilimitado | Ilimitado | 10 |
+
+Transcripción por registro: hasta 500 a Bs 1,20; de 500 a 2000 a Bs 0,90; desde 2000 a Bs 0,80.
+La hoja también lista servicios adicionales y externos.
+
+Las páginas públicas (quiénes somos, servicios, planes, contacto) se rescatan del historial de git para
+esta fase: `git show desarrollo:app-pc/src/pages/pagina_principal/QuienesSomosPage.vue`.
+
+## Pendiente de la Fase 2
+
+- Recuperación de contraseña por correo.
+- 2FA opcional y obligatorio para los perfiles con `requiere_mfa`.
+- Inicio de sesión con Google.
+- Script para cambiar `PC_CLAVE_MAESTRA` reenvolviendo las claves de todas las parroquias.
+
+## Regla para la Fase 3
+
+Toda tabla con datos cifrados lleva `version_clave`, y usa `parroquia.f_cifrar`, `f_descifrar` y
+`f_indice_ciego`. Debe registrarse en `parroquia.registro_cifrado` con sus funciones de pendientes y
+recifrado, y esta última debe recalcular los índices ciegos con la clave nueva.

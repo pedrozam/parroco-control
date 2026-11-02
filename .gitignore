@@ -1,0 +1,21 @@
+# Secretos: nunca versionar
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Dependencias y compilados
+node_modules/
+dist/
+dev-dist/
+coverage/
+test-results/
+
+# Datos en tiempo de ejecución
+datos/
+*.log
+
+.vscode/
+.DS_Store

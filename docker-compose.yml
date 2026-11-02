@@ -1,65 +1,104 @@
-version: "3.9"
+# Párroco Control. Las variables salen de .env en la raíz (ver .env.example).
+#
+# El Droplet es compartido y su nginx ocupa 80/443: sólo "web" publica un puerto, y únicamente en
+# 127.0.0.1. La base no se publica. Los límites de memoria evitan afectar a los otros proyectos.
+name: parroco-control
+
 services:
-  app:
+  db:
+    image: postgres:18
+    container_name: pc_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      TZ: America/La_Paz
+    command: postgres -c shared_buffers=64MB -c effective_cache_size=192MB -c work_mem=4MB -c max_connections=30
+    volumes:
+      - pc_postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    mem_limit: 256m
+    networks: [pc]
+
+  # Aplica las migraciones y prepara el rol de la API; termina y no queda corriendo.
+  migrate:
     build:
       context: .
-      dockerfile: backend.dockerfile
-    container_name: cdn_node
+      dockerfile: docker/backend.Dockerfile
+    image: parroco-control-backend
+    container_name: pc_migrate
+    command: sh -c "npm run migrate -- up && node scripts/preparar-rol-app.mjs"
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 192m
+    networks: [pc]
+
+  # Corre con el rol pc_app: no recibe las credenciales del dueño de la base.
+  api:
+    image: parroco-control-backend
+    container_name: pc_api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=180
+      PORT: 5000
+      TZ: America/La_Paz
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB}
+      DB_APP_USER: pc_app
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+      PC_CLAVE_MAESTRA: ${PC_CLAVE_MAESTRA}
+      JWT_SECRET: ${JWT_SECRET}
+      CODIGO_SECRETO: ${CODIGO_SECRETO}
+      FRONT_URL: ${FRONT_URL}
+      EMAIL_USER: ${EMAIL_USER}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD}
+      EMAIL_HOST: ${EMAIL_HOST}
+      EMAIL_PORT: ${EMAIL_PORT}
+    volumes:
+      - pc_archivos:/datos/archivos
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:5000/api/salud').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 256m
+    networks: [pc]
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    image: parroco-control-web
+    container_name: pc_web
     restart: unless-stopped
     ports:
-      - 5000:5000
+      - 127.0.0.1:8082:80
     depends_on:
-      - postgres
-    networks:
-      - cdn
-    environment:
-      - TZ=America/La_Paz
-    volumes:
-      - ./bakend-cdn-defensor/src/app/public:/app/src/app/public
-      - /etc/localtime:/etc/localtime:ro
-      - /etc/timezone:/etc/timezone:ro
-  nginx:
-    build:
-      context: .
-      dockerfile: nginx.dockerfile
-    container_name: cdn_web
-    restart: always
-    ports:
-      - 80:80
-    volumes:
-      - ./nginx/frontend.conf:/etc/nginx/frontend.conf
-      - /etc/localtime:/etc/localtime:ro
-      - /etc/timezone:/etc/timezone:ro
-    depends_on:
-      - app
-      - postgres
-    networks:
-      - cdn
-    environment:
-      - TZ=America/La_Paz
-  postgres:
-    image: postgres:16.6
-    container_name: cdn_db
-    restart: always
-    environment:
-      - POSTGRES_USER=db_cdn
-      - POSTGRES_DB=db_cdn
-      - POSTGRES_PASSWORD=qwerty.123
-      - TZ=America/La_Paz
-    ports:
-      - 5555:5432
-    volumes:
-      - ./schemas:/var/lib/postgresql/data
-      - /etc/localtime:/etc/localtime:ro
-      - /etc/timezone:/etc/timezone:ro
-    networks:
-      - cdn
+      - api
+    mem_limit: 64m
+    networks: [pc]
 
 volumes:
-  cdn: 
-  nginx:
+  pc_postgres_data:
+  pc_archivos:
 
 networks:
-  cdn:
-    driver: bridge
-
+  pc:

@@ -1,0 +1,91 @@
+import { computed, ref } from 'vue';
+import { defineStore } from 'pinia';
+import { api } from '@/services/api';
+
+const CLAVE_PARROQUIA = 'pc-parroquia';
+
+const leerParroquia = () => {
+  try {
+    return Number(sessionStorage.getItem(CLAVE_PARROQUIA)) || null;
+  } catch {
+    return null;
+  }
+};
+
+const guardarParroquia = (id) => {
+  try {
+    if (id) sessionStorage.setItem(CLAVE_PARROQUIA, String(id));
+    else sessionStorage.removeItem(CLAVE_PARROQUIA);
+  } catch {
+    // Sin almacenamiento, la parroquia dura lo que dure la página.
+  }
+};
+
+export const useSesion = defineStore('sesion', () => {
+  const usuario = ref(null);
+  const parroquias = ref([]);
+  const esEmpresa = ref(false);
+  const debeCambiarPassword = ref(false);
+  const idParroquia = ref(leerParroquia());
+  const cargada = ref(false);
+  const menu = ref([]);
+  const accesos = ref([]);
+
+  const parroquia = computed(() => parroquias.value.find((p) => p.id_parroquia === idParroquia.value) ?? null);
+
+  const aplicar = (datos) => {
+    usuario.value = datos.usuario;
+    parroquias.value = datos.parroquias;
+    esEmpresa.value = datos.esEmpresa;
+    debeCambiarPassword.value = datos.debeCambiarPassword;
+    if (idParroquia.value && !parroquia.value) elegirParroquia(null);
+    if (!idParroquia.value && !esEmpresa.value && parroquias.value.length === 1) elegirParroquia(parroquias.value[0].id_parroquia);
+    cargada.value = true;
+  };
+
+  const cargar = async () => {
+    if (cargada.value) return;
+    try {
+      aplicar(await api.get('/auth/sesion'));
+    } catch {
+      cargada.value = true;
+    }
+  };
+
+  const ingresar = async (correo, password) => aplicar(await api.post('/auth/login', { correo, password }));
+
+  const limpiar = () => {
+    usuario.value = null;
+    parroquias.value = [];
+    esEmpresa.value = false;
+    menu.value = [];
+    accesos.value = [];
+    elegirParroquia(null);
+  };
+
+  const salir = async () => {
+    await api.post('/auth/logout').catch(() => {});
+    limpiar();
+  };
+
+  const expirar = () => {
+    limpiar();
+    window.location.assign('/login');
+  };
+
+  function elegirParroquia(id) {
+    idParroquia.value = id;
+    guardarParroquia(id);
+  }
+
+  const cargarInicio = async () => {
+    const datos = await api.get('/inicio');
+    menu.value = datos.menu;
+    accesos.value = datos.accesos;
+  };
+
+  return {
+    usuario, parroquias, esEmpresa, debeCambiarPassword, idParroquia, parroquia, cargada, menu, accesos,
+    cargar, ingresar, salir, expirar, elegirParroquia, cargarInicio,
+  };
+});

@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/dev-dist
+**/.env
+**/.env.*
+.git
+.idea
+documentacion
+docs
+datos
+backend/test

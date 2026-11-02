@@ -1,0 +1,40 @@
+import { createRouter, createWebHistory } from 'vue-router';
+import { useSesion } from '@/stores/sesion';
+
+const routes = [
+  { path: '/', redirect: '/inicio' },
+  { path: '/login', component: () => import('@/pages/LoginPage.vue'), meta: { publica: true } },
+  { path: '/cambiar-password', component: () => import('@/pages/CambiarPasswordPage.vue') },
+  { path: '/elegir-parroquia', component: () => import('@/pages/ElegirParroquiaPage.vue') },
+  {
+    path: '/',
+    component: () => import('@/layouts/AppLayout.vue'),
+    children: [
+      { path: 'inicio', component: () => import('@/pages/InicioPage.vue') },
+      { path: 'parroquia/usuarios', component: () => import('@/pages/parroquia/UsuariosPage.vue'), meta: { parroquia: true } },
+      { path: 'parroquia/clasificadores', component: () => import('@/pages/parroquia/ClasificadoresPage.vue'), meta: { parroquia: true } },
+      { path: 'parroquia/clave-cifrado', component: () => import('@/pages/parroquia/ClaveCifradoPage.vue'), meta: { parroquia: true } },
+      { path: 'empresa/parroquias', component: () => import('@/pages/empresa/ParroquiasPage.vue') },
+    ],
+  },
+  { path: '/:ruta(.*)*', component: () => import('@/pages/NoEncontradaPage.vue'), meta: { publica: true } },
+];
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes,
+  scrollBehavior: () => ({ top: 0 }),
+});
+
+router.beforeEach(async (to) => {
+  const sesion = useSesion();
+  await sesion.cargar();
+
+  if (to.meta.publica) return to.path === '/login' && sesion.usuario ? '/inicio' : true;
+  if (!sesion.usuario) return { path: '/login', query: { volver: to.fullPath } };
+  if (sesion.debeCambiarPassword) return to.path === '/cambiar-password' ? true : '/cambiar-password';
+  if (to.path === '/cambiar-password' || to.path === '/elegir-parroquia') return true;
+  if (!sesion.idParroquia && !sesion.esEmpresa) return '/elegir-parroquia';
+  if (to.meta.parroquia && !sesion.idParroquia) return '/inicio';
+  return true;
+});

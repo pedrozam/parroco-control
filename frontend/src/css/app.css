@@ -1,0 +1,91 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/fraunces';
+@import 'material-symbols/rounded.css';
+@import 'tailwind-animations';
+
+/* Todo color se define como token. El oscuro es el modo principal; el claro sólo redefine tokens. */
+:root {
+  color-scheme: dark;
+  --pc-fondo: #0f0e0d;
+  --pc-superficie: #181614;
+  --pc-elevada: #211e1b;
+  --pc-hover: #2a2622;
+  --pc-borde: #332e29;
+  --pc-texto: #eeeae4;
+  --pc-suave: #a89f94;
+  --pc-acento: #d9b36c;
+  --pc-acento-fuerte: #e8c98c;
+  --pc-sobre-acento: #1a1408;
+  --pc-exito: #7fc29b;
+  --pc-alerta: #e0b25c;
+  --pc-peligro: #ec8d84;
+  --pc-info: #8fb8e0;
+}
+
+:root[data-tema='claro'] {
+  color-scheme: light;
+  --pc-fondo: #f6f3ee;
+  --pc-superficie: #ffffff;
+  --pc-elevada: #fbf9f6;
+  --pc-hover: #efe9e1;
+  --pc-borde: #ddd5ca;
+  --pc-texto: #24201b;
+  --pc-suave: #6b6256;
+  --pc-acento: #8a6423;
+  --pc-acento-fuerte: #6f4f19;
+  --pc-sobre-acento: #ffffff;
+  --pc-exito: #24754c;
+  --pc-alerta: #8f6410;
+  --pc-peligro: #b53a2f;
+  --pc-info: #2c639b;
+}
+
+@theme inline {
+  --color-fondo: var(--pc-fondo);
+  --color-superficie: var(--pc-superficie);
+  --color-elevada: var(--pc-elevada);
+  --color-hover: var(--pc-hover);
+  --color-borde: var(--pc-borde);
+  --color-texto: var(--pc-texto);
+  --color-suave: var(--pc-suave);
+  --color-acento: var(--pc-acento);
+  --color-acento-fuerte: var(--pc-acento-fuerte);
+  --color-sobre-acento: var(--pc-sobre-acento);
+  --color-exito: var(--pc-exito);
+  --color-alerta: var(--pc-alerta);
+  --color-peligro: var(--pc-peligro);
+  --color-info: var(--pc-info);
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-titulo: 'Fraunces Variable', Georgia, serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply min-h-dvh bg-fondo font-sans text-texto antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-acento;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-titulo;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

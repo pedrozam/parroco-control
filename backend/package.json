@@ -1,0 +1,31 @@
+{
+  "name": "parroco-control-backend",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "API de Párroco Control",
+  "main": "src/index.js",
+  "private": true,
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "node --watch --env-file=.env src/index.js",
+    "start": "node src/index.js",
+    "migrate": "node-pg-migrate -m ../database/migrations",
+    "preparar:rol": "node scripts/preparar-rol-app.mjs",
+    "crear:superadmin": "node scripts/crear-superadmin.mjs",
+    "seed:demo": "node scripts/seed-demo.mjs",
+    "test": "node --env-file=.env --test --test-concurrency=1 \"test/*.test.js\""
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.0.0",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "node-pg-migrate": "^9.0.0",
+    "nodemailer": "^10.3.1",
+    "pg": "^8.16.0"
+  }
+}
