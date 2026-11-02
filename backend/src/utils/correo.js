@@ -38,6 +38,17 @@ export const enviarCodigo = (destino, codigo, accion, minutos) =>
     `Código para ${accion}: ${codigo}. Vence en ${minutos} minutos.`,
   );
 
+export const avisarSolicitud = (s) =>
+  enviar(
+    env.correo.usuario,
+    `Nueva solicitud del sitio: ${String(s.nombre).replace(/[\r\n]+/g, ' ')}`,
+    plantilla('Nueva solicitud', `<p><b>${escapar(s.nombre)}</b> (${escapar(s.correo)}) ${s.telefono ? `· ${escapar(s.telefono)}` : ''}</p>
+      <p>${escapar(s.parroquia ?? 'Sin parroquia indicada')}</p>
+      <p>${escapar(s.mensaje ?? '')}</p>
+      <p><a style="color:#d9b36c" href="${env.frontUrl}/empresa/solicitudes">Ver solicitudes</a></p>`),
+    `${s.nombre} (${s.correo}) ${s.telefono ?? ''}\n${s.parroquia ?? ''}\n${s.mensaje ?? ''}`,
+  );
+
 export const enviarBienvenida = (destino, nombre, password) =>
   enviar(
     destino,

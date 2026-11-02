@@ -7,6 +7,7 @@ import { rutas as inicio } from './modulos/inicio.rutas.js';
 import { rutas as parametricas } from './modulos/parametricas.rutas.js';
 import { rutas as parroquia } from './modulos/parroquia.rutas.js';
 import { rutas as empresa } from './modulos/empresa.rutas.js';
+import { rutas as publico } from './modulos/publico.rutas.js';
 
 export const app = express();
 
@@ -17,6 +18,7 @@ app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
 app.get('/api/salud', (_req, res) => res.json({ estado: 'ok' }));
+app.use('/api/publico', publico);
 app.use('/api/auth', auth);
 app.use('/api/inicio', inicio);
 app.use('/api/parametricas', parametricas);

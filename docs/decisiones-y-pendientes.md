@@ -34,9 +34,21 @@
 - En `par_eclesiastico`, las sufragáneas de cada arquidiócesis se cargaron de memoria, no de los Excel.
   El nombre de Ñuflo de Chávez se dejó con esa ortografía.
 
-## Para la Fase 8 (hoja `Planes`)
+## Portal público
 
-Precios del Excel a cargar como datos:
+Primera versión adelantada de la Fase 8: presentación, módulos, planes, servicios y formulario de contacto.
+Planes, servicios y módulos son datos (`empresa.planes`, `empresa.servicios_adicionales`,
+`empresa.portal_modulos`): al terminar un módulo se cambia su estado a `DISPONIBLE` con una migración.
+
+- El teléfono, el WhatsApp y el texto del proyecto de grado están en `par_configuracion` (claves `PORTAL_*`).
+- Las redes `@parrocontrol` del sitio anterior no se publicaron: falta confirmar que existen.
+- El registro directo de parroquias, con pago y contrato, sigue pendiente para la Fase 8.
+- La imagen de Actividades es una pintura y la de Página web es un montaje genérico; conviene reemplazarlas.
+- Si llega un logo en vector, regenerar `frontend/public/img/marca` y los íconos desde él.
+
+## Planes (hoja `Planes`)
+
+Ya cargados como datos y publicados:
 
 | Plan | Mensual (Bs) | Anual (Bs) | Templos | Capillas | Usuarios |
 |---|---|---|---|---|---|

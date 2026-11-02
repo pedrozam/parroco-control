@@ -2,10 +2,7 @@
   <div class="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr]">
     <!-- Barra lateral en pantallas grandes -->
     <aside class="sticky top-0 hidden h-dvh flex-col border-r border-borde bg-superficie lg:flex">
-      <RouterLink to="/inicio" class="flex items-center gap-3 px-5 py-5">
-        <img src="/icono.svg" alt="" class="size-9" />
-        <span class="font-titulo text-lg font-semibold">Párroco Control</span>
-      </RouterLink>
+      <RouterLink to="/inicio" class="px-5 py-5" aria-label="Ir al inicio"><PcLogo /></RouterLink>
       <nav class="flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Menú principal">
         <AppMenu :menu="sesion.menu" />
       </nav>

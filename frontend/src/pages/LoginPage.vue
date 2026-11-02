@@ -1,17 +1,17 @@
 <template>
   <main class="grid min-h-dvh lg:grid-cols-2">
     <section class="relative hidden overflow-hidden bg-superficie lg:flex lg:flex-col lg:justify-end lg:p-14">
-      <div class="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,color-mix(in_srgb,var(--pc-acento)_16%,transparent),transparent_60%)]" />
-      <div class="animate-fade-in-up relative max-w-md">
-        <img src="/icono.svg" alt="" class="mb-6 size-14" />
+      <img src="/img/portal/parroquia-fachada.webp" alt="" class="absolute inset-0 size-full object-cover" />
+      <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/60 to-black/30" />
+      <div class="animate-fade-in-up relative max-w-md text-[#eeeae4]">
         <h2 class="text-4xl leading-tight font-semibold">La vida de tu parroquia, en orden y al alcance.</h2>
-        <p class="mt-4 text-suave">Sacramentos, misas, contabilidad y comunidad en un solo lugar.</p>
+        <p class="mt-4 text-[#d7d1c8]">Sacramentos, misas, contabilidad y comunidad en un solo lugar.</p>
       </div>
     </section>
 
     <section class="flex items-center justify-center px-5 py-10">
       <form class="animate-fade-in-up animate-duration-300 w-full max-w-sm space-y-5" @submit.prevent="enviar">
-        <div class="lg:hidden"><img src="/icono.svg" alt="" class="size-12" /></div>
+        <RouterLink to="/" class="block" aria-label="Volver al sitio público"><PcLogo /></RouterLink>
         <div>
           <h1 class="text-3xl font-semibold">Ingresar</h1>
           <p class="mt-1 text-sm text-suave">Use su correo y contraseña de Párroco Control.</p>

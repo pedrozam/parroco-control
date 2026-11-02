@@ -13,6 +13,9 @@ dev-dist/
 coverage/
 test-results/
 
+# Material de trabajo local: no se versiona
+documentacion/
+
 # Datos en tiempo de ejecución
 datos/
 *.log

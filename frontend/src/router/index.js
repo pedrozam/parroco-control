@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { useSesion } from '@/stores/sesion';
 
 const routes = [
-  { path: '/', redirect: '/inicio' },
+  { path: '/', component: () => import('@/pages/PortalPage.vue'), meta: { publica: true } },
   { path: '/login', component: () => import('@/pages/LoginPage.vue'), meta: { publica: true } },
   { path: '/cambiar-password', component: () => import('@/pages/CambiarPasswordPage.vue') },
   { path: '/elegir-parroquia', component: () => import('@/pages/ElegirParroquiaPage.vue') },
@@ -15,6 +15,7 @@ const routes = [
       { path: 'parroquia/clasificadores', component: () => import('@/pages/parroquia/ClasificadoresPage.vue'), meta: { parroquia: true } },
       { path: 'parroquia/clave-cifrado', component: () => import('@/pages/parroquia/ClaveCifradoPage.vue'), meta: { parroquia: true } },
       { path: 'empresa/parroquias', component: () => import('@/pages/empresa/ParroquiasPage.vue') },
+      { path: 'empresa/solicitudes', component: () => import('@/pages/empresa/SolicitudesPage.vue') },
     ],
   },
   { path: '/:ruta(.*)*', component: () => import('@/pages/NoEncontradaPage.vue'), meta: { publica: true } },
@@ -23,7 +24,7 @@ const routes = [
 export const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior: () => ({ top: 0 }),
+  scrollBehavior: (to) => (to.hash ? { el: to.hash } : { top: 0 }),
 });
 
 router.beforeEach(async (to) => {

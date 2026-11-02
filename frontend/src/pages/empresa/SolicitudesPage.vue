@@ -1,0 +1,43 @@
+<template>
+  <PcPageHeader titulo="Solicitudes" descripcion="Personas interesadas desde el sitio público" />
+
+  <PcTable :columnas="columnas" :filas="solicitudes" clave="id_solicitud" :cargando="cargando" icono-vacio="mail" texto-vacio="Todavía no hay solicitudes">
+    <template #contacto="{ fila }">{{ fila.correo }}<span v-if="fila.telefono" class="block text-suave">{{ fila.telefono }}</span></template>
+    <template #fecha="{ fila }">{{ new Date(fila.fecha_solicitud).toLocaleDateString('es-BO') }}</template>
+    <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
+    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => atender(fila, a)" /></template>
+  </PcTable>
+</template>
+
+<script setup>
+import { onMounted, ref } from 'vue';
+import { api } from '@/services/api';
+import { useCarga } from '@/composables/useCarga';
+import { useToasts } from '@/stores/toasts';
+
+const columnas = [
+  { campo: 'nombre', titulo: 'Nombre' },
+  { campo: 'parroquia', titulo: 'Parroquia' },
+  { campo: 'contacto', titulo: 'Contacto' },
+  { campo: 'plan', titulo: 'Plan' },
+  { campo: 'mensaje', titulo: 'Mensaje' },
+  { campo: 'fecha', titulo: 'Fecha' },
+  { campo: 'estado', titulo: 'Estado' },
+];
+
+const toasts = useToasts();
+const { cargando, ejecutar } = useCarga();
+const solicitudes = ref([]);
+
+const cargar = () => ejecutar(async () => {
+  solicitudes.value = (await api.get('/empresa/solicitudes')).datos;
+});
+
+const atender = (fila, accion) => ejecutar(async () => {
+  const { mensaje } = await api.post('/empresa/solicitudes', { id_solicitud: fila.id_solicitud, transaccion: accion.transaccion });
+  toasts.exito(mensaje);
+  await cargar();
+});
+
+onMounted(cargar);
+</script>

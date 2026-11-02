@@ -21,6 +21,14 @@ rutas.get('/parroquias', async (req, res) => {
   res.json(datos);
 });
 
+rutas.get('/solicitudes', async (req, res) => {
+  res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM empresa.f_listar_solicitudes()')) });
+});
+
+rutas.post('/solicitudes', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_solicitud', req.body)));
+});
+
 rutas.get('/sedes', async (req, res) => {
   const datos = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM parametricas.f_buscar_sede($1)', [String(req.query.buscar ?? '')]));
   res.json({ datos });

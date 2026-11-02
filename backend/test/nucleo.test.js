@@ -322,3 +322,45 @@ describe('aislamiento entre parroquias', () => {
     });
   });
 });
+
+describe('portal público', () => {
+  it('publica los tres planes con el ahorro anual del Excel', async () => {
+    const planes = await q('SELECT * FROM empresa.f_portal_planes()');
+    assert.deepEqual(planes.map((p) => [Number(p.precio_mensual), Number(p.ahorro), p.limite_templos]), [[100, 200, 1], [200, 400, 1], [450, 900, null]]);
+  });
+
+  it('una visita registra su solicitud pero no puede leer las de otros', async () => {
+    await c.query('SET LOCAL ROLE pc_app');
+    const ok = await llamar('empresa.p_registrar_solicitud', { nombre: 'Rosa Quispe', correo: 'rosa@prueba.bo', mensaje: 'Hola', ip: '10.0.0.1' });
+    assert.equal(ok.correcto, true, ok.notificacion);
+    assert.equal((await q('SELECT * FROM empresa.solicitudes_contacto')).length, 0);
+    const mala = await llamar('empresa.p_registrar_solicitud', { nombre: 'Rosa', correo: 'sin-arroba' });
+    assert.equal(mala.correcto, false);
+    await c.query('SAVEPOINT s');
+    await assert.rejects(q(`INSERT INTO empresa.solicitudes_contacto (nombre, correo, estado) VALUES ('x', 'x', 'NUEVA')`), /permiso denegado|permission denied/);
+    await c.query('ROLLBACK TO SAVEPOINT s');
+  });
+
+  it('sólo la empresa ve las solicitudes y las atiende', async () => {
+    const admin = await usuario('admin2@prueba.bo', 'SUPERADMIN');
+    await c.query('SET LOCAL ROLE pc_app');
+    const { datoadicional: id } = await llamar('empresa.p_registrar_solicitud', { nombre: 'Rosa Quispe', correo: 'rosa@prueba.bo' });
+    await comoApp(admin, null);
+    assert.ok((await q('SELECT * FROM empresa.f_listar_solicitudes()')).some((s) => s.id_solicitud === id));
+    const r = await llamar('empresa.p_gestion_solicitud', { id_solicitud: id, transaccion: 'ATENDER_SOLICITUD' });
+    assert.equal(r.correcto, true, r.notificacion);
+    const [s] = (await q('SELECT * FROM empresa.f_listar_solicitudes()')).filter((f) => f.id_solicitud === id);
+    assert.equal(s.estado, 'ATENDIDA');
+  });
+});
+
+describe('datos públicos del sitio', () => {
+  it('expone el contacto y el proyecto de grado, y ningún parámetro interno', async () => {
+    const [{ c: datos }] = await q('SELECT parametricas.f_portal_configuracion() AS c');
+    assert.equal(datos.whatsapp, '59160140028');
+    assert.equal(datos.telefono, '60140028');
+    assert.match(datos.proyecto_texto, /Pedro Zambrana Rivera/);
+    assert.match(datos.proyecto_texto, /Universidad Salesiana de Bolivia/);
+    assert.equal(Object.keys(datos).length, 4);
+  });
+});
