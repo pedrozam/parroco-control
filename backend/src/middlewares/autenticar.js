@@ -27,7 +27,23 @@ export const autenticar = async (req, _res, next) => {
   next();
 };
 
-export const requiereParroquia = (req, _res, next) => {
+// Un operador de transcripción que en la parroquia sólo es transcriptor no usa las demás rutas: las
+// funciones de consulta dan por hecho que quien entra a la parroquia es parte de ella.
+export const requiereParroquia = async (req, _res, next) => {
   if (!req.ctx.idParroquia) throw new ErrorApi(400, 'Seleccione una parroquia');
+  const { rows } = await pool.query('SELECT workflow.f_solo_transcriptor($1, $2) AS solo', [req.ctx.idUsuario, req.ctx.idParroquia]);
+  if (rows[0].solo) throw new ErrorApi(403, 'Su acceso a esta parroquia es sólo para transcribir');
+  next();
+};
+
+export const requiereParroquiaTranscripcion = (req, _res, next) => {
+  if (!req.ctx.idParroquia) throw new ErrorApi(400, 'Seleccione una parroquia');
+  next();
+};
+
+export const requiereRolEmpresa = (rol) => async (req, _res, next) => {
+  if (req.ctx.idParroquia) throw new ErrorApi(400, 'Salga de la parroquia para administrar el sistema');
+  const { rows } = await pool.query('SELECT workflow.f_tiene_rol_empresa($1, $2) AS ok', [req.ctx.idUsuario, rol]);
+  if (!rows[0].ok) throw new ErrorApi(403, 'No tiene permiso para esta sección');
   next();
 };

@@ -52,6 +52,9 @@ export const useSesion = defineStore('sesion', () => {
     }
   };
 
+  // Las parroquias pueden cambiar durante la sesión, por ejemplo cuando a un operador le asignan un trabajo.
+  const recargar = async () => aplicar(await api.get('/auth/sesion'));
+
   const ingresar = async (correo, password) => aplicar(await api.post('/auth/login', { correo, password }));
 
   const limpiar = () => {
@@ -86,6 +89,6 @@ export const useSesion = defineStore('sesion', () => {
 
   return {
     usuario, parroquias, esEmpresa, debeCambiarPassword, idParroquia, parroquia, cargada, menu, accesos,
-    cargar, ingresar, salir, expirar, elegirParroquia, cargarInicio,
+    cargar, recargar, ingresar, salir, expirar, elegirParroquia, cargarInicio,
   };
 });

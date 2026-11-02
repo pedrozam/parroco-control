@@ -54,8 +54,16 @@ export const abrirArchivoPost = async (ruta, cuerpo) => abrir(await blob(await f
   method: 'POST', headers: { ...encabezados(), 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
 })));
 
-export const subirArchivo = async (ruta, archivo) => {
-  const respuesta = await fetch(`/api${ruta}`, { method: 'POST', headers: { ...encabezados(), 'Content-Type': archivo.type }, body: archivo });
+export const guardarBlob = (b, nombre) => {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(b), download: nombre });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+export const descargarArchivo = async (ruta, nombre) => guardarBlob(await blob(await fetch(`/api${ruta}`, { headers: encabezados() })), nombre);
+
+export const subirArchivo = async (ruta, archivo, { tipo = archivo.type, headers = {} } = {}) => {
+  const respuesta = await fetch(`/api${ruta}`, { method: 'POST', headers: { ...encabezados(), ...headers, 'Content-Type': tipo }, body: archivo });
   const datos = await respuesta.json().catch(() => ({}));
   if (!respuesta.ok) throw new ErrorApi(respuesta.status, datos.mensaje ?? 'No se pudo subir el archivo');
   return datos;

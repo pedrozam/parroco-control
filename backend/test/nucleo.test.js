@@ -1458,3 +1458,257 @@ describe('comunión a domicilio y estipendios', () => {
     assert.equal(d.estipendio_pagado, true);
   });
 });
+
+describe('importación y exportación de libros', () => {
+  let admin, a, parroco, secretaria, sacristan, bautismo, matrimonio;
+
+  const tipoId = async (x) => (await q(`SELECT id FROM parametricas.f_clasificador('TIPO_SACRAMENTO') WHERE codigo = $1`, [x]))[0].id;
+  const imp = (d) => llamar('sacramentos.p_gestion_importacion', d);
+  const iniciar = async (tipo, filas = 3) => {
+    const r = await imp({ transaccion: 'INICIAR_IMPORTACION', tipo, filas, archivo: 'libro.xlsx' });
+    assert.equal(r.correcto, true, r.notificacion);
+    return r.datoadicional;
+  };
+  // Igual que el servidor: un SAVEPOINT por fila.
+  const fila = async (id, f, extra = {}) => {
+    await q('SAVEPOINT fila');
+    const r = await llamar('sacramentos.p_importar_partida', { id_importacion: id, fila: f, ...extra });
+    await q(r.correcto ? 'RELEASE SAVEPOINT fila' : 'ROLLBACK TO SAVEPOINT fila');
+    return r;
+  };
+  const base = (extra = {}) => ({ libro: '7', folio: '12', partida: '45', fecha_celebracion: '02/04/1950', s1_nombres: 'Teresa', s1_primer_apellido: 'Quispe',
+    s1_fecha_nacimiento: '1950', rol_padrino: 'Mario Averanga', dato_lugar_nacimiento: 'La Paz', notas: 'Casada en 1975', ...extra });
+
+  beforeEach(async () => {
+    admin = await usuario('admin13@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia A', 'parroco.a@prueba.bo');
+    parroco = await idPorCorreo('parroco.a@prueba.bo');
+    secretaria = await usuario('sec8@prueba.bo');
+    sacristan = await usuario('sac8@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    await asignar(sacristan, 'SACRISTAN', a);
+    await comoApp(secretaria, a);
+    bautismo = await tipoId('BAUTISMO');
+    matrimonio = await tipoId('MATRIMONIO');
+  });
+
+  it('interpreta fechas de Excel escritas a mano', async () => {
+    const f = async (t) => (await q('SELECT * FROM comun.f_fecha_texto($1)', [t]))[0];
+    assert.equal((await f('02/04/1950')).precision_fecha, 'EXACTA');
+    assert.equal((await f('1950-04-02')).fecha.getFullYear(), 1950);
+    assert.equal((await f('1950')).precision_fecha, 'ANIO');
+    assert.equal((await f('31/02/1950')).valida, false);
+    assert.equal((await f('ayer')).valida, false);
+  });
+
+  it('las columnas salen de los atributos del sacramento', async () => {
+    const cols = await q('SELECT * FROM sacramentos.f_columnas_importacion($1)', [matrimonio]);
+    const claves = cols.map((c) => c.clave);
+    assert.ok(claves.includes('s2_nombres') && claves.includes('rol_testigo') && claves.includes('dato_fecha_civil'));
+    assert.equal(cols.find((c) => c.clave === 's1_nombres').titulo, 'Esposo: Nombres');
+    assert.ok(cols.find((c) => c.clave === 's1_tipo_documento').opciones.includes('Cédula de identidad'));
+    assert.equal((await q('SELECT * FROM sacramentos.f_columnas_importacion($1)', [await tipoId('RECONCILIACION')])).length, 0);
+  });
+
+  it('importa las filas válidas, crea el libro y rechaza las demás sin dejar personas sueltas', async () => {
+    const id = await iniciar(bautismo);
+    const r1 = await fila(id, base());
+    assert.equal(r1.correcto, true, r1.notificacion);
+    const antes = Number((await q('SELECT count(*) n FROM comun.personas'))[0].n);
+    const r2 = await fila(id, base({ partida: '46', s1_nombres: 'Juan', fecha_celebracion: '02/04/2999' }));
+    assert.equal(r2.correcto, false);
+    assert.equal(Number((await q('SELECT count(*) n FROM comun.personas'))[0].n), antes);
+    assert.match((await fila(id, base({ partida: '' }))).notificacion, /Falta Partida/);
+    assert.match((await fila(id, base({ partida: '47', s1_fecha_nacimiento: 'abc' }))).notificacion, /Fecha de nacimiento no es una fecha válida/);
+    assert.equal((await imp({ transaccion: 'CONCLUIR_IMPORTACION', id_importacion: id })).correcto, true);
+    const [h] = await q('SELECT * FROM sacramentos.f_listar_importaciones()');
+    assert.deepEqual([h.importadas, h.rechazadas, h.estado], [1, 2, 'CONCLUIDA']);
+    const d = (await q('SELECT sacramentos.f_detalle($1) d', [r1.datoadicional]))[0].d;
+    assert.equal(d.estado, 'REGISTRADO');
+    assert.equal(d.datos.lugar_nacimiento, 'La Paz');
+    assert.ok(d.participantes.some((p) => p.nombre === 'Mario Averanga'));
+    assert.equal((await q(`SELECT count(*)::int n FROM sacramentos.f_listar_libros($1) WHERE numero = '7'`, [bautismo]))[0].n, 1);
+  });
+
+  it('vincula por documento a una persona existente y, si no, la crea', async () => {
+    const ci = (await q(`SELECT id FROM parametricas.f_clasificador('TIPO_DOCUMENTO') WHERE codigo = 'CI_NACIONAL'`))[0].id;
+    const existente = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Teresa', primer_apellido: 'Quispe', documentos: [{ tipo: ci, numero: '4567890' }] })).datoadicional;
+    const id = await iniciar(bautismo);
+    const r = await fila(id, base({ s1_tipo_documento: 'Cédula de identidad', s1_numero_documento: '4567890' }));
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal((await q('SELECT id_persona FROM sacramentos.sacramentos WHERE id_sacramento = $1', [r.datoadicional]))[0].id_persona, existente);
+    assert.match((await fila(id, base({ partida: '50', s1_numero_documento: '123' }))).notificacion, /tipo de documento/);
+  });
+
+  it('una partida repetida se rechaza salvo que se admita', async () => {
+    const id = await iniciar(bautismo);
+    await fila(id, base());
+    assert.match((await fila(id, base({ s1_nombres: 'Rosa' }))).notificacion, /ya existe/);
+    assert.equal((await fila(id, base({ s1_nombres: 'Rosa' }), { confirmar_partida: true })).correcto, true);
+  });
+
+  it('el matrimonio importa a los dos esposos', async () => {
+    const id = await iniciar(matrimonio);
+    const r = await fila(id, { libro: '2', folio: '3', partida: '9', fecha_celebracion: '10/10/1980', s1_nombres: 'Luis', s1_primer_apellido: 'Rojas',
+      s2_nombres: 'Ana', s2_primer_apellido: 'Poma', rol_testigo: 'Carlos Pinto', dato_fecha_civil: '01/10/1980' });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.match((await fila(id, { libro: '2', folio: '3', partida: '10', fecha_celebracion: '10/10/1980', s1_nombres: 'Luis', s1_primer_apellido: 'Rojas' })).notificacion, /Esposa: Nombres/);
+  });
+
+  it('sólo párroco y secretaría importan y exportan, y la exportación queda auditada', async () => {
+    const id = await iniciar(bautismo);
+    await fila(id, base({ s1_tipo_documento: 'Cédula de identidad', s1_numero_documento: '7654321', s1_sexo: 'F' }));
+    const filas = (await q('SELECT f FROM sacramentos.f_exportar($1) f', [bautismo])).map((x) => x.f);
+    assert.equal(filas.length, 1);
+    assert.equal(filas[0].s1_nombres, 'Teresa');
+    assert.equal(filas[0].s1_numero_documento, '7654321');
+    assert.equal(filas[0].s1_fecha_nacimiento, '1950');
+    assert.equal(filas[0].fecha_celebracion, '02/04/1950');
+    assert.equal(filas[0].s1_sexo, 'Femenino');
+    assert.equal((await imp({ transaccion: 'EXPORTAR_LIBRO', tipo: bautismo })).correcto, true);
+    await comoDueno();
+    assert.equal((await q(`SELECT count(*)::int n FROM workflow.wf_auditoria WHERE operacion = 'EXPORTAR' AND id_parroquia = $1`, [a]))[0].n, 1);
+    await comoApp(parroco, a);
+    assert.equal((await q('SELECT f FROM sacramentos.f_exportar($1) f', [bautismo])).length, 1);
+    await comoApp(sacristan, a);
+    assert.equal((await q('SELECT f FROM sacramentos.f_exportar($1) f', [bautismo])).length, 0);
+    assert.equal((await imp({ transaccion: 'INICIAR_IMPORTACION', tipo: bautismo, filas: 1 })).correcto, false);
+    assert.equal((await llamar('sacramentos.p_importar_partida', { id_importacion: id, fila: base({ partida: '99' }) })).correcto, false);
+  });
+});
+
+describe('servicio de transcripción', () => {
+  let admin, a, b, parroco, parrocoB, secretaria, operador, bautismo;
+
+  const trab = (d) => llamar('empresa.p_gestion_transcripcion', d);
+  const transcribir = (d) => llamar('empresa.p_transcribir', d);
+  const fila = (id, partida, extra = {}) => ({ id_importacion: id, fila: { libro: '1', folio: '1', partida, fecha_celebracion: '02/04/1950', s1_nombres: 'Teresa', s1_primer_apellido: 'Quispe', ...extra } });
+  const cotizar = async (n) => (await q('SELECT * FROM empresa.f_cotizar($1)', [n]))[0];
+  const solicitar = async (parroquia = a, titular = parroco) => {
+    await comoApp(titular, parroquia);
+    const r = await trab({ transaccion: 'SOLICITAR_TRANSCRIPCION', tipo: bautismo, descripcion: 'Libros 1 a 3 de bautismos', registros_estimados: 1000 });
+    assert.equal(r.correcto, true, r.notificacion);
+    return r.datoadicional;
+  };
+  const asignar2 = async (id, operadores = [operador]) => {
+    await comoApp(admin, null);
+    const r = await trab({ transaccion: 'ASIGNAR_OPERADORES', id_trabajo: id, operadores });
+    assert.equal(r.correcto, true, r.notificacion);
+  };
+
+  beforeEach(async () => {
+    admin = await usuario('admin14@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia A', 'parroco.a@prueba.bo');
+    b = await crearParroquia(admin, 'Parroquia B', 'parroco.b@prueba.bo');
+    parroco = await idPorCorreo('parroco.a@prueba.bo');
+    parrocoB = await idPorCorreo('parroco.b@prueba.bo');
+    secretaria = await usuario('sec9@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    await comoApp(admin, null);
+    const r = await llamar('empresa.p_gestion_operador', { transaccion: 'CREAR_OPERADOR', correo: 'op@prueba.bo', nombres: 'Olga', apellidos: 'Ticona', password_hash: 'x' });
+    assert.equal(r.correcto, true, r.notificacion);
+    operador = r.datoadicional;
+    bautismo = (await q(`SELECT id FROM parametricas.f_clasificador('TIPO_SACRAMENTO') WHERE codigo = 'BAUTISMO'`))[0].id;
+  });
+
+  it('cotiza todo el volumen al precio de su tramo', async () => {
+    assert.deepEqual([Number((await cotizar(500)).monto), Number((await cotizar(1000)).monto), Number((await cotizar(2001)).monto)], [600, 900, 1600.8]);
+    const id = await solicitar();
+    const [t] = await q('SELECT * FROM empresa.f_listar_transcripciones() WHERE id_trabajo = $1', [id]);
+    assert.equal(Number(t.monto_cotizado), 900);
+  });
+
+  it('sólo el párroco solicita, y sin operadores asignados nadie transcribe', async () => {
+    await comoApp(secretaria, a);
+    assert.equal((await trab({ transaccion: 'SOLICITAR_TRANSCRIPCION', tipo: bautismo, descripcion: 'Libro 1', registros_estimados: 10 })).correcto, false);
+    await solicitar();
+    assert.equal(await comoApp(operador, a), false);
+  });
+
+  it('el operador asignado entra sólo a esa parroquia y sólo transcribe', async () => {
+    const id = await solicitar();
+    await asignar2(id);
+    assert.equal(await comoApp(operador, a), true);
+    assert.equal((await q('SELECT workflow.f_solo_transcriptor($1, $2) s', [operador, a]))[0].s, true);
+    assert.equal(await comoApp(operador, b), false);
+    await comoApp(operador, a);
+    const imp = await transcribir({ accion: 'EN_LINEA', id_trabajo: id });
+    assert.equal(imp.correcto, true, imp.notificacion);
+    const r = await llamar('sacramentos.p_importar_partida', fila(imp.datoadicional, '1'));
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal((await q('SELECT * FROM empresa.f_mis_registros($1)', [id])).length, 1);
+    // No puede usar el resto de sacramentos ni exportar.
+    assert.equal((await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: 1 })).correcto, false);
+    assert.equal((await q('SELECT f FROM sacramentos.f_exportar($1) f', [bautismo])).length, 0);
+    assert.equal((await llamar('sacramentos.p_gestion_importacion', { transaccion: 'INICIAR_IMPORTACION', tipo: bautismo, filas: 1 })).correcto, false);
+    assert.equal((await trab({ transaccion: 'CONCLUIR_TRANSCRIPCION', id_trabajo: id })).correcto, false);
+  });
+
+  it('un operador puede trabajar en varias parroquias a la vez', async () => {
+    const idA = await solicitar();
+    const idB = await solicitar(b, parrocoB);
+    await asignar2(idA);
+    await asignar2(idB);
+    assert.equal(await comoApp(operador, a), true);
+    assert.equal(await comoApp(operador, b), true);
+    assert.equal((await q('SELECT * FROM empresa.f_listar_transcripciones()')).length, 1);
+    await comoApp(operador, null);
+    assert.equal((await q('SELECT * FROM empresa.f_listar_transcripciones()')).length, 2);
+    await comoApp(parroco, a);
+    assert.equal((await trab({ transaccion: 'SUSPENDER_TRANSCRIPCION', id_trabajo: idA })).correcto, true);
+    assert.equal(await comoApp(operador, a), false);
+    assert.equal(await comoApp(operador, b), true);
+    await comoApp(parroco, a);
+    assert.equal((await trab({ transaccion: 'REANUDAR_TRANSCRIPCION', id_trabajo: idA })).correcto, true);
+    assert.equal(await comoApp(operador, a), true);
+  });
+
+  it('se cobra lo transcrito y al concluir se cierra el acceso', async () => {
+    const id = await solicitar();
+    await asignar2(id);
+    await comoApp(operador, a);
+    const imp = (await transcribir({ accion: 'EN_LINEA', id_trabajo: id })).datoadicional;
+    const ids = [];
+    for (const p of ['1', '2', '3']) ids.push((await llamar('sacramentos.p_importar_partida', fila(imp, p))).datoadicional);
+    assert.equal((await transcribir({ accion: 'QUITAR', id_trabajo: id, id_sacramento: ids[2] })).correcto, true);
+    await comoApp(admin, null);
+    const r = await trab({ transaccion: 'CONCLUIR_TRANSCRIPCION', id_trabajo: id });
+    assert.equal(r.correcto, true, r.notificacion);
+    const [t] = await q('SELECT * FROM empresa.f_listar_transcripciones() WHERE id_trabajo = $1', [id]);
+    assert.deepEqual([t.transcritos, Number(t.monto_final), t.estado], [2, 2.4, 'CONCLUIDA']);
+    assert.equal(await comoApp(operador, a), false);
+  });
+
+  it('cancelar exige motivo, y un operador retirado pierde el acceso', async () => {
+    const id = await solicitar();
+    assert.equal((await trab({ transaccion: 'CANCELAR_TRANSCRIPCION', id_trabajo: id })).correcto, false);
+    const id2 = await solicitar();
+    await asignar2(id2);
+    await comoApp(admin, null);
+    assert.equal((await llamar('empresa.p_gestion_operador', { transaccion: 'RETIRAR_OPERADOR', id_usuario: operador })).correcto, true);
+    assert.equal(await comoApp(operador, a), false);
+    await comoApp(parroco, a);
+    assert.equal((await trab({ transaccion: 'CANCELAR_TRANSCRIPCION', id_trabajo: id, motivo: 'Ya no se necesita' })).correcto, true);
+  });
+
+  it('sólo la empresa ve operadores y edita tarifas; el párroco ve sus trabajos', async () => {
+    await solicitar();
+    await comoApp(secretaria, a);
+    assert.equal((await q('SELECT * FROM empresa.f_listar_transcripciones()')).length, 0);
+    assert.equal((await q('SELECT * FROM empresa.f_listar_operadores()')).length, 0);
+    await comoDueno();
+    const [{ id_tarifa }] = await q('SELECT id_tarifa FROM empresa.tarifas_transcripcion ORDER BY desde LIMIT 1');
+    await comoApp(parroco, a);
+    assert.equal((await llamar('empresa.p_gestion_tarifa', { transaccion: 'EDITAR_TARIFA', id_tarifa, precio: '2' })).correcto, false);
+    await comoApp(admin, null);
+    assert.equal((await llamar('empresa.p_gestion_tarifa', { transaccion: 'EDITAR_TARIFA', id_tarifa, precio: '1.5' })).correcto, true);
+    assert.equal(Number((await cotizar(100)).monto), 150);
+  });
+
+  it('el menú de catequesis no aparece en la administración del sistema', async () => {
+    await comoApp(admin, null);
+    assert.ok(!(await q('SELECT ruta FROM workflow.f_menu_usuario()')).some((m) => m.ruta === '/catequesis'));
+    await comoApp(secretaria, a);
+    assert.ok((await q('SELECT ruta FROM workflow.f_menu_usuario()')).some((m) => m.ruta === '/catequesis'));
+  });
+});

@@ -15,6 +15,7 @@ const routes = [
       { path: 'feligreses/duplicados', component: () => import('@/pages/feligreses/DuplicadosPage.vue'), meta: { parroquia: true } },
       { path: 'feligreses/:id', component: () => import('@/pages/feligreses/FeligresFormPage.vue'), meta: { parroquia: true } },
       { path: 'sacramentos', component: () => import('@/pages/sacramentos/SacramentosPage.vue'), meta: { parroquia: true } },
+      { path: 'sacramentos/importar', component: () => import('@/pages/sacramentos/ImportarPage.vue'), meta: { parroquia: true } },
       { path: 'sacramentos/libros', component: () => import('@/pages/sacramentos/LibrosPage.vue'), meta: { parroquia: true } },
       { path: 'sacramentos/:id', component: () => import('@/pages/sacramentos/SacramentoFormPage.vue'), meta: { parroquia: true } },
       { path: 'catequesis', component: () => import('@/pages/catequesis/CatequesisPage.vue'), meta: { parroquia: true } },
@@ -31,6 +32,10 @@ const routes = [
       { path: 'empresa/parroquias', component: () => import('@/pages/empresa/ParroquiasPage.vue') },
       { path: 'parroquia/aranceles', component: () => import('@/pages/parroquia/ArancelesPage.vue'), meta: { parroquia: true } },
       { path: 'empresa/aranceles', component: () => import('@/pages/empresa/EscalasPage.vue') },
+      { path: 'empresa/transcripciones', component: () => import('@/pages/empresa/TranscripcionesPage.vue') },
+      { path: 'mis-trabajos', component: () => import('@/pages/transcripcion/MisTrabajosPage.vue'), meta: { empresa: true } },
+      { path: 'transcripcion', component: () => import('@/pages/transcripcion/TranscribirPage.vue'), meta: { parroquia: true } },
+      { path: 'parroquia/transcripcion', component: () => import('@/pages/parroquia/TranscripcionPage.vue'), meta: { parroquia: true } },
       { path: 'empresa/configuracion', component: () => import('@/pages/empresa/ConfiguracionPage.vue') },
       { path: 'empresa/solicitudes', component: () => import('@/pages/empresa/SolicitudesPage.vue') },
     ],
@@ -54,5 +59,7 @@ router.beforeEach(async (to) => {
   if (to.path === '/cambiar-password' || to.path === '/elegir-parroquia') return true;
   if (!sesion.idParroquia && !sesion.esEmpresa) return '/elegir-parroquia';
   if (to.meta.parroquia && !sesion.idParroquia) return '/inicio';
+  // Las páginas de empresa listan datos de todas las parroquias: se ven fuera de la parroquia activa.
+  if (to.meta.empresa && sesion.idParroquia && sesion.esEmpresa) sesion.elegirParroquia(null);
   return true;
 });

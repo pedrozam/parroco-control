@@ -93,6 +93,36 @@
 - Las plantillas base se midieron sobre fotos: hay que calibrarlas imprimiendo en un formulario real.
 - Un sacramento de emergencia aún no registrado emite el certificado provisional.
 
+## Importación y exportación de libros (Fase 5)
+
+- Párroco y secretaría importan y exportan en *Sacramentos > Importar y exportar*. Las columnas de cada
+  plantilla salen de los atributos de `TIPO_SACRAMENTO`; lo exportado se puede volver a importar.
+- Se importan las filas válidas y las rechazadas vuelven en un Excel con el motivo. Un libro que no existe se crea.
+- Personas: si el Nº de documento coincide con una sola persona, se vincula a ella; si no, se crea, con la
+  alerta de posible duplicado cuando corresponde.
+- Fechas: dd/mm/aaaa o aaaa-mm-dd; en el nacimiento basta el año. Hasta 5000 filas y 5 MB por archivo.
+- Cada exportación queda en la auditoría, porque el archivo lleva nombres y documentos en texto claro.
+- Rendimiento: 2000 partidas tardan unos 40 s. Las funciones de permisos del flujo tienen `search_path`
+  propio para que PostgreSQL no replanifique su consulta en cada llamada.
+
+## Servicio de transcripción (Fase 5)
+
+- El párroco lo pide en *Mi parroquia > Transcripción de libros* indicando sacramento, libros y registros
+  aproximados; ve la cotización y, al pedirlo, la acepta y autoriza el acceso de los operadores.
+- Tarifa: el total define el tramo y su precio se aplica a todos los registros. Tramos cargados: 1 a 500
+  a Bs 1,20; 501 a 2000 a Bs 0,90; desde 2001 a Bs 0,80. El Excel decía "hasta 500", "de 500 a 2000" y
+  "desde 2000": se tomó que 500 y 2000 pertenecen al tramo más barato que los nombra primero. La empresa
+  edita los precios en *Administración > Transcripciones > Tarifas*.
+- La empresa crea operadores (perfil `OPERADOR_TRANSCRIPCION`), asigna uno o varios a cada trabajo y lo
+  concluye. Se cobra lo realmente transcrito, sin contar las partidas que el operador quitó.
+- Mientras un trabajo está en proceso, cada operador asignado tiene en esa parroquia el perfil `TRANSCRIPTOR`,
+  que sólo registra partidas. Un operador puede tener trabajos en varias parroquias a la vez. El párroco
+  puede suspender y reanudar el acceso; al concluir, cancelar o retirar al operador, el acceso se cierra.
+- El operador transcribe en línea o sube un Excel con la plantilla, y ve y puede quitar sus propias partidas.
+  El servidor no le deja usar ninguna otra ruta de la parroquia (feligreses, búsquedas, exportación).
+- Seguridad: las rutas `/api/empresa` sólo exigían sesión; ahora exigen el rol de administración de la
+  empresa. El menú de Catequesis ya no aparece en la administración del sistema.
+
 ## Aranceles
 
 - La empresa carga en *Administración > Escalas de ofrendas* la escala de cada jurisdicción. Cargada: Arquidiócesis de La Paz, enero de 2022.

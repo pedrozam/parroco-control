@@ -79,7 +79,8 @@ Si ya había desplegado antes de los certificados, el volumen de archivos quedó
 docker run --rm -v parroco-control_pc_archivos:/d alpine chown -R 1000:1000 /d
 ```
 
-Actualice también `client_max_body_size` en el nginx del servidor a `4m`, para subir imágenes de plantillas.
+Actualice también el nginx del servidor: `client_max_body_size 6m` para subir imágenes de plantillas y libros
+en Excel, y `proxy_read_timeout 600s` porque importar un libro grande puede tardar varios minutos.
 
 ## Respaldos
 

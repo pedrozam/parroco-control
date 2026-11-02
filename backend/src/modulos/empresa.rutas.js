@@ -1,17 +1,11 @@
 import { Router } from 'express';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
-import { autenticar } from '../middlewares/autenticar.js';
+import { autenticar, requiereRolEmpresa } from '../middlewares/autenticar.js';
 import { enviarBienvenida } from '../utils/correo.js';
-import { ErrorApi } from '../utils/ErrorApi.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
 
 export const rutas = Router();
-rutas.use(autenticar);
-
-rutas.use((req, _res, next) => {
-  if (req.ctx.idParroquia) throw new ErrorApi(400, 'Salga de la parroquia para administrar el sistema');
-  next();
-});
+rutas.use(autenticar, requiereRolEmpresa('EMPRESA_ADMIN'));
 
 rutas.get('/parroquias', async (req, res) => {
   const datos = await enContexto(req.ctx, async (c) => ({
