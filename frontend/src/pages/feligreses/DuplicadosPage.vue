@@ -26,7 +26,7 @@
     <div class="mt-4 space-y-3" role="radiogroup" aria-label="Registro que queda">
       <label v-for="p in comparando" :key="p.id_persona" class="block cursor-pointer rounded-2xl border p-4 transition" :class="principal === p.id_persona ? 'border-acento bg-acento/10' : 'border-borde bg-elevada'">
         <span class="flex items-center gap-3">
-          <input v-model="principal" type="radio" :value="p.id_persona" class="size-5 accent-(--pc-acento)" />
+          <input v-model="principal" type="radio" :value="p.id_persona" class="size-5 accent-acento" />
           <span class="min-w-0 font-semibold">{{ nombreDe(p) }}</span>
         </span>
         <dl class="mt-2 space-y-1 text-sm">

@@ -13,6 +13,7 @@ export const env = {
   claveMaestra: requerida('PC_CLAVE_MAESTRA', 32),
   jwtSecreto: requerida('JWT_SECRET', 32),
   codigoSecreto: requerida('CODIGO_SECRETO', 32),
+  archivosDir: process.env.ARCHIVOS_DIR ?? '../datos/archivos',
   db: {
     host: requerida('PGHOST'),
     port: Number(process.env.PGPORT ?? 5432),

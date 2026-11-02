@@ -29,6 +29,14 @@ rutas.post('/solicitudes', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_solicitud', req.body)));
 });
 
+rutas.get('/escalas', async (req, res) => {
+  res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM empresa.f_listar_escala($1)', [Number(req.query.jurisdiccion) || 0])) });
+});
+
+rutas.post('/escalas', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_escala', req.body)));
+});
+
 rutas.get('/configuracion', async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM parametricas.f_listar_configuracion()')) });
 });

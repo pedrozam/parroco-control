@@ -32,6 +32,35 @@ const pedir = async (metodo, ruta, cuerpo) => {
   return datos;
 };
 
+const encabezados = () => {
+  const sesion = useSesion();
+  return { 'X-Requested-With': 'parroco-control', ...(sesion.idParroquia ? { 'X-Parroquia': String(sesion.idParroquia) } : {}) };
+};
+
+const blob = async (respuesta) => {
+  if (respuesta.ok) return respuesta.blob();
+  const datos = await respuesta.json().catch(() => ({}));
+  throw new ErrorApi(respuesta.status, datos.mensaje ?? 'Ocurrió un error inesperado');
+};
+
+const abrir = (b) => window.open(URL.createObjectURL(b), '_blank');
+
+// Los archivos requieren los encabezados de sesión, por eso no se abren con un enlace directo.
+export const urlArchivo = async (ruta) => URL.createObjectURL(await blob(await fetch(`/api${ruta}`, { headers: encabezados() })));
+
+export const abrirArchivo = async (ruta) => abrir(await blob(await fetch(`/api${ruta}`, { headers: encabezados() })));
+
+export const abrirArchivoPost = async (ruta, cuerpo) => abrir(await blob(await fetch(`/api${ruta}`, {
+  method: 'POST', headers: { ...encabezados(), 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
+})));
+
+export const subirArchivo = async (ruta, archivo) => {
+  const respuesta = await fetch(`/api${ruta}`, { method: 'POST', headers: { ...encabezados(), 'Content-Type': archivo.type }, body: archivo });
+  const datos = await respuesta.json().catch(() => ({}));
+  if (!respuesta.ok) throw new ErrorApi(respuesta.status, datos.mensaje ?? 'No se pudo subir el archivo');
+  return datos;
+};
+
 export const api = {
   get: (ruta) => pedir('GET', ruta),
   post: (ruta, cuerpo = {}) => pedir('POST', ruta, cuerpo),

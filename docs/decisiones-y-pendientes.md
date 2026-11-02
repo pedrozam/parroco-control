@@ -54,6 +54,53 @@
   segundos; recifrado de 500 personas en 2 segundos; 323 MB en disco. No se midió en el Droplet.
 - Para importaciones masivas (Fase 5), `f_indexar_persona` debe llamarse con `p_nueva = true`.
 
+## Sacramentos
+
+- Flujo: Solicitado, Programado, Celebrado, Registrado. Registrado es el último estado; lo antiguo entra directo.
+- Fecha programada: de hoy hasta N años, y N lo define cada párroco (2 por defecto). Celebración: desde la fecha mínima
+  configurable hasta hoy, y no anterior al nacimiento. Las fechas adicionales del certificado usan ese mismo rango.
+- Roles de participantes y campos del certificado se definen en los atributos de `TIPO_SACRAMENTO`.
+- Gestionan y anotan sacramentos el párroco y la secretaría. Vicario y diácono sólo atienden los de emergencia; la regla
+  está en `p_gestion_sacramento`, no sólo en la pantalla.
+- Estipendio: se propone el monto del arancel aceptado (Bautizos, Confirmación, Matrimonio) al solicitar. Se anota si
+  está pagado o exonerado y el Nº de recibo; nunca bloquea el trámite.
+- Certificados (parte 2): los genera Secretaría, que puede editarlos y darlos por concluidos, y cada emisión queda en una
+  tabla histórica. Cada párroco configura si usa los formularios del Arzobispado, cuyo Nº impreso se registra, o el formato
+  propio, con numeración única en todo el sistema que incluye parroquia, sacramento y gestión, al estilo del CUSE.
+- Comunión a domicilio (parte 3): es una solicitud organizativa, no una partida. La registran párroco, vicario, diácono o
+  secretaría; puede ser semanal, con inicio desde hoy hasta 1 año y fin opcional hasta 2 años, y el listado se comparte por WhatsApp.
+  El listado de cada ministro lleva nombre, dirección, celular, mapa y observaciones; nombre y observaciones se guardan cifrados.
+
+## Catequesis
+
+- Párroco y secretaría crean cursos e inscriben. Inicio: de un año atrás a un año adelante; cierre: hasta 2 años después del inicio.
+- Cada curso tiene grupos con día, hora, lugar y uno o más responsables, que pueden ser cualquier usuario de la parroquia.
+  Un responsable sólo ve sus cursos y los inscritos de sus grupos.
+- Las sesiones se generan cada semana hasta el cierre y se pueden agregar o quitar a mano. La lista se pasa el día de
+  la sesión o después, nunca antes. Una sesión con lista no se quita.
+- La asistencia se calcula sobre las sesiones con lista. Con el porcentaje del curso, el responsable puede marcar que
+  cumplió; quien no lo alcanza sólo lo aprueba el párroco, y queda marcado como aprobado por él.
+- El porcentaje lo fija quien crea el curso (párroco o secretaría); el valor sugerido (75 %) es un parámetro de la parroquia.
+- En *Requisitos* se eligen los sacramentos que exigen catequesis: al programarlos se avisa si falta, sin bloquear.
+
+## Certificados
+
+- Cada emisión es una fila de `sacramentos.certificados`: el historial dice cuántas veces se pidió. Los datos impresos se
+  guardan cifrados como foto del momento, así que corregir el libro después no altera lo ya emitido.
+- Genera, edita, concluye y anula sólo Secretaría. Fecha de emisión: de N días atrás hasta hoy (30 por defecto, parámetro del párroco).
+- El Nº de un formulario no se puede repetir, ni siquiera si se anuló, porque esa hoja ya se usó.
+- Formato propio: `PAR-00012-BAU-2026-000123`, único en todo el sistema. Se asigna al concluir.
+- Las plantillas base se midieron sobre fotos: hay que calibrarlas imprimiendo en un formulario real.
+- Un sacramento de emergencia aún no registrado emite el certificado provisional.
+
+## Aranceles
+
+- La empresa carga en *Administración > Escalas de ofrendas* la escala de cada jurisdicción. Cargada: Arquidiócesis de La Paz, enero de 2022.
+- Las parroquias de esa jurisdicción, con cualquiera de sus vicarías, aceptan la escala en *Mi parroquia > Aranceles*. Aceptar copia los montos:
+  un cambio posterior no altera los precios hasta volver a aceptar. Lo editado por el párroco queda como propio y aceptar no lo pisa.
+- Los montos de Confirmación (Bs 50) y Pase matrimonial (Bs 100) se leyeron de una foto inclinada: conviene confirmarlos.
+- Los certificados toman el monto de la escala, salvo que el párroco defina uno específico. Confirmación y Primera Comunión no figuran en la escala.
+
 ## Portal público
 
 Primera versión adelantada de la Fase 8: presentación, módulos, planes, servicios y formulario de contacto.

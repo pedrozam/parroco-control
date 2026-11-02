@@ -53,7 +53,7 @@
 
     <section class="space-y-4">
       <label class="flex min-h-11 items-center gap-3 font-medium">
-        <input v-model="form.fallecido" type="checkbox" class="size-5 accent-(--pc-acento)" />
+        <input v-model="form.fallecido" type="checkbox" class="size-5 accent-acento" />
         La persona falleció
       </label>
       <PcFechaPrecision

@@ -31,6 +31,35 @@ rutas.post('/usuarios', async (req, res) => {
   res.json(r);
 });
 
+// ---------------------------------------------------------------- clero y parámetros
+rutas.get('/clero', async (req, res) => {
+  const ministros = String(req.query.ministros ?? '').split(',').filter(Boolean);
+  res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM parroquia.f_listar_clero($1)', [ministros.length ? ministros : null])) });
+});
+
+rutas.post('/clero', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_clero', req.body)));
+});
+
+rutas.get('/parametros', async (req, res) => {
+  res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM parroquia.f_listar_parametros()')) });
+});
+
+rutas.post('/parametros', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_parametro', req.body)));
+});
+
+rutas.get('/aranceles', async (req, res) => {
+  res.json(await enContexto(req.ctx, async (c) => ({
+    datos: await filas(c, 'SELECT * FROM parroquia.f_listar_aranceles()'),
+    puedeAceptar: (await filas(c, `SELECT workflow.f_obtener_siguiente_estado('ACTIVO', 'ACEPTAR_ESCALA', 'ARANCELES_PARROQUIA') IS NOT NULL AS p`))[0].p,
+  })));
+});
+
+rutas.post('/aranceles', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_arancel', req.body)));
+});
+
 // ---------------------------------------------------------------- clave de cifrado
 const ACCIONES_CLAVE = { ROTAR_CLAVE: 'Rotar la clave de cifrado', REINTENTAR_ROTACION: 'Reintentar la rotación de clave' };
 

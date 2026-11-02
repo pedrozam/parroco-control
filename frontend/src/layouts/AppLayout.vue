@@ -73,7 +73,11 @@ const router = useRouter();
 const masAbierto = ref(false);
 
 const MAXIMO_RAPIDOS = 3;
-const hojas = computed(() => sesion.menu.filter((m) => m.ruta));
+// En la barra del celular van primero las opciones principales, no las de configuración.
+const hojas = computed(() => {
+  const conRuta = sesion.menu.filter((m) => m.ruta);
+  return [...conRuta.filter((m) => !m.nro_menu_padre), ...conRuta.filter((m) => m.nro_menu_padre)];
+});
 const rapidos = computed(() => hojas.value.slice(0, MAXIMO_RAPIDOS));
 const sobrantes = computed(() => hojas.value.slice(MAXIMO_RAPIDOS));
 

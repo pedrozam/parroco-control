@@ -812,3 +812,649 @@ describe('fusión de personas', () => {
     assert.deepEqual((await detalle(y)).documentos.map((f) => f.numero), ['4005002']);
   });
 });
+
+describe('sacramentos', () => {
+  let admin, a, otra, parroco, secretaria, sacristan, bautismo, matrimonio, roles, sacerdote, ministro, libro, persona;
+
+  const idTipo = async (g, c2) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, c2]))[0].id;
+  const sac = (datos) => llamar('sacramentos.p_gestion_sacramento', datos);
+  const alta = async (nombres, extra = {}) => (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres, primer_apellido: 'Quispe', ...extra })).datoadicional;
+  const hoy = new Date().toLocaleDateString('en-CA');
+  const fechaAnios = (n) => { const d = new Date(); d.setFullYear(d.getFullYear() + n); return d.toLocaleDateString('en-CA'); };
+  const partida = (extra) => sac({ transaccion: 'REGISTRAR_DIRECTO', tipo: bautismo, id_persona: persona, fecha_celebracion: '1950-04-02', id_libro: libro, folio: '12', partida: '45', ...extra });
+  const buscar = (texto, tipo = null, desde = null, hasta = null) => q('SELECT * FROM sacramentos.f_buscar($1, $2, $3, $4, NULL, 50, 0)', [texto, tipo, desde, hasta]);
+  const detalle = async (id) => (await q('SELECT sacramentos.f_detalle($1) d', [id]))[0].d;
+
+  beforeEach(async () => {
+    admin = await usuario('admin7@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia A', 'parroco.a@prueba.bo');
+    otra = await crearParroquia(admin, 'Parroquia C', 'parroco.c@prueba.bo');
+    parroco = await idPorCorreo('parroco.a@prueba.bo');
+    secretaria = await usuario('sec3@prueba.bo');
+    sacristan = await usuario('sac3@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    await asignar(sacristan, 'SACRISTAN', a);
+    await comoApp(secretaria, a);
+    bautismo = await idTipo('TIPO_SACRAMENTO', 'BAUTISMO');
+    matrimonio = await idTipo('TIPO_SACRAMENTO', 'MATRIMONIO');
+    roles = Object.fromEntries((await q(`SELECT id, codigo FROM parametricas.f_clasificador('ROL_PARTICIPANTE')`)).map((r) => [r.codigo, r.id]));
+    sacerdote = (await llamar('parroquia.p_gestion_clero', { transaccion: 'CREAR_CLERO', tipo: await idTipo('TIPO_CLERO', 'SACERDOTE'), nombres: 'Rimer', apellidos: 'Fernández' })).datoadicional;
+    ministro = (await llamar('parroquia.p_gestion_clero', { transaccion: 'CREAR_CLERO', tipo: await idTipo('TIPO_CLERO', 'PERSONA_AUTORIZADA'), nombres: 'Ana', apellidos: 'Poma' })).datoadicional;
+    libro = (await llamar('sacramentos.p_gestion_libro', { transaccion: 'CREAR_LIBRO', tipo: bautismo, numero: '3' })).datoadicional;
+    persona = await alta('Teresa', { fecha_nacimiento: '1950-01-10', precision_nacimiento: 'EXACTA' });
+  });
+
+  it('recorre el flujo hasta registrado, que es el último estado', async () => {
+    const s = await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona });
+    assert.equal(s.correcto, true, s.notificacion);
+    const id = s.datoadicional;
+    assert.equal((await sac({ id_sacramento: id, transaccion: 'MARCAR_CELEBRADO', id_persona: persona })).correcto, false);
+    assert.equal((await sac({ id_sacramento: id, transaccion: 'PROGRAMAR_SACRAMENTO', id_persona: persona, fecha_programada: hoy, hora: '10:30', id_clero: sacerdote })).correcto, true);
+    assert.equal((await sac({ id_sacramento: id, transaccion: 'MARCAR_CELEBRADO', id_persona: persona, fecha_programada: hoy, fecha_celebracion: hoy, id_clero: sacerdote })).correcto, true);
+    const sinLibro = await sac({ id_sacramento: id, transaccion: 'REGISTRAR_PARTIDA', id_persona: persona, fecha_celebracion: hoy });
+    assert.equal(sinLibro.correcto, false);
+    const r = await sac({ id_sacramento: id, transaccion: 'REGISTRAR_PARTIDA', id_persona: persona, fecha_celebracion: hoy, id_libro: libro, folio: '1', partida: '1' });
+    assert.equal(r.correcto, true, r.notificacion);
+    const d = await detalle(id);
+    assert.equal(d.estado, 'REGISTRADO');
+    assert.deepEqual(d.acciones.map((x) => x.transaccion), ['EDITAR_SACRAMENTO']);
+  });
+
+  it('una partida antigua entra directo, con sus participantes y datos', async () => {
+    const r = await partida({ participantes: [{ rol: roles.PADRINO, nombre: 'Mario Averanga' }, { rol: roles.MADRE, nombre: 'Eulogia Sarmiento' }],
+      datos: { lugar_nacimiento: 'La Paz', oficialia: '2345', inventado: 'x' }, notas: 'Casada en 1975', celebrante_texto: 'P. Antiguo' });
+    assert.equal(r.correcto, true, r.notificacion);
+    const d = await detalle(r.datoadicional);
+    assert.equal(d.estado, 'REGISTRADO');
+    assert.equal(d.notas, 'Casada en 1975');
+    assert.deepEqual(d.datos, { lugar_nacimiento: 'La Paz', oficialia: '2345' });
+    assert.ok(d.participantes.some((p) => p.nombre === 'Mario Averanga'));
+    await comoDueno();
+    const [fila] = await q('SELECT nombre_cif FROM sacramentos.participantes WHERE id_sacramento = $1 LIMIT 1', [r.datoadicional]);
+    assert.ok(!fila.nombre_cif.toString('latin1').includes('Mario'));
+  });
+
+  it('valida los límites de fechas', async () => {
+    const id = (await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).datoadicional;
+    const programar = (fecha_programada) => sac({ id_sacramento: id, transaccion: 'PROGRAMAR_SACRAMENTO', id_persona: persona, fecha_programada });
+    assert.equal((await programar('2020-01-01')).correcto, false);
+    assert.equal((await programar(fechaAnios(3))).correcto, false);
+    await comoApp(parroco, a);
+    assert.equal((await llamar('parroquia.p_gestion_parametro', { transaccion: 'EDITAR_PARAMETRO', clave: 'SACRAMENTO_PROGRAMACION_ANIOS', valor: '5' })).correcto, true);
+    await comoApp(secretaria, a);
+    assert.equal((await llamar('parroquia.p_gestion_parametro', { transaccion: 'EDITAR_PARAMETRO', clave: 'SACRAMENTO_PROGRAMACION_ANIOS', valor: '9' })).correcto, false);
+    assert.equal((await programar(fechaAnios(3))).correcto, true);
+    assert.equal((await partida({ fecha_celebracion: '1949-12-31' })).correcto, false);
+    assert.equal((await partida({ fecha_celebracion: '1799-01-01' })).correcto, false);
+    assert.equal((await partida({ fecha_celebracion: '2999-01-01' })).correcto, false);
+    assert.equal((await partida({ datos: { oficialia: 'x' }, participantes: [] })).correcto, true);
+  });
+
+  it('propone la siguiente partida y avisa si se repite', async () => {
+    await partida({});
+    const [s] = await q('SELECT * FROM sacramentos.f_siguiente_partida($1)', [libro]);
+    assert.deepEqual(s, { folio: '12', partida: '46' });
+    const otraP = await alta('Otra');
+    const repetida = await partida({ id_persona: otraP });
+    assert.equal(repetida.correcto, false);
+    assert.equal(repetida.codigoresultado, -3);
+    assert.equal((await partida({ id_persona: otraP, confirmar_partida: true })).correcto, true);
+  });
+
+  it('el matrimonio exige dos personas y sus roles propios', async () => {
+    const esposa = await alta('Nelly');
+    assert.equal((await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: matrimonio, id_persona: persona })).correcto, false);
+    assert.equal((await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: matrimonio, id_persona: persona, id_persona_2: persona })).correcto, false);
+    const r = await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: matrimonio, id_persona: persona, id_persona_2: esposa, a_domicilio: true, lugar: 'Hacienda', participantes: [{ rol: roles.TESTIGO, nombre: 'Jenny' }] });
+    assert.equal(r.correcto, true, r.notificacion);
+  });
+
+  it('sólo admite emergencia y domicilio donde corresponde, y a los ministros válidos', async () => {
+    const pc = await idTipo('TIPO_SACRAMENTO', 'PRIMERA_COMUNION');
+    assert.equal((await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: pc, id_persona: persona, emergencia: true })).correcto, false);
+    assert.equal((await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona, emergencia: true })).correcto, true);
+    assert.equal((await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona, id_clero: ministro })).correcto, false);
+    const lista = await q(`SELECT id FROM parroquia.f_listar_clero(ARRAY['SACERDOTE', 'DIACONO'])`);
+    assert.deepEqual(lista.map((l) => l.id), [sacerdote]);
+    const rc = await idTipo('TIPO_SACRAMENTO', 'RECONCILIACION');
+    assert.equal((await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: rc, id_persona: persona })).correcto, false);
+  });
+
+  it('secretaría encuentra por nombre aproximado y rango de fechas, también por padrinos', async () => {
+    const { datoadicional: id } = await partida({ participantes: [{ rol: roles.PADRINO, nombre: 'Mario Averanga' }] });
+    assert.ok((await buscar('Tereza Quizpe')).some((f) => f.id_sacramento === id));
+    assert.ok((await buscar('averanga')).some((f) => f.id_sacramento === id));
+    assert.ok((await buscar('quispe', bautismo, '1949-01-01', '1951-12-31')).some((f) => f.id_sacramento === id));
+    assert.equal((await buscar('quispe', bautismo, '1960-01-01', '1970-12-31')).length, 0);
+    assert.equal((await buscar('quispe', matrimonio)).length, 0);
+    assert.ok((await buscar('', null, '1950-01-01', '1950-12-31')).some((f) => f.id_sacramento === id));
+  });
+
+  it('cada parroquia ve sólo sus sacramentos y libros', async () => {
+    const { datoadicional: id } = await partida({});
+    await comoApp(await idPorCorreo('parroco.c@prueba.bo'), otra);
+    assert.equal((await q('SELECT * FROM sacramentos.f_buscar($1, NULL, NULL, NULL, NULL, 50, 0)', [''])).length, 0);
+    assert.equal(await detalle(id), null);
+    assert.equal((await q('SELECT * FROM sacramentos.f_listar_libros()')).length, 0);
+    assert.equal((await sac({ id_sacramento: id, transaccion: 'EDITAR_SACRAMENTO', id_persona: persona })).correcto, false);
+  });
+
+  it('un perfil sin permiso no gestiona, y el vicario sólo atiende emergencias', async () => {
+    await comoApp(sacristan, a);
+    assert.equal((await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).correcto, false);
+    const normal = (await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).datoadicional;
+    const vicario = await usuario('vic@prueba.bo');
+    await asignar(vicario, 'VICARIO', a);
+    await comoApp(vicario, a);
+    assert.equal((await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).correcto, false);
+    const r = await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona, emergencia: true });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal((await sac({ id_sacramento: r.datoadicional, transaccion: 'EDITAR_SACRAMENTO', id_persona: persona, emergencia: false })).correcto, false);
+    assert.equal((await sac({ id_sacramento: normal, transaccion: 'ANULAR_SACRAMENTO', id_persona: persona })).correcto, false);
+    const admin2 = await usuario('adm@prueba.bo');
+    await asignar(admin2, 'ADMINISTRADOR', a);
+    await comoApp(admin2, a);
+    assert.equal((await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).correcto, false);
+  });
+
+  it('la fusión de personas alcanza a los sacramentos, y se deshace', async () => {
+    const { datoadicional: id } = await partida({});
+    const principal = await alta('Principal');
+    await comoApp(parroco, a);
+    assert.equal((await llamar('comun.p_gestion_fusion', { transaccion: 'FUSIONAR_PERSONA', id_principal: principal, id_secundaria: persona })).correcto, true);
+    assert.equal((await detalle(id)).id_persona, principal);
+    assert.equal((await llamar('comun.p_gestion_fusion', { transaccion: 'SEPARAR_PERSONA', id_persona: persona })).correcto, true);
+    assert.equal((await detalle(id)).id_persona, persona);
+  });
+
+  it('la rotación de clave recifra notas y participantes sin perder la búsqueda', async () => {
+    const { datoadicional: id } = await partida({ notas: 'Nota secreta', participantes: [{ rol: roles.PADRINO, nombre: 'Mario Averanga' }] });
+    await comoApp(parroco, a);
+    await q(`SELECT workflow.f_crear_codigo('ROTAR_CLAVE', 'h')`);
+    const { datoadicional: rot } = await llamar('parroquia.p_gestion_clave', { transaccion: 'ROTAR_CLAVE', codigo_hash: 'h' });
+    let terminado = false;
+    for (let i = 0; i < 5 && !terminado; i += 1) [{ terminado }] = await q('CALL parroquia.p_rotacion_lote($1)', [rot]);
+    assert.equal(terminado, true);
+    await comoApp(parroco, a);
+    const d = await detalle(id);
+    assert.equal(d.notas, 'Nota secreta');
+    assert.equal(d.participantes[0].nombre, 'Mario Averanga');
+    assert.ok((await buscar('averanga')).some((f) => f.id_sacramento === id));
+  });
+});
+
+describe('certificados', () => {
+  let admin, a, otra, parroco, secretaria, vicario, bautismo, libro, persona, partidaId, roles;
+
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const cert = (d) => llamar('sacramentos.p_gestion_certificado', d);
+  const hoy = new Date().toLocaleDateString('en-CA');
+  const haceDias = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString('en-CA'); };
+  const generar = (extra) => cert({ transaccion: 'GENERAR_CERTIFICADO', id_sacramento: partidaId, fecha_emision: hoy, ...extra });
+  const det = async (x) => (await q('SELECT sacramentos.f_detalle_certificado($1) d', [x]))[0].d;
+  const parametro = (clave, valor) => llamar('parroquia.p_gestion_parametro', { transaccion: 'EDITAR_PARAMETRO', clave, valor });
+
+  beforeEach(async () => {
+    admin = await usuario('admin8@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia A', 'parroco.a@prueba.bo');
+    otra = await crearParroquia(admin, 'Parroquia C', 'parroco.c@prueba.bo');
+    parroco = await idPorCorreo('parroco.a@prueba.bo');
+    secretaria = await usuario('sec4@prueba.bo');
+    vicario = await usuario('vic4@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    await asignar(vicario, 'VICARIO', a);
+    await comoApp(secretaria, a);
+    bautismo = await id('TIPO_SACRAMENTO', 'BAUTISMO');
+    roles = Object.fromEntries((await q(`SELECT id, codigo FROM parametricas.f_clasificador('ROL_PARTICIPANTE')`)).map((r) => [r.codigo, r.id]));
+    libro = (await llamar('sacramentos.p_gestion_libro', { transaccion: 'CREAR_LIBRO', tipo: bautismo, numero: '7' })).datoadicional;
+    persona = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Teresa', primer_apellido: 'Quispe', segundo_apellido: 'Mamani', fecha_nacimiento: '1950-01-10', precision_nacimiento: 'EXACTA' })).datoadicional;
+    partidaId = (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'REGISTRAR_DIRECTO', tipo: bautismo, id_persona: persona, lugar: 'Parroquia A', fecha_celebracion: '1950-04-02', id_libro: libro, folio: '12', partida: '45',
+      datos: { lugar_nacimiento: 'La Paz', oficialia: '2345' }, notas: 'Casada en 1975', participantes: [{ rol: roles.PADRINO, nombre: 'Mario Averanga' }] })).datoadicional;
+  });
+
+  it('arma los datos de la partida para imprimir', async () => {
+    const [{ d }] = await q('SELECT sacramentos.f_datos_certificado($1) d', [partidaId]);
+    assert.equal(d.nombre_completo, 'Teresa Quispe Mamani');
+    assert.equal(d.apellido_paterno, 'Quispe');
+    assert.equal(d.padrino, 'Mario Averanga');
+    assert.equal(d.lugar_fecha_celebracion, 'Parroquia A, 2 de abril de 1950');
+    assert.equal(d.lugar_fecha_nacimiento, 'La Paz, 10 de enero de 1950');
+    assert.equal(d.oficialia, '2345');
+    assert.equal(d.notas, 'Casada en 1975');
+  });
+
+  it('con formulario del Arzobispado registra el Nº impreso y no lo deja repetir', async () => {
+    const r = await generar({ numero: '476316', solicitante: 'Rosa Quispe' });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal((await det(r.datoadicional)).formato, 'ARZOBISPADO');
+    assert.equal((await generar({ numero: '476316' })).correcto, false);
+    assert.equal((await cert({ id_certificado: r.datoadicional, transaccion: 'CONCLUIR_CERTIFICADO' })).correcto, true);
+    assert.equal((await generar({ numero: 'ABC' })).correcto, false);
+    const sinNumero = await generar({});
+    assert.equal((await cert({ id_certificado: sinNumero.datoadicional, transaccion: 'CONCLUIR_CERTIFICADO' })).correcto, false);
+  });
+
+  it('sin formulario el sistema numera con parroquia, sacramento y gestión, y no se repite', async () => {
+    await comoApp(parroco, a);
+    assert.equal((await parametro('CERTIFICADO_USA_FORMULARIO', 'false')).correcto, true);
+    await comoApp(secretaria, a);
+    const uno = (await generar({})).datoadicional;
+    const dos = (await generar({})).datoadicional;
+    await cert({ id_certificado: uno, transaccion: 'CONCLUIR_CERTIFICADO' });
+    await cert({ id_certificado: dos, transaccion: 'CONCLUIR_CERTIFICADO' });
+    const n1 = (await det(uno)).numero;
+    const n2 = (await det(dos)).numero;
+    assert.match(n1, new RegExp(`^PAR-\\d{5}-BAU-${hoy.slice(0, 4)}-000001$`));
+    assert.match(n2, /-000002$/);
+    assert.equal((await det(uno)).formato, 'PROPIO');
+    await comoDueno();
+    const [{ cod }] = await q('SELECT codigo cod FROM parroquia.parroquias WHERE id_parroquia = $1', [a]);
+    assert.ok(n1.startsWith(cod));
+  });
+
+  it('sólo secretaría emite; un borrador se edita y un concluido no', async () => {
+    await comoApp(vicario, a);
+    assert.equal((await generar({})).correcto, false);
+    assert.ok((await q('SELECT * FROM sacramentos.f_listar_certificados()')).length >= 0);
+    await comoApp(parroco, a);
+    assert.equal((await generar({})).correcto, false);
+    await comoApp(secretaria, a);
+    const { datoadicional: c } = await generar({ numero: '111222' });
+    const editado = await cert({ id_certificado: c, transaccion: 'EDITAR_CERTIFICADO', fecha_emision: hoy, numero: '111223', solicitante: 'Otra', datos: { padrino: 'Corregido' } });
+    assert.equal(editado.correcto, true, editado.notificacion);
+    const d = await det(c);
+    assert.equal(d.datos.padrino, 'Corregido');
+    assert.equal(d.solicitante, 'Otra');
+    await cert({ id_certificado: c, transaccion: 'CONCLUIR_CERTIFICADO' });
+    assert.equal((await cert({ id_certificado: c, transaccion: 'EDITAR_CERTIFICADO', fecha_emision: hoy })).correcto, false);
+  });
+
+  it('el historial cuenta cada emisión y lo emitido no cambia si se corrige el libro', async () => {
+    const { datoadicional: c } = await generar({ numero: '222333' });
+    await generar({ numero: '222334' });
+    assert.equal((await q('SELECT * FROM sacramentos.f_listar_certificados($1)', [partidaId])).length, 2);
+    await llamar('sacramentos.p_gestion_sacramento', { id_sacramento: partidaId, transaccion: 'EDITAR_SACRAMENTO', id_persona: persona, fecha_celebracion: '1950-04-02', id_libro: libro, folio: '99', partida: '45' });
+    assert.equal((await det(c)).datos.folio, '12');
+  });
+
+  it('valida la fecha de emisión con el parámetro del párroco', async () => {
+    assert.equal((await generar({ fecha_emision: haceDias(30) })).correcto, true);
+    assert.equal((await generar({ fecha_emision: haceDias(31) })).correcto, false);
+    assert.equal((await generar({ fecha_emision: '2999-01-01' })).correcto, false);
+    await comoApp(parroco, a);
+    assert.equal((await parametro('CERTIFICADO_DIAS_ATRAS', '60')).correcto, true);
+    await comoApp(secretaria, a);
+    assert.equal((await generar({ fecha_emision: haceDias(45) })).correcto, true);
+    assert.equal((await parametro('CERTIFICADO_DIAS_ATRAS', '5')).correcto, false);
+  });
+
+  it('anular exige motivo y el Nº queda inutilizado', async () => {
+    const { datoadicional: c } = await generar({ numero: '333444' });
+    await cert({ id_certificado: c, transaccion: 'CONCLUIR_CERTIFICADO' });
+    assert.equal((await cert({ id_certificado: c, transaccion: 'ANULAR_CERTIFICADO', motivo: '' })).correcto, false);
+    assert.equal((await cert({ id_certificado: c, transaccion: 'ANULAR_CERTIFICADO', motivo: 'Mal impreso' })).correcto, true);
+    assert.equal((await det(c)).motivo_anulacion, 'Mal impreso');
+    assert.equal((await generar({ numero: '333444' })).correcto, false);
+  });
+
+  it('el arancel lo define el párroco y se anota sin bloquear', async () => {
+    assert.equal((await llamar('sacramentos.p_gestion_config_certificado', { transaccion: 'EDITAR_CONFIG_CERTIFICADO', tipo: bautismo, tiene_arancel: true, monto: '50' })).correcto, false);
+    await comoApp(parroco, a);
+    assert.equal((await llamar('sacramentos.p_gestion_config_certificado', { transaccion: 'EDITAR_CONFIG_CERTIFICADO', tipo: bautismo, tiene_arancel: true })).correcto, false);
+    assert.equal((await llamar('sacramentos.p_gestion_config_certificado', { transaccion: 'EDITAR_CONFIG_CERTIFICADO', tipo: bautismo, tiene_arancel: true, monto: '50', permite_portal: true })).correcto, true);
+    await comoApp(secretaria, a);
+    const { datoadicional: c } = await generar({ numero: '444555' });
+    assert.equal(Number((await det(c)).monto), 50);
+    assert.equal((await cert({ id_certificado: c, transaccion: 'CONCLUIR_CERTIFICADO' })).correcto, true);
+  });
+
+  it('sólo se certifica lo registrado, salvo una emergencia con certificado provisional', async () => {
+    const pendiente = (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).datoadicional;
+    assert.equal((await generar({ id_sacramento: pendiente })).correcto, false);
+    const emergencia = (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona, emergencia: true })).datoadicional;
+    const r = await generar({ id_sacramento: emergencia });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal((await det(r.datoadicional)).formato, 'EMERGENCIA');
+  });
+
+  it('cada parroquia ve sus certificados y guarda su propia plantilla', async () => {
+    const { datoadicional: c } = await generar({ numero: '555666' });
+    const [{ p }] = await q('SELECT sacramentos.f_plantilla($1, $2) p', [bautismo, 'ARZOBISPADO']);
+    assert.equal(p.propia, false);
+    assert.ok(p.campos.length > 10);
+    const r = await llamar('sacramentos.p_gestion_plantilla', { ...p, transaccion: 'EDITAR_PLANTILLA', tipo: bautismo, formato: 'ARZOBISPADO', desfase_x: 2 });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal((await q('SELECT sacramentos.f_plantilla($1, $2) p', [bautismo, 'ARZOBISPADO']))[0].p.propia, true);
+    await comoApp(await idPorCorreo('parroco.c@prueba.bo'), otra);
+    assert.equal((await q('SELECT sacramentos.f_plantilla($1, $2) p', [bautismo, 'ARZOBISPADO']))[0].p.propia, false);
+    assert.equal(await det(c), null);
+    assert.equal((await q('SELECT * FROM sacramentos.f_listar_certificados()')).length, 0);
+  });
+
+  it('rechaza una imagen de plantilla con nombre sospechoso', async () => {
+    const [{ p }] = await q('SELECT sacramentos.f_plantilla($1, $2) p', [bautismo, 'PROPIO']);
+    assert.equal((await llamar('sacramentos.p_gestion_plantilla', { ...p, transaccion: 'EDITAR_PLANTILLA', tipo: bautismo, formato: 'PROPIO', imagen: '../../etc/passwd' })).correcto, false);
+  });
+
+  it('la rotación de clave recifra los certificados', async () => {
+    const { datoadicional: c } = await generar({ numero: '666777', solicitante: 'Rosa' });
+    await comoApp(parroco, a);
+    await q(`SELECT workflow.f_crear_codigo('ROTAR_CLAVE', 'h')`);
+    const { datoadicional: rot } = await llamar('parroquia.p_gestion_clave', { transaccion: 'ROTAR_CLAVE', codigo_hash: 'h' });
+    let terminado = false;
+    for (let i = 0; i < 6 && !terminado; i += 1) [{ terminado }] = await q('CALL parroquia.p_rotacion_lote($1)', [rot]);
+    assert.equal(terminado, true);
+    await comoApp(parroco, a);
+    const d = await det(c);
+    assert.equal(d.solicitante, 'Rosa');
+    assert.equal(d.datos.padrino, 'Mario Averanga');
+  });
+});
+
+describe('parámetros booleanos', () => {
+  it('rechaza un valor que no sea sí o no', async () => {
+    const admin = await usuario('admin9@prueba.bo', 'SUPERADMIN');
+    const a = await crearParroquia(admin, 'Parroquia A', 'parroco.a@prueba.bo');
+    await comoApp(await idPorCorreo('parroco.a@prueba.bo'), a);
+    const r = await llamar('parroquia.p_gestion_parametro', { transaccion: 'EDITAR_PARAMETRO', clave: 'CERTIFICADO_USA_FORMULARIO', valor: 'quizas' });
+    assert.equal(r.correcto, false);
+  });
+});
+
+describe('aranceles', () => {
+  let admin, a, oruro, parroco, parrocoOruro, secretaria, lapaz, orJ;
+
+  const fila = async (codigo) => (await q('SELECT * FROM parroquia.f_listar_aranceles()')).find((f) => f.codigo === codigo);
+  const ar = (d) => llamar('parroquia.p_gestion_arancel', d);
+  const escala = (d) => llamar('empresa.p_gestion_escala', { transaccion: 'EDITAR_ESCALA', id_circunscripcion: lapaz, ...d });
+
+  beforeEach(async () => {
+    admin = await usuario('admin10@prueba.bo', 'SUPERADMIN');
+    lapaz = (await q(`SELECT id_circunscripcion id FROM parametricas.par_eclesiastico WHERE codigo = 'ARQ_LA_PAZ'`))[0].id;
+    orJ = (await q(`SELECT id_circunscripcion id FROM parametricas.par_eclesiastico WHERE codigo = 'DIO_ORURO'`))[0].id;
+    await comoApp(admin, null);
+    a = (await llamar('parroquia.p_gestion_parroquia', { transaccion: 'CREAR_PARROQUIA', nombre: 'Parroquia A', correo: 'parroco.a@prueba.bo', nombres: 'Juan', apellidos: 'Pérez', id_circunscripcion: lapaz, id_territorio: 157 })).datoadicional;
+    oruro = (await llamar('parroquia.p_gestion_parroquia', { transaccion: 'CREAR_PARROQUIA', nombre: 'Parroquia O', correo: 'parroco.o@prueba.bo', nombres: 'Luis', apellidos: 'Rojas', id_circunscripcion: orJ, id_territorio: 157 })).datoadicional;
+    parroco = await idPorCorreo('parroco.a@prueba.bo');
+    parrocoOruro = await idPorCorreo('parroco.o@prueba.bo');
+    secretaria = await usuario('sec5@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    await comoApp(parroco, a);
+  });
+
+  it('carga la escala de La Paz con sus 13 conceptos', async () => {
+    const filas = await q('SELECT * FROM parroquia.f_listar_aranceles()');
+    assert.equal(filas.length, 13);
+    assert.equal(Number((await fila('MATRIMONIO')).monto_escala), 500);
+    assert.equal((await fila('MISA_DIFUNTOS_COMUNITARIA')).nota, 'Si supera 5 difuntos sólo se cobra Bs 100');
+  });
+
+  it('una parroquia no tiene precios hasta aceptar la escala, y sólo el párroco la acepta', async () => {
+    assert.equal((await fila('BAUTIZO')).monto, null);
+    await comoApp(secretaria, a);
+    assert.equal((await ar({ transaccion: 'ACEPTAR_ESCALA' })).correcto, false);
+    await comoApp(parroco, a);
+    assert.equal((await ar({ transaccion: 'ACEPTAR_ESCALA' })).correcto, true);
+    assert.equal(Number((await fila('BAUTIZO')).monto), 100);
+    assert.equal(Number((await q(`SELECT parroquia.f_arancel('CERT_NO_EXISTENCIA') m`))[0].m), 20);
+  });
+
+  it('otra jurisdicción no ve la escala de La Paz', async () => {
+    await comoApp(parrocoOruro, oruro);
+    assert.equal((await fila('BAUTIZO')).monto_escala, null);
+    const r = await ar({ transaccion: 'ACEPTAR_ESCALA' });
+    assert.equal(r.correcto, false);
+    assert.match(r.notificacion, /aún no tiene una escala/);
+  });
+
+  it('la parroquia edita su propia escala, y aceptar de nuevo la respeta', async () => {
+    await ar({ transaccion: 'ACEPTAR_ESCALA' });
+    const { concepto } = await fila('BAUTIZO');
+    assert.equal((await ar({ transaccion: 'EDITAR_ARANCEL', concepto, monto: '80' })).correcto, true);
+    await ar({ transaccion: 'ACEPTAR_ESCALA' });
+    const f = await fila('BAUTIZO');
+    assert.equal(Number(f.monto), 80);
+    assert.equal(f.propio, true);
+    assert.equal((await ar({ transaccion: 'RESTAURAR_ARANCEL', concepto })).correcto, true);
+    assert.equal(Number((await fila('BAUTIZO')).monto), 100);
+  });
+
+  it('un cambio de la escala no altera a la parroquia hasta que vuelva a aceptar', async () => {
+    await ar({ transaccion: 'ACEPTAR_ESCALA' });
+    const { concepto } = await fila('BAUTIZO');
+    await comoApp(admin, null);
+    assert.equal((await escala({ concepto, monto: '150' })).correcto, true);
+    await comoApp(parroco, a);
+    const f = await fila('BAUTIZO');
+    assert.equal(Number(f.monto), 100);
+    assert.equal(f.diferente, true);
+    await ar({ transaccion: 'ACEPTAR_ESCALA' });
+    assert.equal(Number((await fila('BAUTIZO')).monto), 150);
+  });
+
+  it('sólo la empresa edita las escalas y puede agregar conceptos', async () => {
+    assert.equal((await escala({ nombre: 'Nuevo', monto: '10' })).correcto, false);
+    await comoApp(admin, null);
+    const r = await escala({ nombre: 'Bendición de casas', monto: '60', vigencia: 'Enero de 2026' });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal((await escala({ nombre: 'Bendición de casas', monto: '60' })).correcto, false);
+    assert.equal((await escala({ concepto: r.datoadicional, monto: '-1' })).correcto, false);
+    assert.equal((await q('SELECT * FROM empresa.f_listar_escala($1)', [lapaz])).length, 14);
+    assert.equal((await llamar('empresa.p_gestion_escala', { transaccion: 'QUITAR_ESCALA', id_circunscripcion: lapaz, concepto: r.datoadicional })).correcto, true);
+  });
+
+  it('el certificado toma el monto de la escala aceptada, salvo configuración específica', async () => {
+    await ar({ transaccion: 'ACEPTAR_ESCALA' });
+    await comoApp(secretaria, a);
+    const bautismo = (await q(`SELECT id FROM parametricas.f_clasificador('TIPO_SACRAMENTO') WHERE codigo = 'BAUTISMO'`))[0].id;
+    const persona = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Teresa', primer_apellido: 'Quispe' })).datoadicional;
+    const libro = (await llamar('sacramentos.p_gestion_libro', { transaccion: 'CREAR_LIBRO', tipo: bautismo, numero: '1' })).datoadicional;
+    const sac = (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'REGISTRAR_DIRECTO', tipo: bautismo, id_persona: persona, fecha_celebracion: '1990-01-01', id_libro: libro, folio: '1', partida: '1' })).datoadicional;
+    const hoy = new Date().toLocaleDateString('en-CA');
+    const gen = async (numero) => (await q('SELECT sacramentos.f_detalle_certificado($1) d', [(await llamar('sacramentos.p_gestion_certificado', { transaccion: 'GENERAR_CERTIFICADO', id_sacramento: sac, fecha_emision: hoy, numero })).datoadicional]))[0].d.monto;
+    assert.equal(Number(await gen('900001')), 50);
+    await comoApp(parroco, a);
+    await llamar('sacramentos.p_gestion_config_certificado', { transaccion: 'EDITAR_CONFIG_CERTIFICADO', tipo: bautismo, tiene_arancel: true, monto: '70' });
+    await comoApp(secretaria, a);
+    assert.equal(Number(await gen('900002')), 70);
+  });
+});
+
+describe('catequesis', () => {
+  let admin, a, parroco, secretaria, catequista, otro, bautismo, primera, domingo, persona, persona2;
+
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const curso = (d) => llamar('catequesis.p_gestion_curso', d);
+  const ins = (d) => llamar('catequesis.p_gestion_inscripcion', d);
+  const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  const fecha = (f) => (f instanceof Date ? f.toISOString().slice(0, 10) : String(f).slice(0, 10));
+  const det = async (x) => (await q('SELECT catequesis.f_detalle_curso($1) d', [x]))[0].d;
+  const nuevo = async (extra = {}) => {
+    const r = await curso({ transaccion: 'CREAR_CURSO', tipo: primera, nombre: 'Primera Comunión niños', fecha_inicio: dia(-42), fecha_fin: dia(42), porcentaje_minimo: 75, ...extra });
+    assert.equal(r.correcto, true, r.notificacion);
+    return r.datoadicional;
+  };
+  const grupo = async (idCurso, extra = {}) => {
+    const r = await curso({ transaccion: 'GESTIONAR_GRUPO', id_curso: idCurso, nombre: 'Grupo 1', dia_semana: domingo, hora: '09:00', responsables: [catequista], ...extra });
+    assert.equal(r.correcto, true, r.notificacion);
+    return r.datoadicional;
+  };
+
+  beforeEach(async () => {
+    admin = await usuario('admin11@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia A', 'parroco.a@prueba.bo');
+    parroco = await idPorCorreo('parroco.a@prueba.bo');
+    secretaria = await usuario('sec6@prueba.bo');
+    catequista = await usuario('cat@prueba.bo');
+    otro = await usuario('cat2@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    await asignar(catequista, 'SACRISTAN', a);
+    await asignar(otro, 'SACRISTAN', a);
+    await comoApp(secretaria, a);
+    bautismo = await id('TIPO_SACRAMENTO', 'BAUTISMO');
+    primera = await id('TIPO_SACRAMENTO', 'PRIMERA_COMUNION');
+    domingo = await id('DIA_SEMANA', 'DOMINGO');
+    persona = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Lucía', primer_apellido: 'Mamani' })).datoadicional;
+    persona2 = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Pablo', primer_apellido: 'Choque' })).datoadicional;
+  });
+
+  it('sólo párroco y secretaría crean cursos, con los límites de fechas', async () => {
+    const base = { transaccion: 'CREAR_CURSO', tipo: primera, nombre: 'Curso', porcentaje_minimo: 75 };
+    assert.equal((await curso({ ...base, fecha_inicio: dia(-400), fecha_fin: dia(10) })).correcto, false);
+    assert.equal((await curso({ ...base, fecha_inicio: dia(0), fecha_fin: dia(800) })).correcto, false);
+    assert.equal((await curso({ ...base, fecha_inicio: dia(0), fecha_fin: dia(-1) })).correcto, false);
+    assert.equal((await curso({ ...base, tipo: await id('TIPO_SACRAMENTO', 'RECONCILIACION'), fecha_inicio: dia(0), fecha_fin: dia(30) })).correcto, false);
+    assert.equal((await curso({ ...base, fecha_inicio: dia(0), fecha_fin: dia(30) })).correcto, true);
+    await comoApp(catequista, a);
+    assert.equal((await curso({ ...base, fecha_inicio: dia(0), fecha_fin: dia(30) })).correcto, false);
+  });
+
+  it('el grupo genera sus sesiones semanales hasta el cierre', async () => {
+    const c1 = await nuevo();
+    await grupo(c1);
+    await grupo(c1, { nombre: 'Grupo 2', responsables: [catequista, otro] });
+    const d = await det(c1);
+    assert.equal(d.grupos.length, 2);
+    for (const g of d.grupos) {
+      assert.ok(g.sesiones.length >= 12 && g.sesiones.length <= 13, String(g.sesiones.length));
+      assert.ok(g.sesiones.every((s) => new Date(`${fecha(s.fecha)}T12:00:00`).getDay() === 0));
+    }
+    assert.equal(d.grupos.find((g) => g.nombre === 'Grupo 2').responsables.length, 2);
+  });
+
+  it('el responsable sólo ve sus cursos y pasa lista en sesiones ya ocurridas', async () => {
+    const c1 = await nuevo();
+    const g1 = await grupo(c1);
+    await nuevo({ nombre: 'Confirmación jóvenes', tipo: await id('TIPO_SACRAMENTO', 'CONFIRMACION') });
+    const i1 = (await ins({ transaccion: 'INSCRIBIR', id_curso: c1, id_grupo: g1, id_persona: persona })).datoadicional;
+    assert.equal((await ins({ transaccion: 'INSCRIBIR', id_curso: c1, id_grupo: g1, id_persona: persona })).correcto, false);
+    await comoApp(catequista, a);
+    assert.equal((await q('SELECT * FROM catequesis.f_listar_cursos()')).length, 1);
+    const { sesiones } = (await det(c1)).grupos[0];
+    const pasada = sesiones.find((s) => fecha(s.fecha) < dia(0));
+    const futura = sesiones.find((s) => fecha(s.fecha) > dia(0));
+    const lista = [{ id_inscripcion: i1, presente: true }];
+    assert.equal((await curso({ transaccion: 'TOMAR_ASISTENCIA', id_curso: c1, id_sesion: futura.id_sesion, lista })).correcto, false);
+    assert.equal((await curso({ transaccion: 'TOMAR_ASISTENCIA', id_curso: c1, id_sesion: pasada.id_sesion, lista })).correcto, true);
+    assert.equal((await q('SELECT * FROM catequesis.f_lista_sesion($1)', [pasada.id_sesion]))[0].presente, true);
+    assert.equal((await curso({ transaccion: 'GESTIONAR_GRUPO', id_curso: c1, nombre: 'X' })).correcto, false);
+    await comoApp(otro, a);
+    assert.equal((await q('SELECT * FROM catequesis.f_listar_cursos()')).length, 0);
+    assert.equal((await curso({ transaccion: 'TOMAR_ASISTENCIA', id_curso: c1, id_sesion: pasada.id_sesion, lista })).correcto, false);
+  });
+
+  it('el responsable marca cumplió sólo con el porcentaje, y el párroco aprueba igual', async () => {
+    const c1 = await nuevo({ porcentaje_minimo: 60 });
+    const g1 = await grupo(c1);
+    const i1 = (await ins({ transaccion: 'INSCRIBIR', id_curso: c1, id_grupo: g1, id_persona: persona })).datoadicional;
+    const i2 = (await ins({ transaccion: 'INSCRIBIR', id_curso: c1, id_grupo: g1, id_persona: persona2 })).datoadicional;
+    await comoApp(catequista, a);
+    const pasadas = (await det(c1)).grupos[0].sesiones.filter((s) => fecha(s.fecha) <= dia(0)).slice(0, 4);
+    for (const [n, s] of pasadas.entries()) {
+      const r = await curso({ transaccion: 'TOMAR_ASISTENCIA', id_curso: c1, id_sesion: s.id_sesion, lista: [{ id_inscripcion: i1, presente: true }, { id_inscripcion: i2, presente: n === 0 }] });
+      assert.equal(r.correcto, true, r.notificacion);
+    }
+    const d = await det(c1);
+    assert.equal(d.inscritos.find((x) => x.id_inscripcion === i1).asistencia, 100);
+    assert.equal(d.inscritos.find((x) => x.id_inscripcion === i2).asistencia, 25);
+    assert.ok(!d.inscritos.find((x) => x.id_inscripcion === i2).acciones.some((x) => x.transaccion === 'APROBAR_CATEQUESIS'));
+    assert.equal((await ins({ transaccion: 'APROBAR_CATEQUESIS', id_inscripcion: i2 })).correcto, false);
+    assert.equal((await ins({ transaccion: 'APROBAR_CATEQUESIS', id_inscripcion: i1 })).correcto, true);
+    assert.equal((await ins({ transaccion: 'APROBAR_EXCEPCION', id_inscripcion: i2 })).correcto, false);
+    assert.equal((await ins({ transaccion: 'NO_APROBAR', id_inscripcion: i2 })).correcto, true);
+    await comoApp(secretaria, a);
+    assert.equal((await ins({ transaccion: 'APROBAR_EXCEPCION', id_inscripcion: i2 })).correcto, false);
+    await comoApp(parroco, a);
+    const r = await ins({ transaccion: 'APROBAR_EXCEPCION', id_inscripcion: i2 });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal((await det(c1)).inscritos.find((x) => x.id_inscripcion === i2).excepcion, true);
+  });
+
+  it('una sesión con lista no se quita y se pueden agregar sesiones a mano', async () => {
+    const c1 = await nuevo();
+    const g1 = await grupo(c1);
+    const extra = await curso({ transaccion: 'GESTIONAR_SESION', id_curso: c1, id_grupo: g1, fecha: dia(1), tema: 'Retiro' });
+    assert.equal(extra.correcto, true, extra.notificacion);
+    assert.equal((await curso({ transaccion: 'GESTIONAR_SESION', id_curso: c1, id_grupo: g1, fecha: dia(60) })).correcto, false);
+    const pasada = (await det(c1)).grupos[0].sesiones.find((s) => fecha(s.fecha) < dia(0));
+    await curso({ transaccion: 'TOMAR_ASISTENCIA', id_curso: c1, id_sesion: pasada.id_sesion, lista: [] });
+    assert.equal((await curso({ transaccion: 'GESTIONAR_SESION', id_curso: c1, id_grupo: g1, id_sesion: pasada.id_sesion, eliminar: true })).correcto, false);
+    assert.equal((await curso({ transaccion: 'GESTIONAR_SESION', id_curso: c1, id_grupo: g1, id_sesion: extra.datoadicional, eliminar: true })).correcto, true);
+  });
+
+  it('el sacramento que exige catequesis avisa al programar sin bloquear', async () => {
+    assert.equal((await llamar('catequesis.p_gestion_requisito', { transaccion: 'EDITAR_REQUISITO', tipo: bautismo, exige: true })).correcto, true);
+    const s = (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).datoadicional;
+    const r = await llamar('sacramentos.p_gestion_sacramento', { id_sacramento: s, transaccion: 'PROGRAMAR_SACRAMENTO', id_persona: persona, fecha_programada: dia(3) });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.match(r.notificacion, /no tiene catequesis aprobada/);
+  });
+});
+
+describe('comunión a domicilio y estipendios', () => {
+  let admin, a, parroco, secretaria, sacristan, diacono, ministro, lunes;
+
+  const com = (d) => llamar('sacramentos.p_gestion_comunion', d);
+  const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  const base = (extra) => ({ transaccion: 'REGISTRAR_COMUNION', nombre: 'Eulogia Sarmiento', direccion: 'Calle 5 Nº 120, Obrajes', celular: '71234567', observaciones: 'Tocar el timbre dos veces', fecha_inicio: dia(0), ...extra });
+
+  beforeEach(async () => {
+    admin = await usuario('admin12@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia A', 'parroco.a@prueba.bo');
+    parroco = await idPorCorreo('parroco.a@prueba.bo');
+    secretaria = await usuario('sec7@prueba.bo');
+    sacristan = await usuario('sac7@prueba.bo');
+    diacono = await usuario('dia7@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    await asignar(sacristan, 'SACRISTAN', a);
+    await asignar(diacono, 'DIACONO', a);
+    await comoApp(secretaria, a);
+    const tipo = (await q(`SELECT id FROM parametricas.f_clasificador('TIPO_CLERO') WHERE codigo = 'PERSONA_AUTORIZADA'`))[0].id;
+    const r = await llamar('parroquia.p_gestion_clero', { transaccion: 'CREAR_CLERO', tipo, nombres: 'Ana', apellidos: 'Poma', celular: '70000001' });
+    assert.equal(r.correcto, true, r.notificacion);
+    ministro = r.datoadicional;
+    lunes = (await q('SELECT sacramentos.f_parametros_comunion() p'))[0].p.lunes;
+  });
+
+  it('registra cifrado, valida datos y la lista semanal trae las observaciones', async () => {
+    assert.equal((await com(base({ celular: '0123' }))).correcto, false);
+    assert.equal((await com(base({ fecha_inicio: dia(-1) }))).correcto, false);
+    assert.equal((await com(base({ semanal: true }))).correcto, false);
+    const jueves = (await q(`SELECT id FROM parametricas.f_clasificador('DIA_SEMANA') WHERE codigo = 'JUEVES'`))[0].id;
+    const r = await com(base({ semanal: true, dia_semana: jueves, id_clero: ministro }));
+    assert.equal(r.correcto, true, r.notificacion);
+    await com(base({ nombre: 'Visita futura', fecha_inicio: dia(60) }));
+    const lista = await q('SELECT * FROM sacramentos.f_listar_comunion($1)', [lunes]);
+    assert.equal(lista.length, 1);
+    assert.equal(lista[0].observaciones, 'Tocar el timbre dos veces');
+    assert.equal(lista[0].ministro, 'Ana Poma');
+    await comoDueno();
+    const [f] = await q('SELECT nombre_cif FROM sacramentos.comunion_domicilio WHERE id_comunion = $1', [r.datoadicional]);
+    assert.ok(!f.nombre_cif.toString('latin1').includes('Eulogia'));
+  });
+
+  it('el diácono registra, el sacristán no, y el ministro debe estar autorizado', async () => {
+    await comoApp(sacristan, a);
+    assert.equal((await com(base())).correcto, false);
+    await comoApp(diacono, a);
+    assert.equal((await com(base())).correcto, true);
+    assert.equal((await com(base({ id_clero: 999999 }))).correcto, false);
+  });
+
+  it('el estipendio del sacramento sale del arancel aceptado y no bloquea', async () => {
+    await comoApp(parroco, a);
+    await llamar('parroquia.p_gestion_arancel', { transaccion: 'ACEPTAR_ESCALA' });
+    await comoApp(secretaria, a);
+    const bautismo = (await q(`SELECT id FROM parametricas.f_clasificador('TIPO_SACRAMENTO') WHERE codigo = 'BAUTISMO'`))[0].id;
+    const persona = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Teresa', primer_apellido: 'Quispe' })).datoadicional;
+    const s = (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).datoadicional;
+    let d = (await q('SELECT sacramentos.f_detalle($1) d', [s]))[0].d;
+    assert.equal(Number(d.estipendio), 100);
+    assert.equal(d.estipendio_pagado, false);
+    const r = await llamar('sacramentos.p_gestion_sacramento', { id_sacramento: s, transaccion: 'EDITAR_SACRAMENTO', id_persona: persona, estipendio: '100', estipendio_pagado: true, estipendio_recibo: 'R-15' });
+    assert.equal(r.correcto, true, r.notificacion);
+    d = (await q('SELECT sacramentos.f_detalle($1) d', [s]))[0].d;
+    assert.equal(d.estipendio_recibo, 'R-15');
+    assert.equal(d.estipendio_pagado, true);
+  });
+});

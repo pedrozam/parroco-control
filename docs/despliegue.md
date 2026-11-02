@@ -73,6 +73,14 @@ docker compose up -d
 
 Las migraciones se aplican solas al levantar: `migrate` corre antes que la API.
 
+Si ya había desplegado antes de los certificados, el volumen de archivos quedó a nombre de root. Corríjalo una vez:
+
+```bash
+docker run --rm -v parroco-control_pc_archivos:/d alpine chown -R 1000:1000 /d
+```
+
+Actualice también `client_max_body_size` en el nginx del servidor a `4m`, para subir imágenes de plantillas.
+
 ## Respaldos
 
 ```bash

@@ -9,6 +9,10 @@ import { rutas as parroquia } from './modulos/parroquia.rutas.js';
 import { rutas as empresa } from './modulos/empresa.rutas.js';
 import { rutas as publico } from './modulos/publico.rutas.js';
 import { rutas as personas } from './modulos/personas.rutas.js';
+import { rutas as sacramentos } from './modulos/sacramentos.rutas.js';
+import { rutas as certificados } from './modulos/certificados.rutas.js';
+import { rutas as catequesis } from './modulos/catequesis.rutas.js';
+import { rutas as comunion } from './modulos/comunion.rutas.js';
 
 export const app = express();
 
@@ -26,6 +30,10 @@ app.use('/api/parametricas', parametricas);
 app.use('/api/parroquia', parroquia);
 app.use('/api/empresa', empresa);
 app.use('/api/personas', personas);
+app.use('/api/sacramentos', sacramentos);
+app.use('/api/certificados', certificados);
+app.use('/api/catequesis', catequesis);
+app.use('/api/comunion-domicilio', comunion);
 
 app.use('/api', (_req, res) => res.status(404).json({ mensaje: 'Recurso no encontrado' }));
 app.use(manejarErrores);

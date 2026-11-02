@@ -1,5 +1,6 @@
 // Datos de demostración para desarrollo local. Se niega a correr en producción. Crea o reutiliza un
-// superadministrador, un párroco con dos parroquias y una secretaria, todos con DEMO_PASSWORD.
+// superadministrador, un párroco con dos parroquias, una secretaria, un vicario y una catequista,
+// todos con DEMO_PASSWORD.
 import bcrypt from 'bcrypt';
 import pg from 'pg';
 
@@ -26,6 +27,8 @@ const admin = await usuario('admin@demo.bo', 'Ana', 'Administradora');
 await perfil(admin, 'SUPERADMIN');
 const parroco = await usuario('parroco@demo.bo', 'Juan', 'Mamani');
 const secretaria = await usuario('secretaria@demo.bo', 'Rosa', 'Quispe');
+const vicario = await usuario('vicario@demo.bo', 'Carlos', 'Limachi');
+const catequista = await usuario('catequista@demo.bo', 'Lidia', 'Condori');
 
 const parroquia = async (nombre, sede) => {
   await c.query('BEGIN');
@@ -51,5 +54,7 @@ const b = await parroquia('Parroquia Santo Domingo', 'Parroquia Santo Domingo');
 await perfil(parroco, 'PARROCO', a);
 await perfil(parroco, 'PARROCO', b);
 await perfil(secretaria, 'SECRETARIA', a);
+await perfil(vicario, 'VICARIO', a);
+await perfil(catequista, 'SACRISTAN', a);
 await c.end();
-console.log('Demo lista: admin@demo.bo, parroco@demo.bo y secretaria@demo.bo');
+console.log('Demo lista: admin, parroco, secretaria, vicario y catequista @demo.bo');
