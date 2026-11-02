@@ -1712,3 +1712,132 @@ describe('servicio de transcripción', () => {
     assert.ok((await q('SELECT ruta FROM workflow.f_menu_usuario()')).some((m) => m.ruta === '/catequesis'));
   });
 });
+
+describe('misas e intenciones', () => {
+  let admin, a, parroco, secretaria, sacristan, vicario, templo, capilla, padre1, padre2, comunitaria, particular, domingo, difunto, salud, fiesta;
+
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const misa = (d) => llamar('misas.p_gestion_misa', d);
+  const intencion = (d) => llamar('misas.p_gestion_intencion', d);
+  const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  const det = async (x) => (await q('SELECT misas.f_detalle($1) d', [x]))[0].d;
+  const nueva = async (extra = {}) => {
+    const r = await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(3), hora: '19:00', duracion_min: 60, id_templo: templo, id_clero: padre1, ...extra });
+    assert.equal(r.correcto, true, r.notificacion);
+    return r.datoadicional;
+  };
+  const clero = async (nombres, codigo = 'SACERDOTE') => (await llamar('parroquia.p_gestion_clero', { transaccion: 'CREAR_CLERO', tipo: await id('TIPO_CLERO', codigo), nombres, apellidos: 'Pérez' })).datoadicional;
+
+  beforeEach(async () => {
+    admin = await usuario('admin15@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia A', 'parroco.a@prueba.bo');
+    parroco = await idPorCorreo('parroco.a@prueba.bo');
+    secretaria = await usuario('sec10@prueba.bo');
+    sacristan = await usuario('sac10@prueba.bo');
+    vicario = await usuario('vic10@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    await asignar(sacristan, 'SACRISTAN', a);
+    await asignar(vicario, 'VICARIO', a);
+    await comoApp(parroco, a);
+    await llamar('parroquia.p_gestion_arancel', { transaccion: 'ACEPTAR_ESCALA' });
+    await comoApp(secretaria, a);
+    const tt = await id('TIPO_TEMPLO', 'TEMPLO');
+    templo = (await llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo: tt, nombre: 'Templo San Agustín' })).datoadicional;
+    capilla = (await llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo: await id('TIPO_TEMPLO', 'CAPILLA'), nombre: 'Capilla Villa Fátima' })).datoadicional;
+    padre1 = await clero('Juan');
+    padre2 = await clero('Luis');
+    comunitaria = await id('TIPO_MISA', 'COMUNITARIA');
+    particular = await id('TIPO_MISA', 'PARTICULAR');
+    domingo = await id('DIA_SEMANA', 'DOMINGO');
+    difunto = await id('TIPO_INTENCION', 'DIFUNTO');
+    salud = await id('TIPO_INTENCION', 'SALUD');
+    fiesta = await id('TIPO_INTENCION', 'FIESTA');
+  });
+
+  it('el primer templo queda como principal', async () => {
+    const t = await q('SELECT * FROM misas.f_listar_templos()');
+    assert.deepEqual(t.map((x) => [x.nombre, x.principal]), [['Templo San Agustín', true], ['Capilla Villa Fátima', false]]);
+  });
+
+  it('un horario genera las misas de los próximos meses y no las duplica', async () => {
+    const r = await llamar('misas.p_gestion_horario', { transaccion: 'CREAR_HORARIO', dia_semana: domingo, hora: '08:00', duracion_min: 60, id_templo: templo, tipo_misa: comunitaria, id_clero: padre1, vigente_desde: dia(0) });
+    assert.equal(r.correcto, true, r.notificacion);
+    const n = Number((await q('SELECT count(*) n FROM misas.f_listar_misas($1, $2)', [dia(0), dia(400)]))[0].n);
+    assert.ok(n >= 51 && n <= 54, String(n));
+    await comoDueno();
+    assert.equal((await q('SELECT misas.f_extender_horarios() n'))[0].n, 0);
+  });
+
+  it('bloquea al celebrante y al templo con otra celebración superpuesta', async () => {
+    await nueva();
+    const choque = await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(3), hora: '19:30', duracion_min: 60, id_templo: capilla, id_clero: padre1 });
+    assert.match(choque.notificacion, /celebrante ya tiene una misa a las 19:00/);
+    assert.match((await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(3), hora: '19:45', duracion_min: 30, id_templo: templo, id_clero: padre2 })).notificacion, /templo ya tiene/);
+    // Con otra duración ya no se superpone.
+    assert.equal((await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(3), hora: '20:00', duracion_min: 45, id_templo: templo, id_clero: padre1 })).correcto, true);
+    const propuestos = await q('SELECT * FROM misas.f_proponer_celebrante($1, $2, 60)', [dia(3), '19:15']);
+    assert.deepEqual(propuestos.map((p) => p.nombre), ['Luis Pérez']);
+  });
+
+  it('también choca con un sacramento programado del mismo celebrante', async () => {
+    const bautismo = await id('TIPO_SACRAMENTO', 'BAUTISMO');
+    const persona = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Ana', primer_apellido: 'Poma' })).datoadicional;
+    const s = (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).datoadicional;
+    await llamar('sacramentos.p_gestion_sacramento', { id_sacramento: s, transaccion: 'PROGRAMAR_SACRAMENTO', id_persona: persona, fecha_programada: dia(3), hora: '19:30', id_clero: padre1 });
+    assert.match((await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(3), hora: '19:00', duracion_min: 60, id_templo: templo, id_clero: padre1 })).notificacion, /bautismo/);
+  });
+
+  it('la ofrenda comunitaria de difuntos se multiplica con tope en la misa individual', async () => {
+    const m = await nueva();
+    const r1 = await intencion({ transaccion: 'REGISTRAR_INTENCION', id_misa: m, tipo: difunto, nombres: 'Juan Quispe, Rosa Mamani', cantidad: 2, solicitante: 'Familia Quispe', celular: '71234567' });
+    assert.equal(r1.correcto, true, r1.notificacion);
+    await intencion({ transaccion: 'REGISTRAR_INTENCION', id_misa: m, tipo: difunto, nombres: 'Siete difuntos de la familia Apaza', cantidad: 7 });
+    await intencion({ transaccion: 'REGISTRAR_INTENCION', id_misa: m, tipo: salud, nombres: 'Por la salud de Ana' });
+    const d = await det(m);
+    assert.deepEqual(d.intenciones.map((i) => Number(i.ofrenda)).sort((x, y) => x - y), [40, 100, 100]);
+    assert.equal(d.intenciones.find((i) => i.cantidad === 2).solicitante, 'Familia Quispe');
+    await comoDueno();
+    const [f] = await q('SELECT nombres_cif FROM misas.intenciones WHERE id_intencion = $1', [r1.datoadicional]);
+    assert.ok(!f.nombres_cif.toString('latin1').includes('Quispe'));
+  });
+
+  it('la misa particular admite una sola intención con su propio concepto', async () => {
+    const m = await nueva({ tipo_misa: particular, descripcion: 'Fiesta del Señor del Gran Poder' });
+    const r = await intencion({ transaccion: 'REGISTRAR_INTENCION', id_misa: m, tipo: fiesta, nombres: 'Fraternidad Morenada Central' });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal(Number((await det(m)).intenciones[0].ofrenda), 500);
+    assert.match((await intencion({ transaccion: 'REGISTRAR_INTENCION', id_misa: m, tipo: salud, nombres: 'Otra persona' })).notificacion, /una sola intención/);
+    const c = await nueva({ hora: '07:00' });
+    assert.match((await intencion({ transaccion: 'REGISTRAR_INTENCION', id_misa: c, tipo: fiesta, nombres: 'Preste' })).notificacion, /misa particular/);
+  });
+
+  it('respeta las fechas y no cancela una misa con intenciones', async () => {
+    assert.equal((await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(-1), hora: '19:00', duracion_min: 60, id_templo: templo })).correcto, false);
+    assert.equal((await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(400), hora: '19:00', duracion_min: 60, id_templo: templo })).correcto, false);
+    const m = await nueva();
+    await intencion({ transaccion: 'REGISTRAR_INTENCION', id_misa: m, tipo: salud, nombres: 'Por la salud de Ana' });
+    assert.match((await misa({ transaccion: 'CANCELAR_MISA', id_misa: m, motivo: 'Lluvia fuerte' })).notificacion, /tiene intenciones/);
+    assert.match((await misa({ transaccion: 'MARCAR_CELEBRADA', id_misa: m })).notificacion, /aún no se celebró/);
+  });
+
+  it('la misa fuera del templo pide dirección y registra si recogen al celebrante', async () => {
+    assert.equal((await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: particular, fecha: dia(5), hora: '10:00', duracion_min: 90, fuera_templo: true })).correcto, false);
+    const m = await nueva({ tipo_misa: particular, fecha: dia(5), hora: '10:00', duracion_min: 90, fuera_templo: true, direccion: 'Calle 21 de Calacoto', recogen_celebrante: true });
+    const d = await det(m);
+    assert.deepEqual([d.fuera_templo, d.templo, d.recogen_celebrante, d.duracion_min], [true, null, true, 90]);
+  });
+
+  it('sólo párroco y secretaría gestionan misas; el clero vinculado ve su agenda', async () => {
+    const m = await nueva();
+    await comoApp(sacristan, a);
+    assert.equal((await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(4), hora: '19:00', duracion_min: 60, id_templo: templo })).correcto, false);
+    assert.equal((await q('SELECT misas.f_detalle($1) d', [m]))[0].d, null);
+    await comoApp(parroco, a);
+    assert.equal((await llamar('misas.p_vincular_clero', { id_clero: padre1, id_usuario: vicario })).correcto, true);
+    await comoApp(vicario, a);
+    const agenda = await q('SELECT * FROM misas.f_mi_agenda($1, $2)', [dia(0), dia(30)]);
+    assert.equal(agenda.length, 1);
+    assert.equal(agenda[0].lugar, 'Templo San Agustín');
+    assert.equal((await misa({ transaccion: 'EDITAR_MISA', id_misa: m, tipo_misa: comunitaria, fecha: dia(3), hora: '19:00', duracion_min: 60, id_templo: templo })).correcto, false);
+  });
+});

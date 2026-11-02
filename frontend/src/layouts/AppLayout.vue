@@ -1,7 +1,7 @@
 <template>
-  <div class="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr]">
+  <div class="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr] print:block">
     <!-- Barra lateral en pantallas grandes -->
-    <aside class="sticky top-0 hidden h-dvh flex-col border-r border-borde bg-superficie lg:flex">
+    <aside class="print:hidden sticky top-0 hidden h-dvh flex-col border-r border-borde bg-superficie lg:flex">
       <RouterLink to="/inicio" class="px-5 py-5" aria-label="Ir al inicio"><PcLogo /></RouterLink>
       <nav class="flex-1 space-y-1 overflow-y-auto px-3 pb-4" aria-label="Menú principal">
         <AppMenu :menu="sesion.menu" />
@@ -9,7 +9,7 @@
     </aside>
 
     <div class="flex min-h-dvh min-w-0 flex-col">
-      <header class="sticky top-0 z-30 flex min-h-16 items-center gap-2 border-b border-borde bg-fondo/85 px-4 pt-[env(safe-area-inset-top)] backdrop-blur sm:px-6">
+      <header class="print:hidden sticky top-0 z-30 flex min-h-16 items-center gap-2 border-b border-borde bg-fondo/85 px-4 pt-[env(safe-area-inset-top)] backdrop-blur sm:px-6">
         <div class="min-w-0 flex-1">
           <button
             v-if="sesion.parroquias.length > 1 || sesion.esEmpresa"
@@ -35,7 +35,7 @@
     </div>
 
     <!-- Navegación inferior en celular -->
-    <nav class="fixed inset-x-0 bottom-0 z-30 flex border-t border-borde bg-superficie/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Navegación principal">
+    <nav class="print:hidden fixed inset-x-0 bottom-0 z-30 flex border-t border-borde bg-superficie/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Navegación principal">
       <RouterLink
         v-for="m in rapidos"
         :key="m.nro_menu"

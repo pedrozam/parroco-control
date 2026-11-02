@@ -15,7 +15,7 @@
           <span v-if="sobrantes" class="rounded-full bg-hover px-2 py-0.5 text-xs text-suave">+{{ sobrantes }}</span>
         </template>
         <ComboboxInput
-          :key="refresco"
+          :key="`entrada-${refresco}`"
           class="min-w-16 flex-1 bg-transparent text-base text-texto outline-none placeholder:text-suave/60 sm:text-sm"
           :display-value="etiquetaDe"
           :placeholder="tieneValor && multiple ? '' : ayuda"

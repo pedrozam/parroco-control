@@ -1,9 +1,11 @@
 import { app } from './app.js';
 import { env } from './config/env.js';
 import { iniciarRotaciones, procesarRotaciones } from './jobs/rotacionClaves.js';
+import { iniciarMisas } from './jobs/misas.js';
 
 app.listen(env.puerto, () => {
   console.log(`API de Párroco Control en el puerto ${env.puerto}`);
   iniciarRotaciones();
   procesarRotaciones();
+  iniciarMisas();
 });

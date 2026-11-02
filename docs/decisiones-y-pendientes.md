@@ -123,6 +123,29 @@
 - Seguridad: las rutas `/api/empresa` sólo exigían sesión; ahora exigen el rol de administración de la
   empresa. El menú de Catequesis ya no aparece en la administración del sistema.
 
+## Misas e intenciones (Fase 6)
+
+- Templos y capillas: catálogo simple en *Mi parroquia > Templos y capillas* (nombre, tipo, dirección, Maps);
+  el primero queda como principal. El módulo de inmuebles lo ampliará.
+- Horarios: cada horario (día, hora, duración, templo, tipo de misa, celebrante fijo opcional) programa sus
+  misas desde hoy hasta `MISA_PROGRAMACION_MESES` (12 por defecto, lo cambia el párroco). Una tarea del
+  servidor extiende la ventana cada 6 horas. Al editar un horario se rehacen las misas futuras sin intenciones.
+  El "hasta" de un horario no tiene límite superior: la ventana de N meses ya limita lo que se programa.
+- Misas extraordinarias: de hoy a N meses. Cada misa tiene su duración; `MISA_DURACION_MINUTOS` (60) sólo se propone.
+  Pueden ser fuera del templo, con dirección, Maps y si vienen a recoger al celebrante.
+- No se guarda una misa si el celebrante tiene otra misa o un sacramento programado que se superpone, ni si el
+  templo ya tiene una misa a esa hora. Para los sacramentos se usa la duración por defecto.
+  Pendiente: al programar un sacramento todavía no se revisa el choque con misas.
+- Celebrantes: sólo sacerdotes y obispos. El botón "Proponer" lista a los libres, primero quien menos celebra en el mes.
+- Intenciones: tipos configurables (difunto, salud, acción de gracias, cumpleaños, aniversario, cuerpo presente,
+  fiesta, otra). La misa comunitaria admite muchas; la particular, una. La ofrenda sale de los aranceles según
+  el tipo de misa; en la comunitaria se multiplica por la cantidad de nombres con tope en el concepto
+  `tope_concepto` (difuntos: el precio de la misa individual, que en La Paz da "más de 5 difuntos, Bs 100").
+- Sólo en misas programadas de hoy en adelante. Una misa con intenciones no se cancela.
+  Nombres y solicitante se guardan cifrados.
+- La colecta se registra al marcar la misa como celebrada. Las cajitas de diezmo pasan a la contabilidad (Fase 7).
+- El párroco vincula cada registro del clero con su usuario; así vicario, diácono y párroco ven *Mi agenda*.
+
 ## Aranceles
 
 - La empresa carga en *Administración > Escalas de ofrendas* la escala de cada jurisdicción. Cargada: Arquidiócesis de La Paz, enero de 2022.

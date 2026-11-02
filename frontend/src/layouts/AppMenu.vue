@@ -22,9 +22,11 @@ const props = defineProps({ menu: { type: Array, default: () => [] } });
 
 const enlace = 'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-suave transition hover:bg-hover hover:text-texto';
 
-const arbol = computed(() =>
-  props.menu
+// Los enlaces directos van primero: un enlace ubicado después de un grupo parecería parte de él.
+const arbol = computed(() => {
+  const raiz = props.menu
     .filter((m) => !m.nro_menu_padre)
-    .map((m) => ({ ...m, hijos: props.menu.filter((h) => h.nro_menu_padre === m.nro_menu) })),
-);
+    .map((m) => ({ ...m, hijos: props.menu.filter((h) => h.nro_menu_padre === m.nro_menu) }));
+  return [...raiz.filter((m) => m.ruta), ...raiz.filter((m) => !m.ruta)];
+});
 </script>
