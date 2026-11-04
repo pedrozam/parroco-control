@@ -66,10 +66,14 @@ services:
       CODIGO_SECRETO: ${CODIGO_SECRETO}
       FRONT_URL: ${FRONT_URL}
       ARCHIVOS_DIR: /datos/archivos
-      EMAIL_USER: ${EMAIL_USER}
-      EMAIL_PASSWORD: ${EMAIL_PASSWORD}
-      EMAIL_HOST: ${EMAIL_HOST}
-      EMAIL_PORT: ${EMAIL_PORT}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:-}
+      BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:-Párroco Control}
+      EMAIL_AVISOS: ${EMAIL_AVISOS:-}
+      EMAIL_USER: ${EMAIL_USER:-}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD:-}
+      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
     volumes:
       - pc_archivos:/datos/archivos
     depends_on:

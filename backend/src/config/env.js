@@ -21,11 +21,30 @@ export const env = {
     user: requerida('DB_APP_USER'),
     password: requerida('DB_APP_PASSWORD'),
   },
+  // Si están BREVO_API_KEY y BREVO_SENDER_EMAIL se envía por la API de Brevo (HTTPS, puerto 443):
+  // DigitalOcean bloquea los puertos de correo (25, 465 y 587). Si no, por SMTP.
   correo: {
     modo: process.env.EMAIL_MODO ?? 'smtp',
+    brevo: {
+      apiKey: process.env.BREVO_API_KEY || '',
+      remitenteEmail: process.env.BREVO_SENDER_EMAIL || '',
+      remitenteNombre: process.env.BREVO_SENDER_NAME || 'Párroco Control',
+    },
     usuario: process.env.EMAIL_USER,
     password: process.env.EMAIL_PASSWORD,
     host: process.env.EMAIL_HOST,
     puerto: Number(process.env.EMAIL_PORT ?? 587),
+    // A dónde llegan las solicitudes y postulaciones del sitio público.
+    avisos: process.env.EMAIL_AVISOS || process.env.EMAIL_USER || process.env.BREVO_SENDER_EMAIL || '',
   },
 };
+
+const brevoListo = Boolean(env.correo.brevo.apiKey && env.correo.brevo.remitenteEmail);
+const smtpListo = Boolean(env.correo.host && env.correo.usuario && env.correo.password);
+if (env.correo.modo === 'consola') env.correo.proveedor = 'consola';
+else if (brevoListo) env.correo.proveedor = 'brevo';
+else env.correo.proveedor = smtpListo ? 'smtp' : null;
+
+if (env.correo.brevo.apiKey && !env.correo.brevo.remitenteEmail) console.warn('ADVERTENCIA: hay BREVO_API_KEY pero falta BREVO_SENDER_EMAIL; no se usará Brevo.');
+if (env.correo.proveedor === null) console.warn('ADVERTENCIA: el correo no está configurado (BREVO_API_KEY y BREVO_SENDER_EMAIL, o EMAIL_HOST, EMAIL_USER y EMAIL_PASSWORD).');
+else console.log(`Correo: enviando por ${{ brevo: 'la API de Brevo', consola: 'la consola' }[env.correo.proveedor] ?? `SMTP (${env.correo.host})`}.`);

@@ -4,7 +4,7 @@ import { Router } from 'express';
 import { env } from '../config/env.js';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereRolEmpresa } from '../middlewares/autenticar.js';
-import { enviarBienvenida } from '../utils/correo.js';
+import { entregarBienvenida } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
 
@@ -85,10 +85,6 @@ rutas.post('/parroquias', async (req, res) => {
   const temporal = passwordTemporal();
   const datos = { ...req.body };
   if (datos.transaccion === 'CREAR_PARROQUIA') datos.password_hash = await hashPassword(temporal);
-  const r = await enContexto(req.ctx, async (c) => {
-    const resultado = await gestionar(c, 'parroquia.p_gestion_parroquia', datos);
-    if (resultado.codigo === 201) await enviarBienvenida(datos.correo, datos.nombres, temporal);
-    return resultado;
-  });
-  res.json(r);
+  const r = await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_parroquia', datos));
+  res.json(r.codigo === 201 ? await entregarBienvenida(r, datos.correo, datos.nombres, temporal) : r);
 });

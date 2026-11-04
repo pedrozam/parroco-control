@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
-import { enviarBienvenida, enviarCodigo } from '../utils/correo.js';
+import { entregarBienvenida, enviarCodigo } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 import { generarCodigo, hashCodigo, hashPassword, passwordTemporal } from '../utils/seguridad.js';
 import { procesarRotaciones } from '../jobs/rotacionClaves.js';
@@ -23,12 +23,8 @@ rutas.post('/usuarios', async (req, res) => {
   const temporal = passwordTemporal();
   const datos = { ...req.body };
   if (datos.transaccion === 'ASIGNAR_USUARIO') datos.password_hash = await hashPassword(temporal);
-  const r = await enContexto(req.ctx, async (c) => {
-    const resultado = await gestionar(c, 'workflow.p_gestion_usuario_parroquia', datos);
-    if (resultado.codigo === 201) await enviarBienvenida(datos.correo, datos.nombres, temporal);
-    return resultado;
-  });
-  res.json(r);
+  const r = await enContexto(req.ctx, (c) => gestionar(c, 'workflow.p_gestion_usuario_parroquia', datos));
+  res.json(r.codigo === 201 ? await entregarBienvenida(r, datos.correo, datos.nombres, temporal) : r);
 });
 
 // ---------------------------------------------------------------- clero y parámetros

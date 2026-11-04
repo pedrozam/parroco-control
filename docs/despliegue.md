@@ -113,3 +113,47 @@ Se detectaron con la inspección del 2 de noviembre de 2026; no se modificó nad
 - El sistema pide reinicio y tiene 62 actualizaciones pendientes.
 - Quedan cerca de 1 GB de RAM libre y 22 GB de disco. Con usuarios reales de varias parroquias conviene
   subir el Droplet a 4 GB.
+
+## Correo con Brevo
+
+Los correos salen por la **API de Brevo**, por HTTPS (puerto 443). DigitalOcean bloquea los puertos de correo (25, 465
+y 587): con SMTP la petición no llega al servidor de correo y no sale nada.
+
+En Brevo:
+
+1. En *Senders, Domains & Dedicated IPs > Senders*, verifique `pedrozam@pymsystems.com`.
+2. En *Domains*, si `pymsystems.com` aún no está autenticado, cree en el DNS los registros que indique Brevo (DKIM,
+   SPF y DMARC). Sin esto, los correos pueden llegar a spam.
+3. En *SMTP & API > API Keys*, cree una clave **sólo para Párroco Control**. Si hay que revocarla, no afecta a otros
+   sistemas.
+
+En el `.env` del servidor:
+
+```bash
+BREVO_API_KEY=<la clave de API, empieza con xkeysib->
+BREVO_SENDER_EMAIL=pedrozam@pymsystems.com
+BREVO_SENDER_NAME=Párroco Control
+# Opcional: a dónde llegan las solicitudes del sitio. Vacío: a EMAIL_USER o, si no hay, al remitente.
+EMAIL_AVISOS=
+```
+
+Si están `BREVO_API_KEY` y `BREVO_SENDER_EMAIL`, se usa Brevo y las variables `EMAIL_HOST`, `EMAIL_USER` y
+`EMAIL_PASSWORD` se ignoran. Conviene borrar del servidor la contraseña de Gmail anterior.
+
+Para aplicar el cambio y comprobarlo:
+
+```bash
+docker compose up -d --build api
+docker logs pc_api 2>&1 | grep -i correo
+# Debe decir: Correo: enviando por la API de Brevo.
+```
+
+Para probar, cree un usuario o pida un código. Si el correo no llega, `docker logs pc_api` dice qué contestó Brevo:
+
+| Respuesta de Brevo | Qué significa |
+|---|---|
+| `401 ... Key not found` | La clave de API está mal copiada o fue revocada. |
+| `400 ... sender ... not valid` | El remitente no está verificado en Brevo. |
+| `401 ... unrecognised IP address` | Brevo tiene activa la lista de IP autorizadas: agregue la del servidor en https://app.brevo.com/security/authorised_ips. |
+
+En *Transactional > Logs* de Brevo se ve cada correo enviado y si fue entregado.

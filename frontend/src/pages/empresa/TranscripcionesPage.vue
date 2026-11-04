@@ -85,6 +85,7 @@
       <PcBoton :cargando="guardando" @click="enviar('/transcripcion/tarifas', { id_tarifa: actual.id, precio, transaccion: 'EDITAR_TARIFA' })">Guardar</PcBoton>
     </template>
   </PcDialog>
+  <PcClaveTemporal v-model="claveTemporal" />
 </template>
 
 <script setup>
@@ -110,6 +111,7 @@ const columnasOperadores = [
 const OPERADOR_VACIO = { correo: '', nombres: '', apellidos: '' };
 
 const toasts = useToasts();
+const claveTemporal = ref(null);
 const { cargando, ejecutar } = useCarga();
 const { cargando: guardando, ejecutar: ejecutarGuardado } = useCarga();
 
@@ -138,8 +140,9 @@ const cargar = () => ejecutar(async () => {
 });
 
 const enviar = (ruta, datos) => ejecutarGuardado(async () => {
-  const { mensaje } = await api.post(ruta, datos);
+  const { mensaje, clave_temporal: clave } = await api.post(ruta, datos);
   toasts.exito(mensaje);
+  claveTemporal.value = clave ?? null;
   dialogoAsignar.value = dialogoMotivo.value = dialogoOperador.value = dialogoTarifa.value = false;
   await cargar();
 });

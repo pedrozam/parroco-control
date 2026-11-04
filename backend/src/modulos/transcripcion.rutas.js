@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquiaTranscripcion, requiereRolEmpresa } from '../middlewares/autenticar.js';
-import { enviarBienvenida } from '../utils/correo.js';
+import { entregarBienvenida } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 import { plantilla } from '../utils/excelLibros.js';
 import { enviarExcel, importarExcel, nombreArchivo, sacramento, XLSX } from '../utils/importarLibro.js';
@@ -43,11 +43,8 @@ rutas.post('/operadores', empresa, async (req, res) => {
   const temporal = passwordTemporal();
   const datos = { ...req.body };
   if (datos.transaccion === 'CREAR_OPERADOR') datos.password_hash = await hashPassword(temporal);
-  res.json(await enContexto(req.ctx, async (c) => {
-    const r = await gestionar(c, 'empresa.p_gestion_operador', datos);
-    if (r.codigo === 201) await enviarBienvenida(datos.correo, datos.nombres, temporal);
-    return r;
-  }));
+  const r = await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_operador', datos));
+  res.json(r.codigo === 201 ? await entregarBienvenida(r, datos.correo, datos.nombres, temporal) : r);
 });
 
 rutas.post('/tarifas', empresa, async (req, res) => {

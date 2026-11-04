@@ -23,6 +23,7 @@
       <PcBoton tipo="submit" form="form-usuario" :cargando="guardando">Guardar</PcBoton>
     </template>
   </PcDialog>
+  <PcClaveTemporal v-model="claveTemporal" />
 </template>
 
 <script setup>
@@ -39,6 +40,7 @@ const columnas = [
 ];
 
 const toasts = useToasts();
+const claveTemporal = ref(null);
 const { cargando, ejecutar } = useCarga();
 const { cargando: guardando, ejecutar: ejecutarGuardado } = useCarga();
 
@@ -66,8 +68,9 @@ const abrir = () => {
 };
 
 const guardar = () => ejecutarGuardado(async () => {
-  const { mensaje } = await api.post('/parroquia/usuarios', { ...form, transaccion: 'ASIGNAR_USUARIO' });
+  const { mensaje, clave_temporal: clave } = await api.post('/parroquia/usuarios', { ...form, transaccion: 'ASIGNAR_USUARIO' });
   toasts.exito(mensaje);
+  claveTemporal.value = clave ?? null;
   dialogo.value = false;
   await cargar();
 });

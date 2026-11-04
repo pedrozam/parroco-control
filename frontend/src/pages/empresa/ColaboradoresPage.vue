@@ -38,6 +38,7 @@
       <PcBoton tipo="submit" form="form-rechazo" variante="peligro" :cargando="guardando">Rechazar</PcBoton>
     </template>
   </PcDialog>
+  <PcClaveTemporal v-model="claveTemporal" />
 </template>
 
 <script setup>
@@ -55,6 +56,7 @@ const columnas = [
 ];
 
 const toasts = useToasts();
+const claveTemporal = ref(null);
 const { cargando, ejecutar } = useCarga();
 const { cargando: guardando, ejecutar: ejecutarGuardado } = useCarga();
 
@@ -88,8 +90,9 @@ const rechazar = () => enviar({ id: actual.value.id, transaccion: 'RECHAZAR_COLA
 const verCv = (f) => ejecutar(() => abrirArchivo(`/empresa/colaboradores/${f.id}/cv`));
 
 const crearOperador = (f) => ejecutarGuardado(async () => {
-  const { mensaje } = await api.post('/transcripcion/operadores', { transaccion: 'CREAR_OPERADOR', correo: f.correo, nombres: f.nombres, apellidos: f.apellidos });
+  const { mensaje, clave_temporal: clave } = await api.post('/transcripcion/operadores', { transaccion: 'CREAR_OPERADOR', correo: f.correo, nombres: f.nombres, apellidos: f.apellidos });
   toasts.exito(mensaje);
+  claveTemporal.value = clave ?? null;
 });
 
 onMounted(cargar);

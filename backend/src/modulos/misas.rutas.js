@@ -78,14 +78,13 @@ rutas.get('/:id/mensaje', async (req, res) => {
 
 // Una invitación por el sistema (código 201) también se avisa por correo.
 rutas.post('/solicitudes', async (req, res) => {
-  res.json(await enContexto(req.ctx, async (c) => {
-    const r = await gestionar(c, 'misas.p_gestion_solicitud', req.body);
-    if (r.codigo === 201) {
-      const [aviso] = await filas(c, 'SELECT * FROM parroquia.f_aviso_invitacion($1)', [r.id]);
-      if (aviso) await avisarInvitacion(aviso.correo, aviso);
-    }
-    return r;
-  }));
+  const { aviso, ...r } = await enContexto(req.ctx, async (c) => {
+    const resultado = await gestionar(c, 'misas.p_gestion_solicitud', req.body);
+    if (resultado.codigo === 201) [resultado.aviso] = await filas(c, 'SELECT * FROM parroquia.f_aviso_invitacion($1)', [resultado.id]);
+    return resultado;
+  });
+  if (aviso) avisarInvitacion(aviso.correo, aviso).catch((e) => console.error('Aviso de invitación:', e.message));
+  res.json(r);
 });
 
 rutas.post('/intenciones', async (req, res) => {

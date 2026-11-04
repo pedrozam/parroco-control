@@ -1,12 +1,19 @@
 import nodemailer from 'nodemailer';
 import { env } from '../config/env.js';
+import { ErrorApi } from './ErrorApi.js';
 
-const transporte = env.correo.modo === 'smtp'
+const URL_API_BREVO = 'https://api.brevo.com/v3/smtp/email';
+
+const transporte = env.correo.proveedor === 'smtp'
   ? nodemailer.createTransport({
       host: env.correo.host,
       port: env.correo.puerto,
       secure: env.correo.puerto === 465,
       auth: { user: env.correo.usuario, pass: env.correo.password },
+      // Sin límites, un servidor de correo que no responde deja colgada la petición hasta el 504.
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 20000,
     })
   : null;
 
@@ -21,12 +28,44 @@ const plantilla = (titulo, cuerpo) => `
     </div>
   </div>`;
 
+const enviarPorBrevo = async (destino, asunto, html, texto) => {
+  const { apiKey, remitenteEmail, remitenteNombre } = env.correo.brevo;
+  const respuesta = await fetch(URL_API_BREVO, {
+    method: 'POST',
+    headers: { 'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ sender: { email: remitenteEmail, name: remitenteNombre }, to: [{ email: destino }], subject: asunto, htmlContent: html, textContent: texto }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!respuesta.ok) {
+    // Brevo explica el motivo en el cuerpo: remitente no verificado, clave inválida, IP no autorizada.
+    const detalle = await respuesta.text().catch(() => '');
+    throw new Error(`Brevo respondió ${respuesta.status}: ${detalle.slice(0, 300)}`);
+  }
+};
+
 const enviar = async (destino, asunto, html, texto) => {
-  if (!transporte) {
+  if (env.correo.proveedor === 'consola') {
     console.log(`[correo:consola] para ${destino}: ${asunto}\n${texto}`);
     return;
   }
-  await transporte.sendMail({ from: `"Párroco Control" <${env.correo.usuario}>`, to: destino, subject: asunto, html, text: texto });
+  try {
+    if (env.correo.proveedor === 'brevo') await enviarPorBrevo(destino, asunto, html, texto);
+    else if (transporte) await transporte.sendMail({ from: `"Párroco Control" <${env.correo.usuario}>`, to: destino, subject: asunto, html, text: texto });
+    else throw new Error('El correo no está configurado');
+  } catch (e) {
+    console.error(`Correo a ${destino}: ${e.message}`);
+    throw new ErrorApi(503, 'No se pudo enviar el correo. Intente de nuevo más tarde');
+  }
+};
+
+// El usuario ya quedó guardado: si el correo falla, quien lo creó recibe la contraseña para entregarla.
+export const entregarBienvenida = async (respuesta, destino, nombres, temporal) => {
+  try {
+    await enviarBienvenida(destino, nombres, temporal);
+    return respuesta;
+  } catch {
+    return { ...respuesta, mensaje: 'Usuario creado, pero no se pudo enviar el correo', clave_temporal: temporal };
+  }
 };
 
 export const enviarCodigo = (destino, codigo, accion, minutos) =>
@@ -40,7 +79,7 @@ export const enviarCodigo = (destino, codigo, accion, minutos) =>
 
 export const avisarSolicitud = (s) =>
   enviar(
-    env.correo.usuario,
+    env.correo.avisos,
     `Nueva solicitud del sitio: ${String(s.nombre).replace(/[\r\n]+/g, ' ')}`,
     plantilla('Nueva solicitud', `<p><b>${escapar(s.nombre)}</b> (${escapar(s.correo)}) ${s.telefono ? `· ${escapar(s.telefono)}` : ''}</p>
       <p>${escapar(s.parroquia ?? 'Sin parroquia indicada')}</p>
