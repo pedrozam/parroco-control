@@ -2500,3 +2500,357 @@ describe('cobros, ajustes y talonarios', () => {
     assert.equal((await q('SELECT * FROM cobros.f_listar_cobros($1, $2)', ['2020-01-01', '2100-01-01'])).length, 0);
   });
 });
+
+describe('contabilidad', () => {
+  let admin, a, otra, parroco, secretaria, contador, vicario, banco, caja, efectivo, qr, diezmos, servicios, bautismo, persona;
+
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const categoria = async (c) => (await q('SELECT id_categoria FROM contabilidad.categorias WHERE codigo = $1 AND id_parroquia IS NULL', [c]))[0].id_categoria;
+  const cuenta = (d) => llamar('contabilidad.p_gestion_cuenta', d);
+  const mov = (d) => llamar('contabilidad.p_gestion_movimiento', { transaccion: 'REGISTRAR_MOVIMIENTO', tipo: 'INGRESO', fecha: hoy(), monto: 100, descripcion: 'Donación', ...d });
+  const catalogo = (d) => llamar('contabilidad.p_gestion_catalogo', d);
+  const periodo = (d) => llamar('contabilidad.p_gestion_periodo', d);
+  const permiso = (perfil, habilitado) => llamar('contabilidad.p_gestion_permiso', { transaccion: 'EDITAR_PERMISO_CONTABILIDAD', perfil, habilitado });
+  const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+  const mes = (n) => { const [y, m] = hoy().split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 10); };
+  const saldo = async (c) => { await comoDueno(); const [{ s }] = await q('SELECT contabilidad.f_saldo($1) s', [c]); return Number(s); };
+  const movs = () => q('SELECT * FROM contabilidad.f_listar_movimientos($1, $2, NULL, NULL, NULL, NULL)', ['2000-01-01', '2100-01-01']);
+  const delOrigen = async (o, x) => { await comoDueno(); return q('SELECT * FROM contabilidad.movimientos WHERE origen = $1 AND id_origen = $2 ORDER BY id_movimiento', [o, x]); };
+  const nuevaCuentaBanco = (extra = {}) => cuenta({ transaccion: 'CREAR_CUENTA', tipo: banco, nombre: 'Cuenta corriente', banco: 'BNB', numero: '123', fecha_saldo: mes(-3), saldo_inicial: 1000, ...extra });
+  const cajaDe = (u, extra = {}) => cuenta({ transaccion: 'CREAR_CUENTA', tipo: caja, nombre: 'Caja de secretaría', id_responsable: u, fecha_saldo: mes(-3), saldo_inicial: 50, ...extra });
+
+  beforeEach(async () => {
+    admin = await usuario('admin18@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia San Agustín', 'parroco.a@prueba.bo');
+    otra = await crearParroquia(admin, 'Parroquia Santa Ana', 'parroco.c@prueba.bo');
+    parroco = await idPorCorreo('parroco.a@prueba.bo');
+    secretaria = await usuario('sec18@prueba.bo');
+    contador = await usuario('con18@prueba.bo');
+    vicario = await usuario('vic18@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    await asignar(contador, 'CONTADOR', a);
+    await asignar(vicario, 'VICARIO', a);
+    await comoApp(parroco, a);
+    await llamar('parroquia.p_gestion_arancel', { transaccion: 'ACEPTAR_ESCALA' });
+    banco = await id('TIPO_CUENTA', 'BANCO');
+    caja = await id('TIPO_CUENTA', 'CAJA');
+    efectivo = await id('MEDIO_PAGO', 'EFECTIVO');
+    qr = await id('MEDIO_PAGO', 'QR');
+    bautismo = await id('TIPO_SACRAMENTO', 'BAUTISMO');
+    await comoDueno();
+    diezmos = await categoria('DIEZMOS');
+    servicios = await categoria('SERVICIOS');
+    await comoApp(parroco, a);
+    persona = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Ana', primer_apellido: 'Poma' })).datoadicional;
+  });
+
+  describe('cuentas', () => {
+    it('una caja es de una persona, y el saldo inicial es al primer día de un mes dentro del límite', async () => {
+      assert.match((await cuenta({ transaccion: 'CREAR_CUENTA', tipo: caja, nombre: 'Caja', fecha_saldo: mes(0) })).notificacion, /responsable/);
+      assert.match((await cajaDe(secretaria, { fecha_saldo: `${mes(0).slice(0, 8)}15` })).notificacion, /primer día/);
+      assert.match((await cajaDe(secretaria, { fecha_saldo: mes(-25) })).notificacion, /debe estar entre/);
+      assert.match((await cajaDe(secretaria, { fecha_saldo: mes(1) })).notificacion, /debe estar entre/);
+      assert.equal((await cajaDe(secretaria, { fecha_saldo: mes(-24) })).correcto, true);
+      assert.match((await cajaDe(secretaria)).notificacion, /una sola/);
+      assert.match((await cajaDe(await usuario('ajeno18@prueba.bo'))).notificacion, /usuario de la parroquia/);
+    });
+
+    it('un banco pide su banco; secretaría no crea cuentas y sólo ve la suya', async () => {
+      assert.match((await nuevaCuentaBanco({ banco: '' })).notificacion, /banco/);
+      const b = (await nuevaCuentaBanco()).datoadicional;
+      const c = (await cajaDe(secretaria)).datoadicional;
+      await comoApp(secretaria, a);
+      assert.equal((await nuevaCuentaBanco()).correcto, false);
+      assert.deepEqual((await q('SELECT id FROM contabilidad.f_cuentas_visibles()')).map((x) => x.id), [c]);
+      await comoApp(contador, a);
+      assert.equal((await q('SELECT id FROM contabilidad.f_cuentas_visibles()')).length, 2);
+      assert.equal(Number((await q('SELECT saldo FROM contabilidad.f_cuentas_visibles() WHERE id = $1', [b]))[0].saldo), 1000);
+    });
+
+    it('una cuenta con saldo no se inhabilita', async () => {
+      const b = (await nuevaCuentaBanco()).datoadicional;
+      assert.match((await cuenta({ transaccion: 'INHABILITAR_CUENTA', id_cuenta: b })).notificacion, /tiene saldo/);
+      const v = (await nuevaCuentaBanco({ saldo_inicial: 0, nombre: 'Vacía' })).datoadicional;
+      assert.equal((await cuenta({ transaccion: 'INHABILITAR_CUENTA', id_cuenta: v })).correcto, true);
+    });
+  });
+
+  describe('movimientos', () => {
+    let b, c;
+    beforeEach(async () => {
+      b = (await nuevaCuentaBanco()).datoadicional;
+      c = (await cajaDe(secretaria)).datoadicional;
+    });
+
+    it('ingreso, gasto y transferencia mueven el saldo, con comprobante numerado', async () => {
+      const r = await mov({ id_cuenta: b, id_categoria: diezmos, medio: efectivo });
+      assert.equal(r.correcto, true, r.notificacion);
+      assert.match(r.notificacion, new RegExp(`CMP-${hoy().slice(0, 4)}-000001`));
+      assert.equal(await saldo(b), 1100);
+      await comoApp(parroco, a);
+      assert.equal((await mov({ id_cuenta: b, tipo: 'GASTO', id_categoria: servicios, monto: 30, descripcion: 'Luz', medio: efectivo })).correcto, true);
+      assert.equal(await saldo(b), 1070);
+      await comoApp(parroco, a);
+      assert.equal((await mov({ id_cuenta: b, tipo: 'TRANSFERENCIA', id_cuenta_destino: c, monto: 70, descripcion: 'Cambio para caja' })).correcto, true);
+      assert.deepEqual([await saldo(b), await saldo(c)], [1000, 120]);
+      await comoApp(parroco, a);
+      const [t] = await movs();
+      assert.deepEqual([t.tipo, t.cuenta_destino], ['TRANSFERENCIA', 'Caja de secretaría']);
+      const [{ c: comprobante }] = await q('SELECT contabilidad.f_comprobante($1) c', [t.id_movimiento]);
+      assert.equal(comprobante.titulo, 'COMPROBANTE DE TRANSFERENCIA');
+    });
+
+    it('valida categoría, centro, referencia y fechas', async () => {
+      assert.match((await mov({ id_cuenta: b, id_categoria: servicios })).notificacion, /categoría de ingreso/);
+      assert.match((await mov({ id_cuenta: b, id_categoria: diezmos, medio: qr })).notificacion, /referencia/);
+      assert.match((await mov({ id_cuenta: b, id_categoria: diezmos, id_centro: 999999 })).notificacion, /centro de costo/);
+      assert.match((await mov({ id_cuenta: b, id_categoria: diezmos, monto: 0 })).notificacion, /mayor a 0/);
+      const manana = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
+      assert.match((await mov({ id_cuenta: b, id_categoria: diezmos, fecha: manana })).notificacion, /futura/);
+      assert.match((await mov({ id_cuenta: b, id_categoria: diezmos, fecha: mes(-4) })).notificacion, /empieza/);
+      assert.equal((await mov({ id_cuenta: b, id_categoria: diezmos, fecha: mes(-3) })).correcto, true);
+      assert.match((await mov({ id_cuenta: b, tipo: 'TRANSFERENCIA', id_cuenta_destino: b, descripcion: 'A sí misma' })).notificacion, /otra cuenta/);
+    });
+
+    it('secretaría sólo registra en su caja y anula lo del día; lo pasado, quien administra', async () => {
+      await comoApp(secretaria, a);
+      assert.match((await mov({ id_cuenta: b, id_categoria: diezmos })).notificacion, /propia caja/);
+      const r = await mov({ id_cuenta: c, id_categoria: diezmos });
+      assert.equal(r.correcto, true, r.notificacion);
+      const anular = (m, motivo = 'Se registró mal') => llamar('contabilidad.p_gestion_movimiento', { transaccion: 'ANULAR_MOVIMIENTO', id_movimiento: m, motivo });
+      assert.equal((await anular(r.datoadicional, 'no')).correcto, false);
+      assert.equal((await anular(r.datoadicional)).correcto, true);
+      assert.equal(await saldo(c), 50);
+
+      await comoApp(secretaria, a);
+      const v = await mov({ id_cuenta: c, id_categoria: diezmos, fecha: mes(-1) });
+      assert.equal(v.correcto, true, v.notificacion);
+      assert.match((await anular(v.datoadicional)).notificacion, /días pasados/);
+      await comoApp(contador, a);
+      assert.equal((await anular(v.datoadicional)).correcto, true);
+    });
+
+    it('secretaría no ve los movimientos del banco', async () => {
+      await mov({ id_cuenta: b, id_categoria: diezmos });
+      await comoApp(secretaria, a);
+      await mov({ id_cuenta: c, id_categoria: diezmos });
+      assert.equal((await movs()).length, 1);
+    });
+
+    it('una cajita registra su apertura con su categoría, y una subcategoría cuenta en su principal', async () => {
+      const k = (await catalogo({ transaccion: 'CREAR_CAJITA', nombre: 'Cajita del atrio', ubicacion: 'Atrio', id_categoria: diezmos })).datoadicional;
+      assert.match((await catalogo({ transaccion: 'CREAR_CAJITA', nombre: 'Sin lugar', id_categoria: diezmos })).notificacion, /dónde está/);
+      assert.equal((await catalogo({ transaccion: 'CREAR_CAJITA', nombre: 'De gasto', ubicacion: 'x', id_categoria: servicios })).correcto, false);
+      const r = await mov({ id_cuenta: b, id_cajita: k, tipo: 'GASTO', descripcion: 'Apertura' });
+      assert.equal(r.correcto, true, r.notificacion);
+      const [c1] = await q('SELECT * FROM contabilidad.f_cajitas()');
+      assert.deepEqual([Number(c1.total_gestion), c1.categoria], [100, 'Diezmos']);
+      const s = (await catalogo({ transaccion: 'CREAR_CATEGORIA', id_padre: diezmos, nombre: 'Diezmo de agosto' })).datoadicional;
+      assert.equal((await mov({ id_cuenta: b, id_categoria: s })).correcto, true);
+      assert.equal((await q('SELECT count(*)::integer n FROM contabilidad.f_listar_movimientos($1, $2, NULL, NULL, $3, NULL)', ['2000-01-01', '2100-01-01', diezmos]))[0].n, 2);
+      await comoApp(await idPorCorreo('parroco.c@prueba.bo'), otra);
+      assert.ok(!(await q('SELECT id FROM contabilidad.f_categorias()')).some((x) => x.id === s), 'la subcategoría es de esa parroquia');
+    });
+  });
+
+  describe('integración automática', () => {
+    const sacramento = async () => (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).datoadicional;
+    const cobrar = (s, extra = {}) => llamar('cobros.p_gestion_cobro', { transaccion: 'REGISTRAR_COBRO', origen: 'SACRAMENTO', id_origen: s, medio: efectivo, ...extra });
+
+    it('un cobro entra a la caja de quien cobra y su corrección actualiza el movimiento', async () => {
+      await comoApp(secretaria, a);
+      const s = await sacramento();
+      const r = await cobrar(s);
+      assert.equal(r.correcto, true, r.notificacion);
+      let [m] = await delOrigen('COBRO', r.datoadicional);
+      assert.deepEqual([Number(m.monto), m.tipo, m.medio], [100, 'INGRESO', undefined]);
+      assert.equal(m.id_medio, efectivo);
+      assert.match(m.descripcion, /Bautismo · recibo/);
+      assert.ok(!m.descripcion.includes('Ana'), 'no guarda el nombre en claro');
+      const [{ nombre, id_responsable: resp }] = await q('SELECT * FROM contabilidad.cuentas WHERE id_cuenta = $1', [m.id_cuenta]);
+      assert.equal(resp, secretaria);
+      assert.match(nombre, /^Caja de /);
+
+      await comoApp(secretaria, a);
+      assert.equal((await llamar('cobros.p_gestion_cobro', { transaccion: 'CORREGIR_COBRO', id_cobro: r.datoadicional, motivo: 'Fue por QR', medio: qr, referencia: 'QR-1' })).correcto, true);
+      const lista = await delOrigen('COBRO', r.datoadicional);
+      assert.equal(lista.length, 1, 'corrige, no duplica');
+      assert.equal(lista[0].id_medio, qr);
+      assert.equal(lista[0].numero, m.numero);
+      assert.match(lista[0].referencia, /000002$/);
+      assert.equal(await saldo(m.id_cuenta), 100);
+    });
+
+    it('un mes cerrado no admite corregir sus cobros', async () => {
+      await comoApp(secretaria, a);
+      const s = await sacramento();
+      const { datoadicional: c } = await cobrar(s);
+      await comoDueno();
+      await q(`UPDATE cobros.cobros SET fecha = $1::date + interval '12 hours' WHERE id_cobro = $2`, [mes(-1), c]);
+      await q(`UPDATE contabilidad.movimientos SET fecha = $1 WHERE origen = 'COBRO' AND id_origen = $2`, [mes(-1), c]);
+      await comoApp(contador, a);
+      assert.equal((await periodo({ transaccion: 'CERRAR_PERIODO', periodo: mes(-1) })).correcto, true);
+      await comoApp(parroco, a);
+      assert.match((await llamar('cobros.p_gestion_cobro', { transaccion: 'CORREGIR_COBRO', id_cobro: c, motivo: 'Se registró mal' })).notificacion, /está cerrado/);
+    });
+
+    it('la colecta entra a la caja de quien la registra, se actualiza y en cero se anula', async () => {
+      const t = (await llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo: await id('TIPO_TEMPLO', 'TEMPLO'), nombre: 'Templo' })).datoadicional;
+      await comoDueno();
+      const [{ id_misa: m }] = await q(`INSERT INTO misas.misas (id_parroquia, tipo_misa, fecha, hora, duracion_min, id_templo, estado, transaccion)
+        SELECT $1, (SELECT id FROM parametricas.f_clasificador('TIPO_MISA') LIMIT 1), $2, '10:00', 60, $3, 'CELEBRADA', 'MARCAR_CELEBRADA' RETURNING id_misa`, [a, hoy(), t]);
+      await comoApp(secretaria, a);
+      const colecta = (monto) => llamar('misas.p_gestion_misa', { transaccion: 'REGISTRAR_COLECTA', id_misa: m, colecta: monto });
+      assert.equal((await colecta(250)).correcto, true);
+      let [x] = await delOrigen('COLECTA', m);
+      assert.deepEqual([Number(x.monto), x.estado], [250, 'REGISTRADO']);
+      await comoApp(secretaria, a);
+      await colecta(300);
+      assert.equal(Number((await delOrigen('COLECTA', m))[0].monto), 300);
+      await comoApp(secretaria, a);
+      await colecta(0);
+      [x] = await delOrigen('COLECTA', m);
+      assert.equal(x.estado, 'ANULADO');
+    });
+
+    it('el pago al clero sale de la cuenta elegida y al anularlo se anula el movimiento', async () => {
+      const b = (await nuevaCuentaBanco()).datoadicional;
+      const clero = (await llamar('parroquia.p_gestion_clero', { transaccion: 'CREAR_CLERO', tipo: await id('TIPO_CLERO', 'SACERDOTE'), nombres: 'Juan', apellidos: 'Pérez' })).datoadicional;
+      const concepto = await id('CONCEPTO_PAGO_CLERO', 'ESTIPENDIO');
+      const pago = (extra) => llamar('parroquia.p_gestion_pago_clero', { transaccion: 'REGISTRAR_PAGO', id_clero: clero, periodo: mes(0), fecha_pago: hoy(), lineas: [{ concepto, monto: 200 }], ...extra });
+      assert.match((await pago({ id_cuenta: 999999 })).notificacion, /desde qué cuenta/);
+      const r = await pago({ id_cuenta: b });
+      assert.equal(r.correcto, true, r.notificacion);
+      assert.equal(await saldo(b), 800);
+      await comoApp(parroco, a);
+      const [m] = await delOrigen('PAGO_CLERO', r.datoadicional);
+      assert.match(m.descripcion, /Juan Pérez/);
+      await comoApp(parroco, a);
+      assert.match((await llamar('contabilidad.p_gestion_movimiento', { transaccion: 'ANULAR_MOVIMIENTO', id_movimiento: m.id_movimiento, motivo: 'A mano no' })).notificacion, /otro módulo/);
+      assert.equal((await llamar('parroquia.p_gestion_pago_clero', { transaccion: 'ANULAR_PAGO', id_pago: r.datoadicional, motivo: 'Se pagó de más' })).correcto, true);
+      assert.equal(await saldo(b), 1000);
+    });
+  });
+
+  describe('cierre de mes', () => {
+    let b;
+    const cerrar = (p) => periodo({ transaccion: 'CERRAR_PERIODO', periodo: p });
+    const reabrir = (p, extra = {}) => periodo({ transaccion: 'REABRIR_PERIODO', periodo: p, motivo: 'Falta un gasto', codigo_hash: 'hash', ...extra });
+    const crearCodigo = () => q(`SELECT workflow.f_crear_codigo('REABRIR_PERIODO', 'hash')`);
+
+    beforeEach(async () => {
+      b = (await nuevaCuentaBanco()).datoadicional;
+    });
+
+    it('sólo meses terminados, en orden, y lo cierran contador o párroco', async () => {
+      await mov({ id_cuenta: b, id_categoria: diezmos, fecha: mes(-2) });
+      await mov({ id_cuenta: b, id_categoria: diezmos, fecha: mes(-1), monto: 40 });
+      assert.match((await cerrar(mes(0))).notificacion, /terminados/);
+      assert.match((await cerrar(mes(-1))).notificacion, /Primero cierre/);
+      await comoApp(secretaria, a);
+      assert.equal((await cerrar(mes(-2))).correcto, false);
+      await comoApp(contador, a);
+      assert.equal((await cerrar(mes(-2))).correcto, true);
+      const r = await cerrar(mes(-1));
+      assert.equal(r.correcto, true, r.notificacion);
+      const fila = (await q('SELECT * FROM contabilidad.f_listar_periodos() WHERE periodo = $1', [mes(-1)]))[0];
+      assert.deepEqual([fila.estado, Number(fila.ingresos), Number(fila.resumen.ingresos)], ['CERRADO', 40, 40]);
+      assert.equal(Number(fila.resumen.saldos[0].saldo), 1140);
+    });
+
+    it('un mes cerrado no recibe nada; reabre sólo el párroco, con código, el último cerrado', async () => {
+      const antes = (await mov({ id_cuenta: b, id_categoria: diezmos, fecha: mes(-1) })).datoadicional;
+      assert.equal((await cerrar(mes(-2))).correcto, true);
+      assert.equal((await cerrar(mes(-1))).correcto, true);
+      assert.match((await mov({ id_cuenta: b, id_categoria: diezmos, fecha: mes(-1) })).notificacion, /está cerrado/);
+      assert.match((await mov({ id_cuenta: b, id_categoria: diezmos, fecha: mes(-3) })).notificacion, /está cerrado/);
+      assert.match((await cerrar(mes(-3))).notificacion, /ya está cerrado/);
+      const anterior = (await q('SELECT * FROM contabilidad.f_listar_periodos() WHERE periodo = $1', [mes(-3)]))[0];
+      assert.deepEqual([anterior.estado, anterior.acciones], ['CERRADO', []], 'lo anterior al último cierre se ve cerrado');
+      assert.match((await llamar('contabilidad.p_gestion_movimiento', { transaccion: 'ANULAR_MOVIMIENTO', id_movimiento: antes, motivo: 'Se registró mal' })).notificacion, /está cerrado/);
+      assert.match((await nuevaCuentaBanco({ nombre: 'Otra' }) && await cuenta({ transaccion: 'EDITAR_CUENTA', id_cuenta: b, nombre: 'Cuenta', banco: 'BNB', fecha_saldo: mes(-3), saldo_inicial: 5 })).notificacion, /meses cerrados/);
+
+      await comoApp(contador, a);
+      assert.equal((await reabrir(mes(-1))).correcto, false, 'el contador no reabre');
+      await comoApp(parroco, a);
+      await crearCodigo();
+      assert.match((await reabrir(mes(-2))).notificacion, /último mes cerrado/);
+      assert.equal((await reabrir(mes(-1), { codigo_hash: 'otro' })).codigoresultado, -2);
+      await crearCodigo();
+      assert.equal((await reabrir(mes(-1))).correcto, true);
+      assert.equal((await mov({ id_cuenta: b, id_categoria: diezmos, fecha: mes(-1) })).correcto, true);
+      assert.match((await mov({ id_cuenta: b, id_categoria: diezmos, fecha: mes(-2) })).notificacion, /está cerrado/);
+    });
+
+    it('un pago al clero no entra en un mes anterior al último cierre', async () => {
+      assert.equal((await cerrar(mes(-1))).correcto, true);
+      const clero = (await llamar('parroquia.p_gestion_clero', { transaccion: 'CREAR_CLERO', tipo: await id('TIPO_CLERO', 'SACERDOTE'), nombres: 'Juan', apellidos: 'Pérez' })).datoadicional;
+      const concepto = await id('CONCEPTO_PAGO_CLERO', 'ESTIPENDIO');
+      const r = await llamar('parroquia.p_gestion_pago_clero', { transaccion: 'REGISTRAR_PAGO', id_clero: clero, periodo: mes(-2), fecha_pago: `${mes(-2).slice(0, 8)}20`, lineas: [{ concepto, monto: 10 }] });
+      assert.equal(r.correcto, false);
+    });
+
+    it('un mes reabierto debe cerrarse antes que los siguientes', async () => {
+      assert.equal((await cerrar(mes(-2))).correcto, true);
+      await crearCodigo();
+      assert.equal((await reabrir(mes(-2))).correcto, true);
+      assert.match((await cerrar(mes(-1))).notificacion, /Primero cierre/);
+      assert.equal((await cerrar(mes(-2))).correcto, true);
+      assert.equal((await cerrar(mes(-1))).correcto, true);
+    });
+  });
+
+  describe('permisos por parroquia', () => {
+    const acceso = async () => (await q('SELECT contabilidad.f_parametros() p'))[0].p;
+    const menu = async () => (await q('SELECT ruta FROM workflow.f_menu_usuario()')).map((m) => m.ruta);
+
+    it('por defecto usan párroco, secretaría y contador; el vicario, cuando el párroco lo habilita', async () => {
+      await comoApp(vicario, a);
+      assert.equal(await acceso(), null);
+      assert.ok(!(await menu()).includes('/contabilidad'));
+      assert.equal((await permiso('VICARIO', true)).correcto, false, 'el vicario no se habilita solo');
+      await comoApp(parroco, a);
+      assert.deepEqual((await q('SELECT perfil, habilitado FROM contabilidad.f_permisos()')).find((p) => p.perfil === 'VICARIO').habilitado, false);
+      assert.equal((await permiso('VICARIO', true)).correcto, true);
+      await comoApp(vicario, a);
+      assert.ok(await acceso());
+      assert.ok((await menu()).includes('/contabilidad'));
+      assert.ok(!(await menu()).includes('/contabilidad/cuentas'), 'usa, no administra');
+      await comoApp(await idPorCorreo('parroco.c@prueba.bo'), otra);
+      const v2 = await usuario('vic18b@prueba.bo');
+      await asignar(v2, 'VICARIO', otra);
+      await comoApp(v2, otra);
+      assert.equal(await acceso(), null, 'sólo en esa parroquia');
+    });
+
+    it('al quitarle el permiso a un perfil, sus cobros se siguen registrando', async () => {
+      assert.equal((await permiso('SECRETARIA', false)).correcto, true);
+      assert.equal((await permiso('CONTADOR', false)).correcto, true);
+      assert.match((await permiso('PARROCO', false)).notificacion, /perfil válido/);
+      await comoApp(contador, a);
+      assert.equal(await acceso(), null);
+      assert.equal((await q('SELECT * FROM contabilidad.f_cuentas_visibles()')).length, 0);
+      assert.equal((await nuevaCuentaBanco()).correcto, false);
+      await comoApp(secretaria, a);
+      assert.equal(await acceso(), null);
+      assert.equal((await mov({ id_cuenta: 1, id_categoria: diezmos })).correcto, false);
+      const s = (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).datoadicional;
+      const r = await llamar('cobros.p_gestion_cobro', { transaccion: 'REGISTRAR_COBRO', origen: 'SACRAMENTO', id_origen: s, medio: efectivo });
+      assert.equal(r.correcto, true, r.notificacion);
+      assert.equal((await delOrigen('COBRO', r.datoadicional)).length, 1);
+    });
+
+    it('una parroquia no ve ni toca lo de otra', async () => {
+      const b = (await nuevaCuentaBanco()).datoadicional;
+      const { datoadicional: m } = await mov({ id_cuenta: b, id_categoria: diezmos });
+      await comoApp(await idPorCorreo('parroco.c@prueba.bo'), otra);
+      assert.equal((await q('SELECT * FROM contabilidad.f_cuentas_visibles()')).length, 0);
+      assert.equal((await movs()).length, 0);
+      assert.equal((await mov({ id_cuenta: b, id_categoria: diezmos })).correcto, false);
+      assert.equal((await q('SELECT contabilidad.f_comprobante($1) c', [m]))[0].c, null);
+      assert.equal((await q('SELECT contabilidad.f_asociar_adjunto($1, $2, $3) ok', [m, 'x.pdf', 'application/pdf']))[0].ok, false);
+      assert.equal((await llamar('contabilidad.p_gestion_movimiento', { transaccion: 'ANULAR_MOVIMIENTO', id_movimiento: m, motivo: 'Ajeno total' })).correcto, false);
+      await comoApp(contador, a);
+    });
+  });
+});

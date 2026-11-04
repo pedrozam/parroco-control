@@ -1,5 +1,29 @@
 # Decisiones y pendientes
 
+## Fase 7: contabilidad
+
+Parte 1, hecha:
+
+- Permisos por parroquia que define el párroco: de entrada usan párroco, secretaría y contador; vicario y diácono se
+  pueden habilitar. Párroco y contador administran; los demás registran sólo en su propia caja. Sin permiso no se ve el
+  módulo, pero los cobros y colectas de esa persona se siguen registrando.
+- Cuentas: una caja por persona y cuentas de banco, con saldo inicial al primer día de un mes, hasta 24 meses atrás
+  (parámetro del sistema). Una caja se crea sola con el primer movimiento automático de esa persona, en Bs 0.
+- Categorías base del sistema y las de la parroquia, con subcategorías; centros de costo por actividad, inmueble o campaña.
+- Movimientos: ingreso, gasto o transferencia, con número correlativo por gestión, comprobante en PDF y adjunto opcional
+  (PDF, JPG o PNG de hasta 2 MB). La fecha va desde el primer mes abierto hasta hoy. Del día anula quien usa la caja; de
+  días pasados, quien administra.
+- Automáticos: el cobro va a la caja de quien cobra y sigue sus correcciones; la colecta entra el día en que se registra,
+  a la caja de quien la registra, y en cero se anula; el pago al clero sale de la cuenta elegida o de la caja de quien
+  paga. No se editan a mano y no guardan nombres de feligreses.
+- Cajitas de diezmo por ubicación: cada apertura registra un ingreso con la categoría de la cajita.
+- Cierre de mes: contador o párroco, sólo meses terminados y en orden. Reabre sólo el párroco, con código al correo y
+  motivo, y sólo el último cerrado. Con un mes cerrado no se cambia ningún saldo inicial.
+- Pendiente de la parte 2: arqueo diario con conteo y reporte de firmas, verificación de QR y transferencias,
+  conciliación manual de bancos. Corregir un cobro o una colecta de un día ya arqueado se resuelve ahí.
+- Pendiente de la parte 3: reportes en Excel y PDF, y reinicio con respaldo y código.
+- Los cobros, colectas y pagos anteriores a esta parte no se pasan a movimientos: el saldo inicial de cada cuenta los cubre.
+
 ## Ajustes acordados antes de la Fase 7
 
 - Seleccionar en vez de escribir: si un dato existe en otro módulo se elige. Confirmados: lugar de sacramento y de

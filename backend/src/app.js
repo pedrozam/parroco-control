@@ -18,6 +18,7 @@ import { rutas as transcripcion } from './modulos/transcripcion.rutas.js';
 import { rutas as misas } from './modulos/misas.rutas.js';
 import { rutas as colaboraciones } from './modulos/colaboraciones.rutas.js';
 import { rutas as cobros } from './modulos/cobros.rutas.js';
+import { rutas as contabilidad } from './modulos/contabilidad.rutas.js';
 
 export const app = express();
 
@@ -44,6 +45,7 @@ app.use('/api/transcripcion', transcripcion);
 app.use('/api/misas', misas);
 app.use('/api/colaboraciones', colaboraciones);
 app.use('/api/cobros', cobros);
+app.use('/api/contabilidad', contabilidad);
 
 app.use('/api', (_req, res) => res.status(404).json({ mensaje: 'Recurso no encontrado' }));
 app.use(manejarErrores);

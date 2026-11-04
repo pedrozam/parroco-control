@@ -32,6 +32,12 @@ const routes = [
       { path: 'cobros', component: () => import('@/pages/cobros/CobrosPage.vue'), meta: { parroquia: true } },
       { path: 'cobros/ajustes', component: () => import('@/pages/cobros/AjustesPage.vue'), meta: { parroquia: true } },
       { path: 'cobros/talonarios', component: () => import('@/pages/cobros/TalonariosPage.vue'), meta: { parroquia: true } },
+      { path: 'contabilidad', component: () => import('@/pages/contabilidad/MovimientosPage.vue'), meta: { parroquia: true } },
+      { path: 'contabilidad/cajitas', component: () => import('@/pages/contabilidad/CajitasPage.vue'), meta: { parroquia: true } },
+      { path: 'contabilidad/cuentas', component: () => import('@/pages/contabilidad/CuentasPage.vue'), meta: { parroquia: true } },
+      { path: 'contabilidad/catalogos', component: () => import('@/pages/contabilidad/CatalogosPage.vue'), meta: { parroquia: true } },
+      { path: 'contabilidad/cierres', component: () => import('@/pages/contabilidad/CierresPage.vue'), meta: { parroquia: true } },
+      { path: 'contabilidad/permisos', component: () => import('@/pages/contabilidad/PermisosPage.vue'), meta: { parroquia: true } },
       { path: 'certificados', component: () => import('@/pages/certificados/CertificadosPage.vue'), meta: { parroquia: true }, children: [
         { path: ':id(nuevo|\\d+)', component: () => import('@/pages/certificados/CertificadoFormPage.vue'), meta: { parroquia: true } },
       ] },

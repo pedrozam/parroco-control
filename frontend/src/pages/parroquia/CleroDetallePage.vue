@@ -89,6 +89,7 @@
         </button>
       </div>
       <PcBoton variante="secundario" icono="add" @click="pago.lineas.push({ concepto: null, monto: '', detalle: '' })">Agregar línea</PcBoton>
+      <PcSelect v-model="pago.id_cuenta" etiqueta="Se paga desde" :opciones="cuentas" :buscable="false" ayuda="Si no elige, sale de su caja" />
       <PcInput v-model="pago.observacion" etiqueta="Observación" />
       <p class="text-sm font-semibold">Total: Bs {{ bs(pago.lineas.reduce((s, l) => s + (Number(l.monto) || 0), 0)) }}</p>
     </form>
@@ -190,8 +191,10 @@ const guardarEstipendio = () => ejecutarGuardado(async () => {
   await cargar();
 });
 
-const abrirPago = () => {
-  Object.assign(pago, { periodo: periodo.value, fecha_pago: fecha(clero.value.hoy), observacion: '',
+const cuentas = ref([]);
+const abrirPago = async () => {
+  cuentas.value = (await api.get('/contabilidad/parametros').catch(() => ({}))).cuentas ?? [];
+  Object.assign(pago, { periodo: periodo.value, fecha_pago: fecha(clero.value.hoy), observacion: '', id_cuenta: null,
     lineas: [{ concepto: null, monto: liquidacion.value.saldo ? String(liquidacion.value.saldo) : '', detalle: '' }] });
   dialogoPago.value = true;
 };

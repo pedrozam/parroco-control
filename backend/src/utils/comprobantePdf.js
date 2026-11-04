@@ -35,7 +35,7 @@ export const comprobantePdf = async (c) => {
 
   let y = ALTO - MARGEN - 8;
   escribir(c.parroquia, MARGEN, y, { fuente: negrita, tamano: 14 });
-  const titulo = 'RECIBO';
+  const titulo = c.titulo ?? 'RECIBO';
   escribir(titulo, ANCHO - MARGEN - negrita.widthOfTextAtSize(titulo, 14), y, { fuente: negrita, tamano: 14 });
   y -= 14;
   if (c.direccion) escribir(c.direccion, MARGEN, y, { tamano: 9, color: GRIS });
@@ -56,7 +56,7 @@ export const comprobantePdf = async (c) => {
   fila('Concepto', c.concepto);
   if (c.detalle) fila('Por', c.detalle);
   fila('Medio de pago', c.referencia ? `${c.medio} (ref. ${c.referencia})` : c.medio);
-  fila('Recibió', c.cajero);
+  fila(c.etiqueta_cajero ?? 'Recibió', c.cajero);
 
   const total = bs(c.monto);
   escribir('Total', MARGEN, y - 4, { fuente: negrita, tamano: 12 });
