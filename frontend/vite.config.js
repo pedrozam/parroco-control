@@ -15,8 +15,8 @@ export default defineConfig({
         short_name: 'Párroco',
         description: 'Gestión sacramental, pastoral y administrativa de parroquias',
         lang: 'es',
-        theme_color: '#0f0e0d',
-        background_color: '#0f0e0d',
+        theme_color: '#0b0e10',
+        background_color: '#0b0e10',
         display: 'standalone',
         start_url: '/inicio',
         icons: [

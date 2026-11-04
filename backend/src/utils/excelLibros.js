@@ -40,6 +40,8 @@ export const plantilla = async (nombreSacramento, columnas) => {
     if (c.tipo !== 'LISTA' || !c.opciones?.length) return;
     const letra = h.getColumn(i + 1).letter;
     const lista = `"${c.opciones.join(',')}"`;
+    // Excel admite listas de hasta 255 caracteres; con más libros, la base valida igual al importar.
+    if (lista.length > 255) return;
     for (let f = 2; f <= MAX_FILAS_VALIDACION; f++) {
       h.getCell(`${letra}${f}`).dataValidation = { type: 'list', allowBlank: true, formulae: [lista] };
     }
@@ -49,7 +51,7 @@ export const plantilla = async (nombreSacramento, columnas) => {
   [
     ['Cómo llenar', 'Una fila por partida. Las columnas con * son obligatorias. No cambie los títulos de la primera fila.'],
     ['Fechas', 'Escriba dd/mm/aaaa, por ejemplo 02/04/1950. En la fecha de nacimiento puede poner sólo el año.'],
-    ['Libro', 'Número del libro. Si no existe en el sistema, se crea al importar.'],
+    ['Libro', 'Elija un libro de los registrados. Si no existe, créelo primero en Libros: una fila con un libro desconocido se rechaza.'],
     ['Personas', 'Si el Nº de documento coincide con un feligrés ya registrado, la partida se vincula a él. Si no, se registra uno nuevo.'],
     ['Documento', 'Si escribe un Nº de documento, elija también su tipo.'],
     ['Errores', 'Las filas correctas se importan. Las que tengan errores vuelven en un archivo con el motivo, para corregirlas y subirlas otra vez.'],

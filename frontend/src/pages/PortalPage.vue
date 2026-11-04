@@ -17,12 +17,12 @@
       <section id="inicio" class="relative isolate overflow-hidden">
         <img src="/img/portal/parroquia-plaza.webp" alt="Patio y templo de una parroquia en La Paz" class="absolute inset-0 -z-20 size-full object-cover" fetchpriority="high" />
         <div class="absolute inset-0 -z-10 bg-linear-to-r from-black/90 via-black/75 to-black/35" />
-        <div class="mx-auto flex min-h-[78dvh] max-w-6xl flex-col justify-center px-4 py-20 text-[#eeeae4] sm:px-6">
-          <p class="animate-fade-in-up animate-duration-300 mb-3 text-sm font-semibold tracking-wide text-[#e8c98c] uppercase">Hecho en Bolivia para parroquias católicas</p>
+        <div class="mx-auto flex min-h-[78dvh] max-w-6xl flex-col justify-center px-4 py-20 text-[#e8f0f3] sm:px-6">
+          <p class="animate-fade-in-up animate-duration-300 mb-3 text-sm font-semibold tracking-wide text-[#9becfa] uppercase">Hecho en Bolivia para parroquias católicas</p>
           <h1 class="animate-fade-in-up animate-duration-300 max-w-2xl text-4xl leading-tight font-semibold sm:text-6xl">La vida de tu parroquia, en orden y al alcance de la mano</h1>
-          <p class="animate-fade-in-up animate-duration-300 mt-5 max-w-xl text-lg text-[#d7d1c8]">Sacramentos, misas, contabilidad y comunidad en un solo lugar, desde el celular o la computadora, con los datos de tus feligreses protegidos.</p>
+          <p class="animate-fade-in-up animate-duration-300 mt-5 max-w-xl text-lg text-[#d3dfe4]">Sacramentos, misas, contabilidad y comunidad en un solo lugar, desde el celular o la computadora, con los datos de tus feligreses protegidos.</p>
           <div class="animate-fade-in-up animate-duration-300 mt-8 flex flex-col gap-3 sm:flex-row">
-            <a href="#contacto" class="inline-flex min-h-12 items-center justify-center rounded-xl bg-[#d9b36c] px-6 font-semibold text-[#1a1408] transition hover:bg-[#e8c98c]">Quiero conocerlo</a>
+            <a href="#contacto" class="inline-flex min-h-12 items-center justify-center rounded-xl bg-[#5fe0f5] px-6 font-semibold text-[#03232a] transition hover:bg-[#9becfa]">Quiero conocerlo</a>
             <a href="#planes" class="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/30 px-6 font-semibold transition hover:bg-white/10">Ver planes</a>
           </div>
         </div>
@@ -39,18 +39,26 @@
       </section>
 
       <section id="modulos" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-6 sm:py-20">
-        <PcPageHeader titulo="Todo lo que administra una parroquia" descripcion="Estamos construyendo Párroco Control por etapas. Así va cada parte." />
-        <div v-if="!portal" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><PcSkeleton v-for="n in 6" :key="n" class="h-72" /></div>
-        <div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <article v-for="m in portal.modulos" :key="m.titulo" class="flex flex-col overflow-hidden rounded-2xl border border-borde bg-superficie">
-            <img v-if="m.imagen" :src="`/img/portal/${m.imagen}.webp`" alt="" class="aspect-video w-full object-cover" loading="lazy" />
-            <div v-else class="flex aspect-video items-center justify-center bg-acento/10 text-acento"><PcIcono :nombre="m.icono" :tamano="56" /></div>
-            <div class="flex flex-1 flex-col p-5">
-              <PcEstadoBadge class="self-start" :texto="estados[m.estado].texto" :tono="estados[m.estado].tono" />
-              <h3 class="mt-3 text-xl font-semibold">{{ m.titulo }}</h3>
-              <p class="mt-1 text-sm text-suave">{{ m.descripcion }}</p>
-            </div>
-          </article>
+        <PcPageHeader titulo="Todo lo que administra una parroquia" descripcion="Toque un módulo para ver lo que permite hacer." />
+        <div v-if="!portal" class="grid grid-cols-2 gap-3 lg:grid-cols-4"><PcSkeleton v-for="n in 8" :key="n" class="h-56" /></div>
+        <div v-else class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <button
+            v-for="m in portal.modulos"
+            :key="m.id"
+            type="button"
+            class="group flex flex-col overflow-hidden rounded-2xl border border-borde bg-superficie text-left transition hover:-translate-y-0.5 hover:border-acento/60 focus-visible:ring-2 focus-visible:ring-acento focus-visible:outline-none"
+            @click="moduloAbierto = m"
+          >
+            <img :src="`/img/modulos/${m.imagen}.svg`" alt="" class="aspect-video w-full object-cover" loading="lazy" />
+            <span class="flex flex-1 flex-col gap-1 p-3 sm:p-4">
+              <span class="font-titulo text-base font-semibold sm:text-lg">{{ m.titulo }}</span>
+              <span class="flex-1 text-sm text-suave">{{ m.descripcion }}</span>
+              <span class="mt-2 flex flex-wrap items-center gap-2">
+                <PcEstadoBadge :texto="estados[m.estado].texto" :tono="estados[m.estado].tono" />
+              </span>
+              <span class="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-acento">Ver qué permite<PcIcono nombre="arrow_forward" :tamano="16" class="transition group-hover:translate-x-0.5" /></span>
+            </span>
+          </button>
         </div>
       </section>
 
@@ -80,28 +88,54 @@
       </section>
 
       <section id="planes" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-6 sm:py-20">
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <PcPageHeader class="mb-0!" titulo="Planes" descripcion="La suscripción es del párroco y lo acompaña si cambia de parroquia." />
-          <div class="inline-flex self-start rounded-xl border border-borde bg-superficie p-1" role="group" aria-label="Período de pago">
-            <button v-for="p in periodos" :key="p.id" type="button" class="min-h-10 rounded-lg px-4 text-sm font-semibold transition" :class="periodo === p.id ? 'bg-acento text-sobre-acento' : 'text-suave'" :aria-pressed="periodo === p.id" @click="periodo = p.id">{{ p.nombre }}</button>
-          </div>
-        </div>
-        <div class="mt-8 grid gap-4 lg:grid-cols-3">
-          <template v-if="portal">
-            <article v-for="(p, i) in portal.planes" :key="p.id" class="flex flex-col rounded-2xl border bg-superficie p-6" :class="i === 1 ? 'border-acento' : 'border-borde'">
-              <h3 class="text-xl font-semibold">{{ p.nombre }}</h3>
-              <p class="mt-4">
-                <span class="font-titulo text-4xl font-semibold">Bs {{ entero(periodo === 'mes' ? p.precio_mensual : p.precio_anual) }}</span>
-                <span class="text-suave"> / {{ periodo === 'mes' ? 'mes' : 'año' }}</span>
-              </p>
-              <p class="mt-1 min-h-5 text-sm text-exito">{{ periodo === 'anio' ? `Ahorras Bs ${entero(p.ahorro)} al año` : '' }}</p>
-              <ul class="mt-5 flex-1 space-y-2.5 text-sm">
-                <li v-for="d in detalle(p)" :key="d" class="flex gap-2"><PcIcono nombre="check" :tamano="18" class="text-acento" />{{ d }}</li>
+        <PcPageHeader titulo="Un plan a la medida de su parroquia" descripcion="Empiece con lo básico y sume sólo lo que necesite. La suscripción es del párroco y lo acompaña si cambia de parroquia." />
+        <PcSkeleton v-if="!portal" class="h-96" />
+        <div v-else class="grid gap-4 lg:grid-cols-[1fr_22rem]">
+          <div class="space-y-4 rounded-2xl border border-borde bg-superficie p-4 sm:p-6">
+            <div class="grid gap-3 sm:grid-cols-3">
+              <div v-for="c in contadores" :key="c.clave" class="rounded-xl border border-borde bg-elevada p-3">
+                <p class="text-sm font-medium">{{ c.nombre }}</p>
+                <p class="text-xs text-suave">{{ portal.plan[c.incluye] }} incluido{{ portal.plan[c.incluye] === 1 ? '' : 's' }}<template v-if="Number(portal.plan[c.extra])">, Bs {{ monto(portal.plan[c.extra]) }} cada extra</template></p>
+                <div class="mt-2 flex items-center justify-between">
+                  <button type="button" class="grid size-11 place-items-center rounded-xl border border-borde hover:bg-hover disabled:opacity-40" :aria-label="`Quitar ${c.nombre}`" :disabled="eleccion[c.clave] <= 1" @click="cambiar(c.clave, -1)"><PcIcono nombre="remove" /></button>
+                  <span class="font-titulo text-2xl font-semibold">{{ eleccion[c.clave] }}</span>
+                  <button type="button" class="grid size-11 place-items-center rounded-xl border border-borde hover:bg-hover" :aria-label="`Agregar ${c.nombre}`" @click="cambiar(c.clave, 1)"><PcIcono nombre="add" /></button>
+                </div>
+              </div>
+            </div>
+            <div>
+              <h3 class="font-semibold">Incluido en la base</h3>
+              <p class="mt-1 text-sm text-suave">{{ portal.modulos.filter((m) => m.incluido_base).map((m) => m.titulo).join(', ') }}.</p>
+            </div>
+            <div>
+              <h3 class="font-semibold">Módulos adicionales</h3>
+              <ul class="mt-2 grid gap-2 sm:grid-cols-2">
+                <li v-for="m in adicionales" :key="m.id">
+                  <label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-borde bg-elevada px-3 text-sm transition hover:bg-hover">
+                    <input v-model="eleccion.modulos" type="checkbox" :value="m.id" class="size-5 accent-acento" />
+                    <span class="flex-1 font-medium">{{ m.titulo }}<span v-if="m.estado !== 'DISPONIBLE'" class="block text-xs font-normal text-suave">{{ estados[m.estado].texto }}</span></span>
+                    <span class="text-suave">Bs {{ monto(m.precio_mensual) }}</span>
+                  </label>
+                </li>
               </ul>
-              <a href="#contacto" class="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl border border-borde bg-elevada text-sm font-semibold transition hover:bg-hover" @click="elegirPlan(p.id)">Me interesa</a>
-            </article>
-          </template>
-          <template v-else><PcSkeleton v-for="n in 3" :key="n" class="h-80" /></template>
+            </div>
+          </div>
+          <aside class="flex flex-col rounded-2xl border border-acento/50 bg-superficie p-5 lg:sticky lg:top-20 lg:self-start">
+            <div class="inline-flex self-start rounded-xl border border-borde bg-elevada p-1" role="group" aria-label="Período de pago">
+              <button v-for="p in periodos" :key="p.id" type="button" class="min-h-10 rounded-lg px-4 text-sm font-semibold transition" :class="periodo === p.id ? 'bg-acento text-sobre-acento' : 'text-suave'" :aria-pressed="periodo === p.id" @click="periodo = p.id">{{ p.nombre }}</button>
+            </div>
+            <p class="mt-4"><span class="font-titulo text-5xl font-semibold">Bs {{ entero(periodo === 'mes' ? cotizacion?.mensual : cotizacion?.anual) }}</span><span class="text-suave"> / {{ periodo === 'mes' ? 'mes' : 'año' }}</span></p>
+            <p v-if="periodo === 'anio' && Number(cotizacion?.ahorro_anual)" class="mt-1 text-sm text-exito">Ahorra Bs {{ entero(cotizacion.ahorro_anual) }} al año</p>
+            <p v-if="promocion?.cantidad" class="mt-3 rounded-xl bg-acento/10 px-3 py-2 text-sm font-medium text-acento">{{ promocion.nombre }}: {{ promocion.cantidad }} {{ unidad(promocion) }} de uso gratis</p>
+            <ul class="mt-4 space-y-1 text-sm text-suave">
+              <li class="flex justify-between"><span>Plan base</span><span>Bs {{ monto(cotizacion?.base) }}</span></li>
+              <li v-if="Number(cotizacion?.parroquias)" class="flex justify-between"><span>Parroquias extra</span><span>Bs {{ monto(cotizacion.parroquias) }}</span></li>
+              <li v-if="Number(cotizacion?.templos)" class="flex justify-between"><span>Templos y capillas extra</span><span>Bs {{ monto(cotizacion.templos) }}</span></li>
+              <li v-if="Number(cotizacion?.usuarios)" class="flex justify-between"><span>Usuarios extra</span><span>Bs {{ monto(cotizacion.usuarios) }}</span></li>
+              <li v-if="Number(cotizacion?.modulos)" class="flex justify-between"><span>Módulos adicionales</span><span>Bs {{ monto(cotizacion.modulos) }}</span></li>
+            </ul>
+            <a href="#contacto" class="mt-5 inline-flex min-h-12 items-center justify-center rounded-xl bg-acento px-5 font-semibold text-sobre-acento transition hover:bg-acento-fuerte">Solicitar este plan</a>
+          </aside>
         </div>
 
         <details class="mt-8 rounded-2xl border border-borde bg-superficie p-5">
@@ -119,7 +153,7 @@
         <div class="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2">
           <div>
             <h2 class="text-3xl font-semibold">Conversemos sobre tu parroquia</h2>
-            <p class="mt-3 text-suave">Déjanos tus datos y te mostramos el sistema. Buscamos a las primeras parroquias de La Paz para acompañarlas desde el inicio.</p>
+            <p class="mt-3 text-suave">Déjanos tus datos y te mostramos el sistema. Elige tu diócesis y tus parroquias para preparar tu plan.</p>
             <a
               v-if="config.whatsapp"
               :href="`https://wa.me/${config.whatsapp}`"
@@ -133,16 +167,73 @@
           </div>
           <form class="space-y-4" @submit.prevent="enviar">
             <PcInput v-model="form.nombre" etiqueta="Nombre completo" autocompletar="name" requerido />
-            <PcInput v-model="form.parroquia" etiqueta="Parroquia" />
             <div class="grid gap-4 sm:grid-cols-2">
               <PcInput v-model="form.correo" etiqueta="Correo electrónico" tipo="email" autocompletar="email" requerido />
               <PcInput v-model="form.telefono" etiqueta="Celular" tipo="tel" autocompletar="tel-national" />
             </div>
-            <PcSelect v-model="form.id_plan" etiqueta="Plan de interés" :opciones="opcionesPlan" ayuda="Elija un plan (opcional)" />
+            <div class="grid gap-4 sm:grid-cols-2">
+              <PcSelect v-model="form.id_pais" etiqueta="País" :opciones="portal?.paises ?? []" :buscable="false" requerido @elegir="cargarDiocesis" />
+              <PcSelect v-model="form.id_circunscripcion" etiqueta="Diócesis" :opciones="diocesis" mostrar-descripcion ayuda="Elija la diócesis" requerido @elegir="alElegirDiocesis" />
+            </div>
+            <PcSelect :key="form.id_circunscripcion ?? 0" v-model="form.sedes" etiqueta="Parroquia o parroquias" multiple :buscar="buscarSede" :deshabilitar="!form.id_circunscripcion" ayuda="Escriba el nombre de la parroquia" @update:model-value="sincronizarParroquias" />
+            <div class="space-y-2">
+              <div class="flex gap-2">
+                <PcInput v-model="sedeEscrita" class="flex-1" etiqueta="Mi parroquia no está en la lista" ayuda="Escriba su nombre" :deshabilitado="!form.id_circunscripcion" @keydown.enter.prevent="agregarEscrita" />
+                <PcBoton variante="secundario" icono="add" class="self-end" :deshabilitado="sedeEscrita.trim().length < 3" @click="agregarEscrita">Agregar</PcBoton>
+              </div>
+              <ul v-if="form.escritas.length" class="flex flex-wrap gap-2">
+                <li v-for="(n, i) in form.escritas" :key="n" class="inline-flex items-center gap-1 rounded-full bg-acento/15 py-1 pr-1 pl-3 text-sm text-acento">
+                  {{ n }}<button type="button" class="grid size-6 place-items-center" :aria-label="`Quitar ${n}`" @click="quitarEscrita(i)"><PcIcono nombre="close" :tamano="14" /></button>
+                </li>
+              </ul>
+            </div>
+            <p class="rounded-xl border border-borde bg-elevada px-3 py-2.5 text-sm">
+              Plan elegido: <b>Bs {{ entero(cotizacion?.mensual) }} al mes</b> · {{ eleccion.parroquias }} parroquia(s), {{ eleccion.templos }} templo(s) o capilla(s), {{ eleccion.usuarios }} usuario(s).
+              <a href="#planes" class="text-acento hover:underline">Cambiar</a>
+              <span v-if="promocion?.cantidad" class="block font-medium text-acento">{{ promocion.cantidad }} {{ unidad(promocion) }} gratis al suscribirse.</span>
+            </p>
             <PcTextarea v-model="form.mensaje" etiqueta="Mensaje" />
             <div class="hidden" aria-hidden="true"><input v-model="form.sitio_web" type="text" tabindex="-1" autocomplete="off" /></div>
-            <PcBoton tipo="submit" bloque :cargando="cargando">Enviar</PcBoton>
+            <PcBoton tipo="submit" bloque :cargando="cargando">Enviar solicitud</PcBoton>
             <PcBotonLimpiar bloque @click="limpiar" />
+          </form>
+        </div>
+      </section>
+      <section id="colaboradores" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-6 sm:py-20">
+        <div class="grid gap-10 lg:grid-cols-2">
+          <div>
+            <h2 class="text-3xl font-semibold">Trabaje con las parroquias</h2>
+            <p class="mt-3 text-suave">Si quiere comercializar el sistema, transcribir libros o dar servicios a las parroquias, regístrese y envíenos su currículum. Revisaremos sus datos y le avisaremos.</p>
+            <ul class="mt-6 space-y-4">
+              <li v-for="c in textosColaborador" :key="c.titulo" class="flex gap-3">
+                <PcIcono :nombre="c.icono" :tamano="24" class="shrink-0 text-acento" />
+                <span><b class="block font-semibold">{{ c.titulo }}</b><span class="text-sm text-suave">{{ c.texto }}</span></span>
+              </li>
+            </ul>
+          </div>
+          <form class="space-y-4 rounded-2xl border border-borde bg-superficie p-4 sm:p-6" @submit.prevent="postular">
+            <PcSelect v-model="colab.tipo" etiqueta="Quiero colaborar como" :opciones="portal?.colaboradores.tipos ?? []" :buscable="false" requerido />
+            <PcSelect v-if="esProfesional" v-model="colab.rubros" etiqueta="Rubros" :opciones="portal?.colaboradores.rubros ?? []" multiple requerido ayuda="Elija uno o varios" />
+            <div class="grid gap-4 sm:grid-cols-2">
+              <PcInput v-model="colab.nombres" etiqueta="Nombres" autocompletar="given-name" requerido />
+              <PcInput v-model="colab.apellidos" etiqueta="Apellidos" autocompletar="family-name" requerido />
+            </div>
+            <PcInput v-model="colab.negocio" etiqueta="Negocio o empresa (opcional)" autocompletar="organization" />
+            <div class="grid gap-4 sm:grid-cols-2">
+              <PcInput v-model="colab.correo" etiqueta="Correo electrónico" tipo="email" autocompletar="email" requerido />
+              <PcInput v-model="colab.celular" etiqueta="Celular" tipo="tel" autocompletar="tel-national" requerido />
+            </div>
+            <PcSelect v-model="colab.id_territorio" etiqueta="Municipio" :buscar="buscarMunicipio" limpiable ayuda="Escriba su municipio" />
+            <PcTextarea v-model="colab.descripcion" etiqueta="Cuéntenos su experiencia" :largo="1000" />
+            <label class="flex min-h-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-borde bg-elevada p-3 text-center text-sm hover:bg-hover">
+              <PcIcono nombre="upload_file" :tamano="26" class="text-acento" />
+              <span class="font-medium">{{ cv ? cv.name : 'Subir currículum en PDF *' }}</span>
+              <span class="text-suave">Hasta 5 MB. Sólo lo verá la empresa.</span>
+              <input ref="entradaCv" type="file" accept="application/pdf,.pdf" class="sr-only" @change="(e) => (cv = e.target.files?.[0] ?? null)" />
+            </label>
+            <div class="hidden" aria-hidden="true"><input v-model="colab.sitio_web" type="text" tabindex="-1" autocomplete="off" /></div>
+            <PcBoton tipo="submit" bloque :cargando="postulando">Enviar mis datos</PcBoton>
+            <PcBotonLimpiar bloque @click="limpiarColab" />
           </form>
         </div>
       </section>
@@ -166,6 +257,17 @@
       </div>
     </footer>
 
+    <PcDialog :model-value="Boolean(moduloAbierto)" :titulo="moduloAbierto?.titulo ?? ''" @update:model-value="moduloAbierto = null">
+      <img v-if="moduloAbierto" :src="`/img/modulos/${moduloAbierto.imagen}.svg`" alt="" class="mb-4 aspect-video w-full rounded-xl object-cover" />
+      <p class="text-suave">{{ moduloAbierto?.descripcion }}</p>
+      <h3 class="mt-4 font-semibold">Qué permite hacer</h3>
+      <ul class="mt-2 space-y-2">
+        <li v-for="f in moduloAbierto?.funciones ?? []" :key="f" class="flex gap-2 text-sm"><PcIcono nombre="check_circle" :tamano="20" class="shrink-0 text-acento" />{{ f }}</li>
+      </ul>
+      <p v-if="moduloAbierto" class="mt-4 text-sm font-medium">{{ moduloAbierto.incluido_base ? 'Incluido en el plan base' : `Adicional: Bs ${monto(moduloAbierto.precio_mensual)} al mes` }} · {{ estados[moduloAbierto.estado].texto }}</p>
+      <template #pie><PcBoton @click="moduloAbierto = null">Entendido</PcBoton></template>
+    </PcDialog>
+
     <PcDialog v-model="proyecto" :titulo="config.proyecto_titulo ?? 'Hecho en Bolivia'">
       <p class="leading-relaxed text-suave">{{ config.proyecto_texto }}</p>
       <template #pie><PcBoton @click="proyecto = false">Entendido</PcBoton></template>
@@ -174,8 +276,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
-import { api } from '@/services/api';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { api, ErrorApi, subirArchivo } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useSesion } from '@/stores/sesion';
 import { useToasts } from '@/stores/toasts';
@@ -184,7 +286,8 @@ const secciones = [
   { id: 'modulos', nombre: 'Módulos' },
   { id: 'seguridad', nombre: 'Seguridad' },
   { id: 'planes', nombre: 'Planes' },
-  { id: 'contacto', nombre: 'Contacto' },
+  { id: 'contacto', nombre: 'Solicitud' },
+  { id: 'colaboradores', nombre: 'Colaboradores' },
 ];
 
 const beneficios = [
@@ -212,50 +315,136 @@ const estados = {
   PLANIFICADO: { texto: 'Planificado', tono: 'neutro' },
 };
 
+const textosColaborador = [
+  { icono: 'storefront', titulo: 'Comercializadores', texto: 'Presente el sistema a las parroquias de su zona.' },
+  { icono: 'history_edu', titulo: 'Transcriptores de libros', texto: 'Pase a digital los libros sacramentales de las parroquias.' },
+  { icono: 'construction', titulo: 'Profesionales y negocios', texto: 'Catering, flores, limpieza, plomería, diseño gráfico y otros servicios.' },
+];
+
 const periodos = [{ id: 'mes', nombre: 'Mensual' }, { id: 'anio', nombre: 'Anual' }];
+const contadores = [
+  { clave: 'parroquias', nombre: 'Parroquias', incluye: 'incluye_parroquias', extra: 'extra_parroquia' },
+  { clave: 'templos', nombre: 'Templos y capillas', incluye: 'incluye_templos', extra: 'extra_templo' },
+  { clave: 'usuarios', nombre: 'Usuarios', incluye: 'incluye_usuarios', extra: 'extra_usuario' },
+];
 
 const sesion = useSesion();
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();
+const { cargando: postulando, ejecutar: ejecutarPostulacion } = useCarga();
 
 const portal = ref(null);
 const periodo = ref('mes');
 const anio = new Date().getFullYear();
-const VACIO = { nombre: '', parroquia: '', correo: '', telefono: '', id_plan: null, mensaje: '', sitio_web: '' };
-const form = reactive({ ...VACIO });
-
 const proyecto = ref(false);
+const moduloAbierto = ref(null);
+const cotizacion = ref(null);
+const promocion = ref(null);
+const diocesis = ref([]);
+const sedeEscrita = ref('');
+const eleccion = reactive({ parroquias: 1, templos: 1, usuarios: 3, modulos: [] });
+const VACIO = { nombre: '', correo: '', telefono: '', id_pais: null, id_circunscripcion: null, sedes: [], escritas: [], mensaje: '', sitio_web: '' };
+const form = reactive({ ...VACIO, sedes: [], escritas: [] });
+const COLAB_VACIO = { tipo: null, rubros: [], nombres: '', apellidos: '', negocio: '', correo: '', celular: '', id_territorio: null, descripcion: '', sitio_web: '' };
+const colab = reactive({ ...COLAB_VACIO, rubros: [] });
+const cv = ref(null);
+const entradaCv = ref(null);
 
 const config = computed(() => portal.value?.configuracion ?? {});
-const opcionesPlan = computed(() => portal.value?.planes ?? []);
+const adicionales = computed(() => (portal.value?.modulos ?? []).filter((m) => !m.incluido_base));
+const esProfesional = computed(() => (portal.value?.colaboradores.tipos ?? []).find((x) => x.id === colab.tipo)?.codigo === 'PROFESIONAL');
 
-const entero = (v) => Number(v).toLocaleString('es-BO');
-const monto = (v) => Number(v).toLocaleString('es-BO', { minimumFractionDigits: Number.isInteger(Number(v)) ? 0 : 2 });
+const entero = (v) => Number(v ?? 0).toLocaleString('es-BO');
+const monto = (v) => Number(v ?? 0).toLocaleString('es-BO', { minimumFractionDigits: Number.isInteger(Number(v)) ? 0 : 2 });
+const unidad = (p) => (p.unidad === 'MESES' ? (p.cantidad === 1 ? 'mes' : 'meses') : (p.cantidad === 1 ? 'día' : 'días'));
 
-const limite = (n, uno, varios) => (n === null ? `${varios} ilimitados` : `${n} ${n === 1 ? uno : varios}`);
-
-const detalle = (p) => [
-  limite(p.limite_templos, 'templo', 'templos'),
-  limite(p.limite_capillas, 'capilla', 'capillas'),
-  limite(p.limite_usuarios, 'usuario', 'usuarios'),
-  p.incluye,
-];
-
-const elegirPlan = (id) => {
-  form.id_plan = id;
+const cambiar = (clave, n) => {
+  eleccion[clave] = Math.max(1, Math.min(500, eleccion[clave] + n));
 };
 
-const limpiar = () => Object.assign(form, VACIO);
+let retardo;
+watch(eleccion, () => {
+  clearTimeout(retardo);
+  retardo = setTimeout(async () => {
+    cotizacion.value = await api.post('/publico/cotizar', { ...eleccion }).catch(() => cotizacion.value);
+  }, 200);
+}, { deep: true });
+
+const cargarPromocion = async (id) => {
+  promocion.value = await api.get(`/publico/promocion?circunscripcion=${id}`).catch(() => null);
+};
+
+const cargarDiocesis = async () => {
+  form.id_circunscripcion = null;
+  form.sedes = [];
+  diocesis.value = form.id_pais ? (await api.get(`/publico/diocesis?pais=${form.id_pais}`)).datos : [];
+  if (form.id_pais) await cargarPromocion(form.id_pais);
+};
+
+const alElegirDiocesis = () => {
+  form.sedes = [];
+  if (form.id_circunscripcion) cargarPromocion(form.id_circunscripcion);
+};
+
+const buscarSede = async (texto) => (await api.get(`/publico/sedes?circunscripcion=${form.id_circunscripcion}&buscar=${encodeURIComponent(texto)}`)).datos;
+const buscarMunicipio = async (texto) => (await api.get(`/publico/territorios?buscar=${encodeURIComponent(texto)}`)).datos;
+
+// La cantidad del plan sigue a las parroquias que eligió, sin bajar de lo que ya pidió.
+const sincronizarParroquias = () => {
+  eleccion.parroquias = Math.max(1, form.sedes.length + form.escritas.length);
+};
+const agregarEscrita = () => {
+  const n = sedeEscrita.value.trim();
+  if (n.length >= 3 && !form.escritas.includes(n)) form.escritas.push(n);
+  sedeEscrita.value = '';
+  sincronizarParroquias();
+};
+const quitarEscrita = (i) => {
+  form.escritas.splice(i, 1);
+  sincronizarParroquias();
+};
+
+const limpiar = () => {
+  const pais = portal.value?.paises[0]?.id ?? null;
+  Object.assign(form, VACIO, { sedes: [], escritas: [], id_pais: pais });
+  sedeEscrita.value = '';
+  if (pais) cargarDiocesis();
+};
 
 const enviar = () => ejecutar(async () => {
-  const { mensaje } = await api.post('/publico/contacto', { ...form });
+  const { mensaje } = await api.post('/publico/contacto', {
+    nombre: form.nombre, correo: form.correo, telefono: form.telefono, mensaje: form.mensaje, sitio_web: form.sitio_web, id_circunscripcion: form.id_circunscripcion,
+    parroquias: [...form.sedes.map((id) => ({ id_sede: id })), ...form.escritas.map((nombre) => ({ nombre }))],
+    templos: eleccion.templos, usuarios: eleccion.usuarios, modulos: eleccion.modulos,
+  });
   toasts.exito(mensaje);
   limpiar();
+});
+
+const limpiarColab = () => {
+  Object.assign(colab, COLAB_VACIO, { rubros: [] });
+  cv.value = null;
+  if (entradaCv.value) entradaCv.value.value = '';
+};
+
+const postular = () => ejecutarPostulacion(async () => {
+  if (!cv.value) throw new ErrorApi(0, 'Suba su currículum en PDF');
+  if (cv.value.size > 5 * 1024 * 1024) throw new ErrorApi(0, 'El currículum debe pesar hasta 5 MB');
+  const { mensaje, id, token } = await api.post('/publico/colaboradores', { ...colab });
+  await subirArchivo(`/publico/colaboradores/${id}/cv`, cv.value, { tipo: 'application/pdf', headers: { 'X-Token': token } });
+  toasts.exito(mensaje);
+  limpiarColab();
 });
 
 onMounted(async () => {
   try {
     portal.value = await api.get('/publico/portal');
+    eleccion.parroquias = portal.value.plan.incluye_parroquias;
+    eleccion.templos = portal.value.plan.incluye_templos;
+    eleccion.usuarios = portal.value.plan.incluye_usuarios;
+    cotizacion.value = await api.post('/publico/cotizar', { ...eleccion });
+    form.id_pais = portal.value.paises[0]?.id ?? null;
+    if (form.id_pais) await cargarDiocesis();
   } catch (e) {
     toasts.error(e.message);
   }

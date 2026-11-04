@@ -1,7 +1,11 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { Router } from 'express';
+import { env } from '../config/env.js';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereRolEmpresa } from '../middlewares/autenticar.js';
 import { enviarBienvenida } from '../utils/correo.js';
+import { ErrorApi } from '../utils/ErrorApi.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
 
 export const rutas = Router();
@@ -29,6 +33,35 @@ rutas.get('/escalas', async (req, res) => {
 
 rutas.post('/escalas', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_escala', req.body)));
+});
+
+rutas.get('/planes', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_admin_planes() AS datos'));
+  res.json(fila.datos);
+});
+
+rutas.post('/planes', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_plan', req.body)));
+});
+
+rutas.post('/promociones', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_promocion', req.body)));
+});
+
+rutas.get('/colaboradores', async (req, res) => {
+  res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM empresa.f_listar_colaboradores()')) });
+});
+
+rutas.post('/colaboradores', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_colaborador', req.body)));
+});
+
+rutas.get('/colaboradores/:id/cv', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_cv_colaborador($1) AS archivo', [Number(req.params.id) || 0]));
+  if (!fila.archivo) throw new ErrorApi(404, 'No tiene currículum');
+  const bytes = await readFile(path.join(env.archivosDir, 'colaboradores', path.basename(fila.archivo)));
+  res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline; filename="curriculum.pdf"', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.send(bytes);
 });
 
 rutas.get('/configuracion', async (req, res) => {

@@ -76,7 +76,7 @@
         <PcSelectClasificador v-model="formGrupo.dia_semana" grupo="DIA_SEMANA" etiqueta="Día" />
         <PcInput v-model="formGrupo.hora" etiqueta="Hora" tipo="time" />
       </div>
-      <PcInput v-model="formGrupo.lugar" etiqueta="Lugar" />
+      <PcSelectTemplo v-model:id-templo="formGrupo.id_templo" v-model:lugar="formGrupo.lugar" etiqueta-otro="Otro lugar o ambiente" />
       <PcSelect v-model="formGrupo.responsables" etiqueta="Responsables" :opciones="parametros.usuarios ?? []" multiple ayuda="Usuarios de la parroquia" />
       <p class="text-sm text-suave">Con un día elegido se crean las sesiones de cada semana hasta el cierre. Al cambiar el día se rehacen las que aún no tienen lista.</p>
     </form>
@@ -127,7 +127,6 @@
   <PcDialog v-model="dialogoInscripcion" titulo="Inscribir">
     <form id="form-inscripcion" class="space-y-4" @submit.prevent="inscribir">
       <PcPersonaPicker v-model="formInscripcion.id_persona" etiqueta="Persona" />
-      <RouterLink to="/feligreses/nuevo" target="_blank" class="inline-block text-sm text-acento hover:underline">¿No está registrada? Registrar feligrés</RouterLink>
       <PcSelect v-model="formInscripcion.id_grupo" etiqueta="Grupo" :opciones="opcionesGrupos" :buscable="false" requerido />
     </form>
     <template #pie>
@@ -165,7 +164,7 @@ const dialogoSesion = ref(false);
 const dialogoLista = ref(false);
 const dialogoInscripcion = ref(false);
 const formCurso = reactive({});
-const GRUPO_VACIO = { id_grupo: null, nombre: '', dia_semana: null, hora: '', lugar: '', responsables: [] };
+const GRUPO_VACIO = { id_grupo: null, nombre: '', dia_semana: null, hora: '', lugar: '', id_templo: null, responsables: [] };
 const formGrupo = reactive({ ...GRUPO_VACIO });
 const formSesion = reactive({ fecha: '', tema: '' });
 const formInscripcion = reactive({ id_persona: null, id_grupo: null });
@@ -224,7 +223,7 @@ const guardarCurso = () => ejecutarGuardado(async () => {
 const limpiarGrupo = () => Object.assign(formGrupo, GRUPO_VACIO, { id_grupo: formGrupo.id_grupo });
 const abrirGrupo = (g) => {
   Object.assign(formGrupo, GRUPO_VACIO, g ? {
-    id_grupo: g.id_grupo, nombre: g.nombre, dia_semana: g.dia_semana, hora: g.hora?.slice(0, 5) ?? '', lugar: g.lugar ?? '', responsables: g.responsables.map((r) => r.id),
+    id_grupo: g.id_grupo, nombre: g.nombre, dia_semana: g.dia_semana, hora: g.hora?.slice(0, 5) ?? '', lugar: g.lugar ?? '', id_templo: g.id_templo, responsables: g.responsables.map((r) => r.id),
   } : { nombre: `Grupo ${(curso.value.grupos.length ?? 0) + 1}` });
   dialogoGrupo.value = true;
 };

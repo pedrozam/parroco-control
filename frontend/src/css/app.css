@@ -7,36 +7,36 @@
 /* Todo color se define como token. El oscuro es el modo principal; el claro sólo redefine tokens. */
 :root {
   color-scheme: dark;
-  --pc-fondo: #0f0e0d;
-  --pc-superficie: #181614;
-  --pc-elevada: #211e1b;
-  --pc-hover: #2a2622;
-  --pc-borde: #332e29;
-  --pc-texto: #eeeae4;
-  --pc-suave: #a89f94;
-  --pc-acento: #d9b36c;
-  --pc-acento-fuerte: #e8c98c;
-  --pc-sobre-acento: #1a1408;
+  --pc-fondo: #0b0e10;
+  --pc-superficie: #13171a;
+  --pc-elevada: #1b2024;
+  --pc-hover: #242b30;
+  --pc-borde: #2c343a;
+  --pc-texto: #e8f0f3;
+  --pc-suave: #98a7af;
+  --pc-acento: #5fe0f5;
+  --pc-acento-fuerte: #9becfa;
+  --pc-sobre-acento: #03232a;
   --pc-exito: #7fc29b;
-  --pc-alerta: #e0b25c;
+  --pc-alerta: #f4a261;
   --pc-peligro: #ec8d84;
   --pc-info: #8fb8e0;
 }
 
 :root[data-tema='claro'] {
   color-scheme: light;
-  --pc-fondo: #f6f3ee;
+  --pc-fondo: #f2f7f9;
   --pc-superficie: #ffffff;
-  --pc-elevada: #fbf9f6;
-  --pc-hover: #efe9e1;
-  --pc-borde: #ddd5ca;
-  --pc-texto: #24201b;
-  --pc-suave: #6b6256;
-  --pc-acento: #8a6423;
-  --pc-acento-fuerte: #6f4f19;
+  --pc-elevada: #f8fbfc;
+  --pc-hover: #e4eef2;
+  --pc-borde: #d0dde3;
+  --pc-texto: #15232a;
+  --pc-suave: #566870;
+  --pc-acento: #0a7c92;
+  --pc-acento-fuerte: #075f70;
   --pc-sobre-acento: #ffffff;
   --pc-exito: #24754c;
-  --pc-alerta: #8f6410;
+  --pc-alerta: #b4530f;
   --pc-peligro: #b53a2f;
   --pc-info: #2c639b;
 }
@@ -87,5 +87,11 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  body:has([data-pc-dialogo]) #app {
+    display: none;
   }
 }

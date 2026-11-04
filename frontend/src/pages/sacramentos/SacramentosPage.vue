@@ -31,10 +31,13 @@
     <PcBoton v-if="pagina > 0" variante="secundario" icono="chevron_left" @click="irA(pagina - 1)">Anterior</PcBoton>
     <PcBoton v-if="hayMas" variante="secundario" icono="chevron_right" @click="irA(pagina + 1)">Siguiente</PcBoton>
   </div>
+
+  <RouterView />
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 
@@ -49,6 +52,7 @@ const columnas = [
 const VACIO = { buscar: '', tipo: null, desde: '', hasta: '' };
 const boton = 'inline-flex min-h-11 items-center gap-2 rounded-xl bg-acento px-4 text-sm font-semibold text-sobre-acento transition hover:bg-acento-fuerte';
 
+const route = useRoute();
 const { cargando, ejecutar } = useCarga();
 const filtro = reactive({ ...VACIO });
 const registros = ref([]);
@@ -77,6 +81,10 @@ const limpiar = () => {
   Object.assign(filtro, VACIO);
   irA(0);
 };
+
+watch(() => route.params.id, (id, anterior) => {
+  if (anterior && !id) cargar();
+});
 
 onMounted(() => ejecutar(async () => {
   const [p, t] = await Promise.all([api.get('/sacramentos/parametros'), api.get('/parametricas/clasificador/TIPO_SACRAMENTO')]);

@@ -1,5 +1,5 @@
 <template>
-  <PcPageHeader titulo="Transcribir" :descripcion="actual ? `${actual.tipo_nombre} · ${actual.descripcion}` : 'Partidas de los trabajos asignados'" />
+  <PcPageHeader titulo="Transcribir" :descripcion="actual ? `${actual.tipo_nombre} · ${actual.libros.map((l) => `Libro ${l.numero}`).join(', ')}` : 'Partidas de los trabajos asignados'" />
 
   <PcSkeleton v-if="!listo" class="h-64" />
   <PcEmptyState v-else-if="!trabajos.length" icono="edit_note" titulo="No tiene trabajos en curso en esta parroquia" />
@@ -11,7 +11,13 @@
         :class="vista === v.id ? 'bg-acento text-sobre-acento' : 'text-suave hover:bg-hover'" @click="vista = v.id">{{ v.nombre }}</button>
     </div>
 
-    <form v-if="vista === 'linea'" class="space-y-6" @submit.prevent="guardar(false)">
+    <section v-if="vista === 'linea'" class="space-y-3 rounded-2xl border border-borde bg-superficie p-4">
+      <p class="text-sm text-suave">Cargue las partidas una por una. El formulario queda abierto para seguir con la siguiente.</p>
+      <PcBoton icono="edit_note" @click="dialogoPartida = true">Transcribir partida</PcBoton>
+    </section>
+
+    <PcDialog v-model="dialogoPartida" titulo="Transcribir partida" :descripcion="actual ? actual.tipo_nombre : null" ancho="completo" formulario>
+      <form id="form-partida" class="space-y-6" @submit.prevent="guardar(false)">
       <section v-for="g in grupos" :key="g.titulo" class="space-y-3">
         <h2 class="text-lg font-semibold">{{ g.titulo }}</h2>
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -22,14 +28,23 @@
           </template>
         </div>
       </section>
-      <div class="sticky bottom-20 flex flex-col-reverse gap-2 rounded-2xl border border-borde bg-superficie/95 p-3 backdrop-blur sm:flex-row sm:items-center lg:bottom-4">
+      <p class="text-sm text-suave">Padres, padrinos y testigos se registran como feligreses al guardar. Se conservan libro, folio y lugar para la siguiente partida.</p>
+      </form>
+      <template #pie>
         <PcBotonLimpiar class="sm:mr-auto" @click="limpiar(true)" />
-        <span class="text-sm text-suave">Al guardar se conservan libro, folio y lugar para la siguiente partida.</span>
-        <PcBoton tipo="submit" icono="save" :cargando="guardando">Guardar partida</PcBoton>
-      </div>
-    </form>
+        <PcBoton variante="secundario" @click="dialogoPartida = false">Cerrar</PcBoton>
+        <PcBoton tipo="submit" form="form-partida" icono="save" :cargando="guardando">Guardar partida</PcBoton>
+      </template>
+      <PcDialog v-model="repetida" titulo="Partida repetida">
+        <p class="text-suave">{{ mensajeRepetida }}. En libros antiguos a veces ocurre. ¿Desea registrarla igual?</p>
+        <template #pie>
+          <PcBoton variante="secundario" @click="repetida = false">Volver</PcBoton>
+          <PcBoton variante="peligro" :cargando="guardando" @click="guardar(true)">Registrar igual</PcBoton>
+        </template>
+      </PcDialog>
+    </PcDialog>
 
-    <section v-else class="space-y-4 rounded-2xl border border-borde bg-superficie p-4">
+    <section v-if="vista === 'excel'" class="space-y-4 rounded-2xl border border-borde bg-superficie p-4">
       <PcBoton variante="secundario" icono="download" @click="descargarArchivo(`/transcripcion/${idTrabajo}/plantilla`, 'plantilla.xlsx')">Descargar plantilla</PcBoton>
       <label class="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-borde bg-elevada p-4 text-center text-sm hover:bg-hover">
         <PcIcono nombre="upload_file" :tamano="28" class="text-acento" />
@@ -59,14 +74,6 @@
       </PcTable>
     </section>
   </div>
-
-  <PcDialog v-model="repetida" titulo="Partida repetida">
-    <p class="text-suave">{{ mensajeRepetida }}. En libros antiguos a veces ocurre. ¿Desea registrarla igual?</p>
-    <template #pie>
-      <PcBoton variante="secundario" @click="repetida = false">Volver</PcBoton>
-      <PcBoton variante="peligro" :cargando="guardando" @click="guardar(true)">Registrar igual</PcBoton>
-    </template>
-  </PcDialog>
 </template>
 
 <script setup>
@@ -96,6 +103,7 @@ const definicion = ref([]);
 const fila = ref({});
 const registros = ref([]);
 const vista = ref('linea');
+const dialogoPartida = ref(false);
 const repetida = ref(false);
 const mensajeRepetida = ref('');
 const archivo = ref(null);
@@ -104,7 +112,7 @@ const repetidas = ref(false);
 const resultado = ref(null);
 
 const actual = computed(() => trabajos.value.find((t) => t.id_trabajo === idTrabajo.value) ?? null);
-const opcionesTrabajos = computed(() => trabajos.value.map((t) => ({ id: t.id_trabajo, nombre: `${t.tipo_nombre} · ${t.descripcion}` })));
+const opcionesTrabajos = computed(() => trabajos.value.map((t) => ({ id: t.id_trabajo, nombre: `${t.tipo_nombre} · ${t.libros.map((l) => `Libro ${l.numero}`).join(', ')}` })));
 
 // Agrupa las columnas de la plantilla: datos de la partida, cada persona, participantes y datos del certificado.
 const grupos = computed(() => {

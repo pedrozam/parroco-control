@@ -1,5 +1,5 @@
 <template>
-  <PcPageHeader titulo="Posibles duplicados" descripcion="Personas registradas con un número de documento que ya existía" />
+  <PcPageHeader titulo="Posibles duplicados" descripcion="Personas con un número de documento o un nombre que ya existía" />
 
   <PcTable :columnas="columnas" :filas="alertas" clave="id_alerta" :cargando="cargando" icono-vacio="task_alt" texto-vacio="No hay duplicados por revisar">
     <template #persona="{ fila }">
@@ -10,6 +10,7 @@
       <RouterLink :to="`/feligreses/${fila.id_coincidente}`" class="font-medium text-acento hover:underline">{{ fila.coincidente }}</RouterLink>
       <span class="block text-xs text-suave">{{ fila.parroquia_coincidente }}</span>
     </template>
+    <template #motivo="{ fila }">{{ fila.motivo === 'NOMBRE' ? 'Mismo nombre' : 'Mismo documento' }}</template>
     <template #fecha="{ fila }">{{ new Date(fila.fecha_creado).toLocaleDateString('es-BO') }}</template>
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
     <template #acciones="{ fila }">
@@ -53,6 +54,7 @@ import { useToasts } from '@/stores/toasts';
 const columnas = [
   { campo: 'persona', titulo: 'Persona' },
   { campo: 'coincidente', titulo: 'Coincide con' },
+  { campo: 'motivo', titulo: 'Por' },
   { campo: 'fecha', titulo: 'Fecha' },
   { campo: 'estado', titulo: 'Estado' },
 ];

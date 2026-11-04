@@ -6,7 +6,7 @@
   <PcTable :columnas="columnas" :filas="trabajos" clave="id_trabajo" :cargando="cargando" icono-vacio="history_edu" texto-vacio="Todavía no pidió transcripciones">
     <template #descripcion="{ fila }">
       <p class="font-medium">{{ fila.tipo_nombre }}</p>
-      <p class="text-sm text-suave">{{ fila.descripcion }}</p>
+      <p class="text-sm text-suave">{{ textoLibros(fila) }}{{ fila.descripcion ? ` · ${fila.descripcion}` : '' }}</p>
     </template>
     <template #avance="{ fila }">{{ fila.transcritos }} de {{ fila.registros_estimados }}</template>
     <template #monto="{ fila }">
@@ -20,8 +20,10 @@
 
   <PcDialog v-model="dialogo" titulo="Solicitar transcripción">
     <form id="form-transcripcion" class="space-y-4" @submit.prevent="solicitar">
-      <PcSelect v-model="form.tipo" etiqueta="Sacramento" :opciones="parametros.tipos ?? []" :buscable="false" requerido />
-      <PcTextarea v-model="form.descripcion" etiqueta="Libros a transcribir" :filas="2" requerido />
+      <PcSelect v-model="form.tipo" etiqueta="Sacramento" :opciones="parametros.tipos ?? []" :buscable="false" requerido @elegir="cargarLibros" />
+      <PcSelect v-model="form.libros" etiqueta="Libros a transcribir" :opciones="libros" multiple :buscable="false" requerido ayuda="Elija uno o varios" />
+      <p v-if="form.tipo && !libros.length" class="text-sm text-alerta">Este sacramento no tiene libros. <RouterLink to="/sacramentos/libros" class="underline">Créelos primero en Libros.</RouterLink></p>
+      <PcTextarea v-model="form.descripcion" etiqueta="Observaciones" :filas="2" />
       <PcInput v-model="form.registros_estimados" etiqueta="Registros aproximados" tipo="number" ayuda="Cuántas partidas tienen esos libros" requerido @update:model-value="cotizar" />
       <div class="rounded-xl border border-borde bg-elevada p-3 text-sm">
         <p v-if="cotizacion" class="font-semibold">Cotización: Bs {{ bs(cotizacion.monto) }} <span class="font-normal text-suave">(Bs {{ bs(cotizacion.precio) }} por registro)</span></p>
@@ -58,7 +60,7 @@ const columnas = [
   { campo: 'operadores', titulo: 'Operadores' },
   { campo: 'estado', titulo: 'Estado' },
 ];
-const VACIO = { tipo: null, descripcion: '', registros_estimados: '' };
+const VACIO = { tipo: null, libros: [], descripcion: '', registros_estimados: '' };
 
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();
@@ -71,6 +73,12 @@ const dialogoMotivo = ref(false);
 const form = reactive({ ...VACIO });
 const cotizacion = ref(null);
 const motivo = ref('');
+const libros = ref([]);
+const textoLibros = (f) => `Libros ${f.libros.map((l) => l.numero).join(', ')}`;
+const cargarLibros = async () => {
+  form.libros = [];
+  libros.value = form.tipo ? (await api.get(`/sacramentos/libros?tipo=${form.tipo}`)).datos.map((l) => ({ id: l.id, nombre: l.nombre })) : [];
+};
 const actual = ref(null);
 
 const bs = (v) => Number(v).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -92,7 +100,7 @@ const cotizar = () => {
   temporizador = setTimeout(async () => { cotizacion.value = await api.get(`/transcripcion/cotizar?registros=${n}`).catch(() => null); }, 300);
 };
 
-const limpiar = () => { Object.assign(form, VACIO); cotizacion.value = null; };
+const limpiar = () => { Object.assign(form, VACIO, { libros: [] }); libros.value = []; cotizacion.value = null; };
 const abrir = () => { limpiar(); dialogo.value = true; };
 
 const enviar = (datos) => ejecutarGuardado(async () => {

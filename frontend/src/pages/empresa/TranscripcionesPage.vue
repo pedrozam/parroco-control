@@ -11,7 +11,7 @@
   <PcTable v-if="vista === 'trabajos'" :columnas="columnasTrabajos" :filas="trabajos" clave="id_trabajo" :cargando="cargando" icono-vacio="history_edu" texto-vacio="No hay trabajos">
     <template #parroquia="{ fila }">
       <p class="font-medium">{{ fila.parroquia }}</p>
-      <p class="text-sm text-suave">{{ fila.tipo_nombre }} · {{ fila.descripcion }}</p>
+      <p class="text-sm text-suave">{{ fila.tipo_nombre }} · {{ fila.libros.map((l) => `Libro ${l.numero}`).join(', ') }}{{ fila.descripcion ? ` · ${fila.descripcion}` : '' }}</p>
     </template>
     <template #avance="{ fila }">{{ fila.transcritos }} de {{ fila.registros_estimados }}</template>
     <template #monto="{ fila }">Bs {{ bs(fila.monto_final ?? fila.monto_cotizado) }}<span v-if="fila.monto_final === null" class="text-suave"> cotizado</span></template>
@@ -42,7 +42,7 @@
   </div>
 
   <PcDialog v-model="dialogoAsignar" titulo="Asignar operadores">
-    <p class="mb-3 text-sm text-suave">{{ actual?.parroquia }} · {{ actual?.descripcion }}</p>
+    <p class="mb-3 text-sm text-suave">{{ actual?.parroquia }} · {{ (actual?.libros ?? []).map((l) => `Libro ${l.numero}`).join(', ') }}</p>
     <PcSelect v-model="seleccion" etiqueta="Operadores" :opciones="parametros.operadores ?? []" multiple mostrar-descripcion requerido />
     <p class="mt-3 text-sm text-suave">Los operadores pueden trabajar en varias parroquias a la vez. Mientras el trabajo esté en proceso tendrán acceso sólo para transcribir en esta parroquia.</p>
     <template #pie>

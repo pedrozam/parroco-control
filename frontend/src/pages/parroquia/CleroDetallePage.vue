@@ -4,20 +4,12 @@
   <PcSkeleton v-if="!clero" class="h-96" />
   <div v-else class="max-w-4xl space-y-8">
     <template v-if="clero.puede_estipendio">
-      <section class="space-y-4 rounded-2xl border border-borde bg-superficie p-4">
-        <h2 class="text-lg font-semibold">Estipendio</h2>
-        <PcSelect v-model="estipendio.modalidad" etiqueta="Modalidad" :opciones="MODALIDADES" :buscable="false" requerido />
-        <div class="grid gap-4 sm:grid-cols-3">
-          <PcInput v-if="['MENSUAL', 'MIXTO'].includes(estipendio.modalidad)" v-model="estipendio.monto_mensual" etiqueta="Mensual (Bs)" tipo="number" />
-          <template v-if="['SERVICIO', 'MIXTO'].includes(estipendio.modalidad)">
-            <PcInput v-model="estipendio.monto_misa" etiqueta="Por misa (Bs)" tipo="number" />
-            <PcInput v-model="estipendio.monto_sacramento" etiqueta="Por sacramento (Bs)" tipo="number" />
-          </template>
+      <section class="space-y-3 rounded-2xl border border-borde bg-superficie p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-lg font-semibold">Estipendio</h2>
+          <PcBoton variante="secundario" icono="edit" @click="abrirEstipendio">Configurar</PcBoton>
         </div>
-        <div class="flex gap-2">
-          <PcBotonLimpiar @click="llenarEstipendio" />
-          <PcBoton icono="save" :cargando="guardando" @click="guardarEstipendio">Guardar</PcBoton>
-        </div>
+        <p class="text-sm text-suave">{{ resumenEstipendio }}</p>
       </section>
 
       <section class="space-y-4 rounded-2xl border border-borde bg-superficie p-4">
@@ -65,6 +57,22 @@
       </ul>
     </section>
   </div>
+
+  <PcDialog v-model="dialogoEstipendio" titulo="Configurar estipendio">
+    <form id="form-estipendio" class="space-y-4" @submit.prevent="guardarEstipendio">
+      <PcSelect v-model="estipendio.modalidad" etiqueta="Modalidad" :opciones="MODALIDADES" :buscable="false" requerido />
+      <PcInput v-if="['MENSUAL', 'MIXTO'].includes(estipendio.modalidad)" v-model="estipendio.monto_mensual" etiqueta="Mensual (Bs)" tipo="number" />
+      <template v-if="['SERVICIO', 'MIXTO'].includes(estipendio.modalidad)">
+        <PcInput v-model="estipendio.monto_misa" etiqueta="Por misa (Bs)" tipo="number" />
+        <PcInput v-model="estipendio.monto_sacramento" etiqueta="Por sacramento (Bs)" tipo="number" />
+      </template>
+    </form>
+    <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="llenarEstipendio" />
+      <PcBoton variante="secundario" @click="dialogoEstipendio = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-estipendio" icono="save" :cargando="guardando">Guardar</PcBoton>
+    </template>
+  </PcDialog>
 
   <PcDialog v-model="dialogoPago" titulo="Registrar pago">
     <form id="form-pago" class="space-y-4" @submit.prevent="registrarPago">
@@ -123,6 +131,7 @@ const liquidacion = ref({});
 const estipendio = reactive({ modalidad: 'NINGUNO', monto_mensual: '', monto_misa: '', monto_sacramento: '' });
 const periodo = ref('');
 const dialogoPago = ref(false);
+const dialogoEstipendio = ref(false);
 const dialogoAnular = ref(false);
 const pago = reactive({ periodo: '', fecha_pago: '', observacion: '', lineas: [] });
 const motivo = ref('');
@@ -165,9 +174,19 @@ const cargar = async () => {
   }
 };
 
+const abrirEstipendio = () => { llenarEstipendio(); dialogoEstipendio.value = true; };
+const resumenEstipendio = computed(() => {
+  const e = clero.value?.estipendio;
+  const partes = [];
+  if (['MENSUAL', 'MIXTO'].includes(e?.modalidad)) partes.push(`Bs ${bs(e.monto_mensual ?? 0)} al mes`);
+  if (['SERVICIO', 'MIXTO'].includes(e?.modalidad)) partes.push(`Bs ${bs(e.monto_misa ?? 0)} por misa`, `Bs ${bs(e.monto_sacramento ?? 0)} por sacramento`);
+  return partes.join(' · ') || 'Sin estipendio configurado.';
+});
+
 const guardarEstipendio = () => ejecutarGuardado(async () => {
   const { mensaje } = await api.post('/parroquia/clero/estipendio', { ...estipendio, id_clero: id.value, transaccion: 'EDITAR_ESTIPENDIO' });
   toasts.exito(mensaje);
+  dialogoEstipendio.value = false;
   await cargar();
 });
 

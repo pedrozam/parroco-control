@@ -32,11 +32,13 @@
       <PcBoton variante="peligro" :cargando="guardando" @click="confirmar">Confirmar</PcBoton>
     </template>
   </PcDialog>
+
+  <RouterView />
 </template>
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useSesion } from '@/stores/sesion';
@@ -50,6 +52,7 @@ const BASE = [
 ];
 
 const sesion = useSesion();
+const route = useRoute();
 const router = useRouter();
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();
@@ -106,6 +109,10 @@ const confirmar = () => ejecutarGuardado(async () => {
 watch(buscar, () => {
   clearTimeout(temporizador);
   temporizador = setTimeout(() => irA(0), 300);
+});
+
+watch(() => route.params.id, (id, anterior) => {
+  if (anterior && !id) cargar();
 });
 
 onMounted(cargar);

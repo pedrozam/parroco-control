@@ -2,6 +2,7 @@
   <PcPageHeader titulo="Solicitudes" descripcion="Personas interesadas desde el sitio público" />
 
   <PcTable :columnas="columnas" :filas="solicitudes" clave="id_solicitud" :cargando="cargando" icono-vacio="mail" texto-vacio="Todavía no hay solicitudes">
+    <template #donde="{ fila }">{{ fila.parroquia }}<span v-if="fila.diocesis" class="block text-suave">{{ fila.diocesis }}</span></template>
     <template #contacto="{ fila }">{{ fila.correo }}<span v-if="fila.telefono" class="block text-suave">{{ fila.telefono }}</span></template>
     <template #fecha="{ fila }">{{ new Date(fila.fecha_solicitud).toLocaleDateString('es-BO') }}</template>
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
@@ -17,7 +18,7 @@ import { useToasts } from '@/stores/toasts';
 
 const columnas = [
   { campo: 'nombre', titulo: 'Nombre' },
-  { campo: 'parroquia', titulo: 'Parroquia' },
+  { campo: 'donde', titulo: 'Parroquias' },
   { campo: 'contacto', titulo: 'Contacto' },
   { campo: 'plan', titulo: 'Plan' },
   { campo: 'mensaje', titulo: 'Mensaje' },

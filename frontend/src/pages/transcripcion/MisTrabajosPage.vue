@@ -8,7 +8,7 @@
       <div class="flex items-start justify-between gap-2">
         <div>
           <h2 class="font-semibold">{{ t.parroquia }}</h2>
-          <p class="text-sm text-suave">{{ t.tipo_nombre }} · {{ t.descripcion }}</p>
+          <p class="text-sm text-suave">{{ t.tipo_nombre }} · {{ t.libros.map((l) => `Libro ${l.numero}`).join(', ') }}{{ t.descripcion ? ` · ${t.descripcion}` : '' }}</p>
         </div>
         <PcEstadoBadge :texto="t.estado_descripcion" :tono="t.estado_tono" />
       </div>

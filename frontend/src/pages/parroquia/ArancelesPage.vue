@@ -10,9 +10,14 @@
   <PcTable :columnas="columnas" :filas="aranceles" clave="concepto" :cargando="cargando" icono-vacio="payments" texto-vacio="Todavía no hay conceptos">
     <template #nombre="{ fila }">{{ fila.nombre }}<span v-if="fila.nota" class="block text-xs text-suave">{{ fila.nota }}</span></template>
     <template #monto_escala="{ fila }">{{ dinero(fila.monto_escala) }}</template>
-    <template #monto="{ fila }">{{ dinero(fila.monto) }}</template>
+    <template #monto="{ fila }">{{ noCobra(fila) ? 'No se cobra' : dinero(fila.monto) }}</template>
     <template #origen="{ fila }"><PcEstadoBadge :texto="origen(fila).texto" :tono="origen(fila).tono" /></template>
-    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" /></template>
+    <template #acciones="{ fila }">
+      <div class="flex flex-wrap justify-end gap-2">
+        <PcBoton v-if="fila.acciones.length && !noCobra(fila)" variante="secundario" icono="money_off" :cargando="guardando" @click="enviar({ transaccion: 'EDITAR_ARANCEL', concepto: fila.concepto, monto: '0' })">No se cobra</PcBoton>
+        <PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" />
+      </div>
+    </template>
   </PcTable>
 
   <PcDialog v-model="dialogo" :titulo="editando?.nombre ?? ''">
@@ -51,13 +56,14 @@ const dialogo = ref(false);
 const editando = ref(null);
 const monto = ref('');
 
+const noCobra = (f) => f.monto !== null && Number(f.monto) === 0;
 const dinero = (v) => (v === null || v === undefined ? '—' : `Bs ${Number(v).toLocaleString('es-BO')}`);
 const hayEscala = computed(() => aranceles.value.some((a) => a.monto_escala !== null));
 const pendientes = computed(() => aranceles.value.filter((a) => a.diferente).length);
 
 const origen = (f) => {
   if (f.propio) return { texto: 'Propio', tono: 'info' };
-  if (f.monto === null) return { texto: 'Sin definir', tono: 'neutro' };
+  if (f.monto === null) return { texto: 'Sin definir: no se puede cobrar', tono: 'alerta' };
   return f.diferente ? { texto: 'Desactualizado', tono: 'alerta' } : { texto: 'Escala', tono: 'exito' };
 };
 

@@ -29,21 +29,7 @@
         <PcEstadoBadge :texto="fichaGuardada?.visible ? 'Visible' : 'Oculta'" :tono="fichaGuardada?.visible ? 'exito' : 'neutro'" />
       </div>
       <p class="text-sm text-suave">Si la hace visible, otras parroquias que usan el sistema podrán invitarlo a colaborar. Usted decide cada invitación; colaborar no da acceso a los datos de su parroquia.</p>
-      <div class="grid gap-4 sm:grid-cols-2">
-        <PcInput v-model="ficha.nombres" etiqueta="Nombres" requerido />
-        <PcInput v-model="ficha.apellidos" etiqueta="Apellidos" requerido />
-      </div>
-      <div class="grid gap-4 sm:grid-cols-2">
-        <PcSelectClasificador v-model="ficha.tipo" grupo="TIPO_CLERO" etiqueta="Es" requerido />
-        <PcInput v-model="ficha.celular" etiqueta="Celular" tipo="tel" />
-      </div>
-      <PcSelectCircunscripcion v-model="ficha.id_circunscripcion" etiqueta="Jurisdicción" />
-      <PcInput v-model="ficha.parroquia_texto" etiqueta="Parroquia donde trabaja" />
-      <label class="flex min-h-11 items-center gap-3 font-medium"><input v-model="ficha.visible" type="checkbox" class="size-5 accent-acento" />Aparecer en el directorio</label>
-      <div class="flex gap-2">
-        <PcBotonLimpiar @click="ficha = { ...fichaGuardada }" />
-        <PcBoton icono="save" :cargando="guardando" @click="guardarFicha">Guardar</PcBoton>
-      </div>
+      <PcBoton variante="secundario" icono="edit" @click="abrirFicha">Editar mi ficha</PcBoton>
     </section>
     <p v-else class="text-sm text-suave">Para tener ficha en el directorio, el párroco debe vincular su usuario con su registro en Clero.</p>
 
@@ -59,6 +45,27 @@
       <RouterLink to="/agenda" class="inline-block text-sm text-acento hover:underline">Ver mi agenda en todas las parroquias</RouterLink>
     </section>
   </div>
+
+  <PcDialog v-if="ficha" v-model="dialogoFicha" titulo="Mi ficha en el directorio" ancho="amplio" formulario>
+    <form id="form-ficha" class="space-y-4" @submit.prevent="guardarFicha">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <PcInput v-model="ficha.nombres" etiqueta="Nombres" requerido />
+        <PcInput v-model="ficha.apellidos" etiqueta="Apellidos" requerido />
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <PcSelectClasificador v-model="ficha.tipo" grupo="TIPO_CLERO" etiqueta="Es" requerido />
+        <PcInput v-model="ficha.celular" etiqueta="Celular" tipo="tel" />
+      </div>
+      <PcSelectCircunscripcion v-model="ficha.id_circunscripcion" etiqueta="Jurisdicción" />
+      <PcSelectSede v-model="ficha.parroquia_texto" etiqueta="Parroquia donde trabaja" />
+      <label class="flex min-h-11 items-center gap-3 font-medium"><input v-model="ficha.visible" type="checkbox" class="size-5 accent-acento" />Aparecer en el directorio</label>
+    </form>
+    <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="ficha = { ...fichaGuardada }" />
+      <PcBoton variante="secundario" @click="dialogoFicha = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-ficha" icono="save" :cargando="guardando">Guardar</PcBoton>
+    </template>
+  </PcDialog>
 </template>
 
 <script setup>
@@ -74,6 +81,8 @@ const { cargando: guardando, ejecutar: ejecutarGuardado } = useCarga();
 const listo = ref(false);
 const ficha = ref(null);
 const fichaGuardada = ref(null);
+const dialogoFicha = ref(false);
+const abrirFicha = () => { ficha.value = { ...fichaGuardada.value }; dialogoFicha.value = true; };
 const invitaciones = ref([]);
 const parroquias = ref([]);
 
@@ -91,6 +100,7 @@ const cargar = async () => {
 const guardarFicha = () => ejecutarGuardado(async () => {
   const { mensaje } = await api.post('/colaboraciones/ficha', ficha.value);
   toasts.exito(mensaje);
+  dialogoFicha.value = false;
   await cargar();
 });
 

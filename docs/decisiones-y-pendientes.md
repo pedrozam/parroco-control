@@ -1,5 +1,52 @@
 # Decisiones y pendientes
 
+## Ajustes acordados antes de la Fase 7
+
+- Seleccionar en vez de escribir: si un dato existe en otro módulo se elige. Confirmados: lugar de sacramento y de
+  grupo de catequesis (templos), firmante de certificado (clero), parroquia de origen de un sacerdote (directorio de
+  sedes) y solicitante de intención o certificado (feligreses). En todos queda "Otro" si el dato no existe.
+- Transcripción: el párroco elige libros existentes al solicitar y el operador sólo usa ésos. Ningún Excel crea libros.
+- Cobros: el monto sale del arancel y está cerrado. Un concepto puede marcarse "no se cobra"; sin monto ni esa marca no
+  se registra el cobro. Secretaría pide un ajuste con motivo y el párroco lo aprueba dentro del sistema, sin correo.
+- Recibos: talonarios preimpresos con rango, número sugerido y editable dentro del rango, y automáticos con sigla única
+  de la parroquia o del párroco, código, gestión y correlativo anual. Conviven y quien cobra elige. Un número no se
+  repite en ningún servicio; anular un recibo queda registrado y no afecta el cuadre.
+- Planes: un plan base (1 parroquia, 1 templo o capilla, 3 usuarios) con precio por unidad extra y por módulo adicional.
+  Base inicial según el documento de rediseño. Uso gratis configurable en días o meses, por país o diócesis (gana la
+  diócesis), desde la activación; al vencer sólo se consulta.
+- Solicitud pública: país (Bolivia por defecto), diócesis y parroquias; si no está, se escribe y la empresa la agrega.
+- Colaboradores públicos: comercializadores, transcriptores y profesionales con rubros configurables y currículum PDF
+  privado de hasta 5 MB. Al aceptarlos quedan en un directorio de la empresa; ofrecerlos a parroquias viene después.
+- La comunión a domicilio viene incluida en el plan base.
+- Menú: barra superior con grupos en computadora y pantalla completa con mosaicos en el celular.
+- Precios iniciales del plan, para revisar en *Administración > Planes y módulos*: base Bs 100, parroquia extra Bs 80,
+  templo o capilla extra Bs 30, usuario extra Bs 10, módulo adicional Bs 30; el plan anual paga 10 meses.
+- Pendiente para la Fase 8 (suscripciones): aplicar el uso gratis al activar, bloquear el registro al vencer y hacer
+  cumplir los límites contratados de parroquias, templos, usuarios y módulos. Hoy se configuran, se cotizan y se
+  guardan en la solicitud, pero todavía no restringen nada.
+- Pendiente para la Fase 9: ofrecer a las parroquias los colaboradores aceptados.
+- Personas de un sacramento o una misa: primero se buscan en feligreses y, si no están, se agregan con el botón junto
+  al buscador, sin salir del formulario y sin exigir CI.
+- Partidas (también por Excel y transcripción): padres, padrinos y testigos escritos sólo con su nombre se registran
+  como feligreses al guardar. Si ya hay otro con el mismo nombre exacto, se crea igual y queda una alerta en Posibles
+  duplicados (hasta 5 por persona). Al agregarle su CI, la alerta por documento y la fusión los unen. Un nombre sin
+  apellido queda sólo como texto. Las partidas ya guardadas se vinculan cuando se vuelven a guardar.
+- Padre y madre de un sacramento completan la ficha del feligrés si ese campo está vacío; nunca se reemplaza. Al elegir
+  a una persona, el formulario propone los padres de su ficha.
+- Celebrante: se busca en el clero y en el directorio de sacerdotes; sólo si no aparece se escribe. Un texto (por
+  ejemplo de un Excel) se vincula si coincide con uno solo. Del directorio: en lo ya celebrado se vincula directo y
+  queda por confirmar, sin acceso; en lo que está por celebrarse se le invita y se vincula cuando acepta.
+- Un cobro no se anula: se corrige. Se puede cambiar medio, referencia, monto (el arancel vigente o el ajuste que
+  autorizó el párroco, nunca uno escrito) y el servicio al que se cobró. Siempre se anula el recibo y se asocia uno
+  físico o se genera uno automático; el cobro conserva su fecha y cajero, y la corrección queda con lo que había y lo
+  que quedó. Un servicio ya cobrado no se anula; si fue un error, primero se mueve el cobro al servicio correcto.
+- Del mismo día corrigen párroco, secretaría o contabilidad. De días pasados afecta el arqueo: el párroco corrige
+  directo; los demás piden, el párroco autoriza y quien pidió aplica, una sola vez. Lo cobrado no se exonera.
+- Los cobros de sacramentos sirven también para partidas antiguas si alguien los registra; nada obliga a cobrarlas.
+- Formularios de registro en dialog, con su ruta para abrirlos por enlace. Los largos sólo se cierran con sus botones,
+  para no perder lo escrito. Fuera de esta regla: inicio de sesión, cambio de contraseña, sitio público, filtros de
+  búsqueda, el editor de plantillas y la subida de archivos.
+
 ## Decisiones de negocio
 
 - **Reconciliación**: sólo horarios y estadísticas. Por el secreto de confesión no hay registro por persona.
@@ -97,7 +144,7 @@
 
 - Párroco y secretaría importan y exportan en *Sacramentos > Importar y exportar*. Las columnas de cada
   plantilla salen de los atributos de `TIPO_SACRAMENTO`; lo exportado se puede volver a importar.
-- Se importan las filas válidas y las rechazadas vuelven en un Excel con el motivo. Un libro que no existe se crea.
+- Se importan las filas válidas y las rechazadas vuelven en un Excel con el motivo. Los libros nunca se crean solos: deben existir y elegirse; una fila con otro libro se rechaza.
 - Personas: si el Nº de documento coincide con una sola persona, se vincula a ella; si no, se crea, con la
   alerta de posible duplicado cuando corresponde.
 - Fechas: dd/mm/aaaa o aaaa-mm-dd; en el nacimiento basta el año. Hasta 5000 filas y 5 MB por archivo.

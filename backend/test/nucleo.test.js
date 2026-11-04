@@ -324,17 +324,94 @@ describe('aislamiento entre parroquias', () => {
 });
 
 describe('portal público', () => {
-  it('publica los tres planes con el ahorro anual del Excel', async () => {
-    const planes = await q('SELECT * FROM empresa.f_portal_planes()');
-    assert.deepEqual(planes.map((p) => [Number(p.precio_mensual), Number(p.ahorro), p.limite_templos]), [[100, 200, 1], [200, 400, 1], [450, 900, null]]);
+  const solicitud = async (extra = {}) => {
+    const [{ id }] = await q(`SELECT id_circunscripcion id FROM parametricas.par_eclesiastico WHERE codigo = 'ARQ_LA_PAZ'`);
+    return { nombre: 'Rosa Quispe', correo: 'rosa@prueba.bo', id_circunscripcion: id, parroquias: [{ nombre: 'Parroquia nueva de Achocalla' }], ...extra };
+  };
+
+  it('el plan base suma por cada extra y cada módulo adicional', async () => {
+    const cotizar = async (...a) => (await q('SELECT empresa.f_cotizar_plan($1, $2, $3, $4) c', a))[0].c;
+    const base = await cotizar(1, 1, 3, []);
+    assert.deepEqual([Number(base.mensual), Number(base.anual), Number(base.ahorro_anual)], [100, 1000, 200]);
+    assert.equal(Number((await cotizar(2, 3, 5, [])).mensual), 100 + 80 + 60 + 20);
+    const mods = await q(`SELECT id FROM empresa.f_portal_modulos() WHERE codigo IN ('CATEQUESIS', 'SACRAMENTOS') ORDER BY codigo`);
+    assert.equal(Number((await cotizar(1, 1, 3, mods.map((m) => m.id))).mensual), 130);
+  });
+
+  it('el sitio muestra los módulos con lo que permite cada uno', async () => {
+    const m = await q('SELECT * FROM empresa.f_portal_modulos()');
+    const sac = m.find((x) => x.codigo === 'SACRAMENTOS');
+    assert.ok(sac.incluido_base && sac.funciones.length >= 3);
+    assert.equal(m.find((x) => x.codigo === 'CATEQUESIS').incluido_base, false);
+  });
+
+  it('la promoción de la diócesis gana a la del país, y sólo la empresa las crea', async () => {
+    const admin = await usuario('admin3@prueba.bo', 'SUPERADMIN');
+    const [{ id: lapaz }] = await q(`SELECT id_circunscripcion id FROM parametricas.par_eclesiastico WHERE codigo = 'ARQ_LA_PAZ'`);
+    const [{ id: oruro }] = await q(`SELECT id_circunscripcion id FROM parametricas.par_eclesiastico WHERE codigo = 'DIO_ORURO'`);
+    const hoy = new Date().toLocaleDateString('en-CA');
+    const promo = { transaccion: 'CREAR_PROMOCION', nombre: 'La Paz', id_circunscripcion: lapaz, cantidad: '45', unidad: 'DIAS', vigente_desde: hoy };
+    assert.equal((await llamar('empresa.p_gestion_promocion', promo)).correcto, false);
+    await comoApp(admin, null);
+    assert.equal((await llamar('empresa.p_gestion_promocion', { ...promo, vigente_desde: '2020-01-01' })).correcto, false);
+    const r = await llamar('empresa.p_gestion_promocion', promo);
+    assert.equal(r.correcto, true, r.notificacion);
+    const vigente = async (x) => (await q('SELECT empresa.f_promocion_vigente($1) p', [x]))[0].p;
+    assert.deepEqual([(await vigente(lapaz)).cantidad, (await vigente(lapaz)).unidad], [45, 'DIAS']);
+    assert.deepEqual([(await vigente(oruro)).cantidad, (await vigente(oruro)).unidad], [2, 'MESES']);
+    assert.equal((await llamar('empresa.p_gestion_promocion', { transaccion: 'INHABILITAR_PROMOCION', id: r.datoadicional })).correcto, true);
+    assert.equal((await vigente(lapaz)).cantidad, 2);
+  });
+
+  it('la empresa edita precios y módulos; otro perfil no', async () => {
+    const admin = await usuario('admin4@prueba.bo', 'SUPERADMIN');
+    const plan = { transaccion: 'EDITAR_PLAN', precio_mensual: '150', meses_pagados_anual: '10', incluye_parroquias: '1', incluye_templos: '1', incluye_usuarios: '3', extra_parroquia: '80', extra_templo: '30', extra_usuario: '10' };
+    assert.equal((await llamar('empresa.p_gestion_plan', plan)).correcto, false);
+    await comoApp(admin, null);
+    assert.equal((await llamar('empresa.p_gestion_plan', plan)).correcto, true);
+    assert.equal(Number((await q('SELECT empresa.f_cotizar_plan(1, 1, 3, NULL) c'))[0].c.mensual), 150);
+    const [m] = await q(`SELECT * FROM empresa.f_portal_modulos(true) WHERE codigo = 'WEB'`);
+    const r = await llamar('empresa.p_gestion_plan', { transaccion: 'GESTIONAR_MODULO', id: m.id, titulo: m.titulo, descripcion: 'Otra', imagen: m.imagen, estado: 'EN_DESARROLLO', precio_mensual: '45', funciones: ['Una cosa', ' ', 'Otra cosa'] });
+    assert.equal(r.correcto, true, r.notificacion);
+    const [n] = await q(`SELECT * FROM empresa.f_portal_modulos(true) WHERE codigo = 'WEB'`);
+    assert.deepEqual([n.descripcion, Number(n.precio_mensual), n.funciones], ['Otra', 45, ['Una cosa', 'Otra cosa']]);
+    assert.equal((await llamar('empresa.p_gestion_plan', { transaccion: 'GESTIONAR_RUBRO', nombre: 'Jardinería' })).correcto, true);
+    assert.ok((await q('SELECT empresa.f_portal_colaboradores() c'))[0].c.rubros.some((x) => x.nombre === 'Jardinería'));
+  });
+
+  it('un colaborador se postula y la empresa lo acepta; otro perfil no ve su currículum', async () => {
+    const admin = await usuario('admin5@prueba.bo', 'SUPERADMIN');
+    const { tipos, rubros } = (await q('SELECT empresa.f_portal_colaboradores() c'))[0].c;
+    const prof = tipos.find((x) => x.codigo === 'PROFESIONAL').id;
+    const datos = { tipo: prof, nombres: 'Luis', apellidos: 'Poma', correo: 'luis@prueba.bo', celular: '71234567', cv_token: 'abc' };
+    await c.query('SET LOCAL ROLE pc_app');
+    assert.match((await llamar('empresa.p_registrar_colaborador', datos)).notificacion, /rubro/);
+    assert.match((await llamar('empresa.p_registrar_colaborador', { ...datos, rubros: [rubros[0].id], celular: '012' })).notificacion, /celular/);
+    const r = await llamar('empresa.p_registrar_colaborador', { ...datos, rubros: [rubros[0].id] });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal((await q('SELECT empresa.f_asociar_cv($1, $2, $3) ok', [r.datoadicional, 'malo', 'x.pdf']))[0].ok, false);
+    assert.equal((await q('SELECT empresa.f_asociar_cv($1, $2, $3) ok', [r.datoadicional, 'abc', 'x.pdf']))[0].ok, true);
+    assert.equal((await q('SELECT empresa.f_asociar_cv($1, $2, $3) ok', [r.datoadicional, 'abc', 'y.pdf']))[0].ok, false);
+    assert.equal((await q('SELECT empresa.f_cv_colaborador($1) a', [r.datoadicional]))[0].a, null);
+    await comoApp(admin, null);
+    assert.equal((await q('SELECT empresa.f_cv_colaborador($1) a', [r.datoadicional]))[0].a, 'x.pdf');
+    assert.equal((await llamar('empresa.p_gestion_colaborador', { id: r.datoadicional, transaccion: 'RECHAZAR_COLABORADOR', motivo: 'no' })).correcto, false);
+    assert.equal((await llamar('empresa.p_gestion_colaborador', { id: r.datoadicional, transaccion: 'ACEPTAR_COLABORADOR' })).correcto, true);
+    assert.equal((await q('SELECT * FROM empresa.f_listar_colaboradores() WHERE id = $1', [r.datoadicional]))[0].estado, 'ACEPTADO');
   });
 
   it('una visita registra su solicitud pero no puede leer las de otros', async () => {
+    const datos = await solicitud({ mensaje: 'Hola', ip: '10.0.0.1', templos: 3, usuarios: 5 });
     await c.query('SET LOCAL ROLE pc_app');
-    const ok = await llamar('empresa.p_registrar_solicitud', { nombre: 'Rosa Quispe', correo: 'rosa@prueba.bo', mensaje: 'Hola', ip: '10.0.0.1' });
+    const ok = await llamar('empresa.p_registrar_solicitud', datos);
     assert.equal(ok.correcto, true, ok.notificacion);
+    const [sede] = await q('SELECT id FROM parametricas.f_directorio_sedes($1, $2) LIMIT 1', ['', datos.id_circunscripcion]);
+    const delDirectorio = await llamar('empresa.p_registrar_solicitud', { ...datos, parroquias: [{ id_sede: sede.id }, { nombre: 'Otra parroquia' }] });
+    assert.equal(delDirectorio.correcto, true, delDirectorio.notificacion);
+    assert.match((await llamar('empresa.p_registrar_solicitud', { ...datos, id_circunscripcion: null })).notificacion, /diócesis/);
+    assert.match((await llamar('empresa.p_registrar_solicitud', { ...datos, parroquias: [] })).notificacion, /parroquia/);
     assert.equal((await q('SELECT * FROM empresa.solicitudes_contacto')).length, 0);
-    const mala = await llamar('empresa.p_registrar_solicitud', { nombre: 'Rosa', correo: 'sin-arroba' });
+    const mala = await llamar('empresa.p_registrar_solicitud', { ...datos, correo: 'sin-arroba' });
     assert.equal(mala.correcto, false);
     await c.query('SAVEPOINT s');
     await assert.rejects(q(`INSERT INTO empresa.solicitudes_contacto (nombre, correo, estado) VALUES ('x', 'x', 'NUEVA')`), /permiso denegado|permission denied/);
@@ -343,14 +420,16 @@ describe('portal público', () => {
 
   it('sólo la empresa ve las solicitudes y las atiende', async () => {
     const admin = await usuario('admin2@prueba.bo', 'SUPERADMIN');
+    const datos = await solicitud({ templos: 3, usuarios: 5 });
     await c.query('SET LOCAL ROLE pc_app');
-    const { datoadicional: id } = await llamar('empresa.p_registrar_solicitud', { nombre: 'Rosa Quispe', correo: 'rosa@prueba.bo' });
+    const { datoadicional: id } = await llamar('empresa.p_registrar_solicitud', datos);
     await comoApp(admin, null);
     assert.ok((await q('SELECT * FROM empresa.f_listar_solicitudes()')).some((s) => s.id_solicitud === id));
     const r = await llamar('empresa.p_gestion_solicitud', { id_solicitud: id, transaccion: 'ATENDER_SOLICITUD' });
     assert.equal(r.correcto, true, r.notificacion);
     const [s] = (await q('SELECT * FROM empresa.f_listar_solicitudes()')).filter((f) => f.id_solicitud === id);
     assert.equal(s.estado, 'ATENDIDA');
+    assert.match(s.plan, /Bs 180 al mes · 2 meses gratis/);
   });
 });
 
@@ -468,9 +547,7 @@ describe('validación de correo y teléfono', () => {
   });
 
   it('una visita no puede dejar un celular inválido', async () => {
-    await c.query('SAVEPOINT s');
-    await assert.rejects(llamar('empresa.p_registrar_solicitud', { nombre: 'Rosa Quispe', correo: 'rosa@prueba.bo', telefono: '0123' }), /ck_solicitudes_telefono/);
-    await c.query('ROLLBACK TO SAVEPOINT s');
+    assert.match((await llamar('empresa.p_registrar_solicitud', { nombre: 'Rosa Quispe', correo: 'rosa@prueba.bo', telefono: '0123' })).notificacion, /celular/);
   });
 });
 
@@ -874,6 +951,157 @@ describe('sacramentos', () => {
     assert.ok(!fila.nombre_cif.toString('latin1').includes('Mario'));
   });
 
+  describe('participantes como feligreses', () => {
+    const ficha = async (id) => (await q('SELECT comun.f_detalle_persona($1) d', [id]))[0].d;
+    const delRol = (d, rol) => d.participantes.find((p) => p.rol === rol);
+
+    it('quien se escribe sin elegirlo queda registrado, y padre y madre completan la ficha', async () => {
+      const r = await partida({ participantes: [
+        { rol: roles.PADRE, nombre: 'Juan Carlos Pérez de la Cruz' }, { rol: roles.MADRE, nombre: 'Eulogia Sarmiento' }, { rol: roles.PADRINO, nombre: 'Mario Averanga Soria' },
+      ] });
+      assert.equal(r.correcto, true, r.notificacion);
+      const d = await detalle(r.datoadicional);
+      const padre = await ficha(delRol(d, roles.PADRE).id_persona);
+      assert.deepEqual([padre.nombres, padre.primer_apellido, padre.segundo_apellido], ['Juan Carlos', 'Pérez', 'de la Cruz']);
+      const madre = await ficha(delRol(d, roles.MADRE).id_persona);
+      assert.deepEqual([madre.nombres, madre.primer_apellido, madre.segundo_apellido, madre.documentos], ['Eulogia', 'Sarmiento', null, []]);
+      const hijo = await ficha(persona);
+      assert.deepEqual([hijo.id_padre, hijo.id_madre], [padre.id_persona, madre.id_persona]);
+      assert.equal((await ficha(delRol(d, roles.PADRINO).id_persona)).primer_apellido, 'Averanga');
+      assert.equal((await q('SELECT * FROM comun.f_listar_alertas()')).length, 0);
+    });
+
+    it('con el mismo nombre crea otro feligrés y avisa, y su CI lo une después', async () => {
+      const u = await partida({ participantes: [{ rol: roles.PADRINO, nombre: 'Mario Averanga Soria' }] });
+      const d = await partida({ partida: '46', participantes: [{ rol: roles.PADRINO, nombre: 'mario  AVERANGA soria' }] });
+      const primero = delRol(await detalle(u.datoadicional), roles.PADRINO).id_persona;
+      const segundo = delRol(await detalle(d.datoadicional), roles.PADRINO).id_persona;
+      assert.notEqual(primero, segundo);
+      const [alerta] = await q('SELECT * FROM comun.f_listar_alertas()');
+      assert.deepEqual([alerta.motivo, alerta.id_persona, alerta.id_coincidente], ['NOMBRE', segundo, primero]);
+      const ci = await idTipo('TIPO_DOCUMENTO', 'CI_NACIONAL');
+      const conCi = (id, extra = {}) => llamar('comun.p_gestion_persona', { transaccion: 'EDITAR_PERSONA', id_persona: id, nombres: 'Mario', primer_apellido: 'Averanga', segundo_apellido: 'Soria', documentos: [{ tipo: ci, numero: '4412345' }], ...extra });
+      assert.equal((await conCi(primero)).correcto, true);
+      assert.equal((await conCi(segundo)).codigoresultado, -3);
+      assert.equal((await conCi(segundo, { confirmar_duplicado: true })).correcto, true);
+      await comoApp(parroco, a);
+      assert.equal((await llamar('comun.p_gestion_fusion', { transaccion: 'FUSIONAR_PERSONA', id_principal: primero, id_secundaria: segundo })).correcto, true);
+      assert.equal(delRol(await detalle(d.datoadicional), roles.PADRINO).id_persona, primero);
+    });
+
+    it('elegido de la lista no crea a nadie, y lo que tenía la ficha no se reemplaza', async () => {
+      const madre = await alta('Rosa');
+      const otraMadre = await alta('Lidia');
+      const nombres = (await q('SELECT count(*)::integer n FROM comun.f_listar_personas(NULL, 500)'))[0].n;
+      const r = await partida({ participantes: [{ rol: roles.MADRE, id_persona: madre }] });
+      assert.equal(delRol(await detalle(r.datoadicional), roles.MADRE).nombre, 'Rosa Quispe');
+      assert.equal((await q('SELECT count(*)::integer n FROM comun.f_listar_personas(NULL, 500)'))[0].n, nombres);
+      assert.equal((await ficha(persona)).id_madre, madre);
+      await partida({ partida: '47', participantes: [{ rol: roles.MADRE, id_persona: otraMadre }] });
+      assert.equal((await ficha(persona)).id_madre, madre);
+    });
+
+    it('en un matrimonio cada padre completa la ficha de su hijo', async () => {
+      const esposa = await alta('Carla');
+      const r = await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: matrimonio, id_persona: persona, id_persona_2: esposa, participantes: [{ rol: roles.PADRE_ESPOSA, nombre: 'Luis Vargas' }] });
+      assert.equal(r.correcto, true, r.notificacion);
+      assert.equal((await ficha(esposa)).id_padre, delRol(await detalle(r.datoadicional), roles.PADRE_ESPOSA).id_persona);
+      assert.equal((await ficha(persona)).id_padre, null);
+    });
+
+    it('un nombre sin apellido queda como texto, y el feligrés de otra parroquia no se liga', async () => {
+      await comoApp(await idPorCorreo('parroco.c@prueba.bo'), otra);
+      const ajena = await alta('Ajena');
+      await comoApp(secretaria, a);
+      const r = await partida({ participantes: [{ rol: roles.PADRINO, nombre: 'Mario' }, { rol: roles.MADRINA, nombre: 'Ana Rojas', id_persona: ajena }] });
+      assert.equal(r.correcto, true, r.notificacion);
+      const d = await detalle(r.datoadicional);
+      assert.deepEqual([delRol(d, roles.PADRINO).nombre, delRol(d, roles.PADRINO).id_persona], ['Mario', null]);
+      assert.notEqual(delRol(d, roles.MADRINA).id_persona, ajena);
+    });
+
+    it('quien no registra feligreses guarda la partida con el nombre como texto', async () => {
+      await comoDueno();
+      await q(`DELETE FROM workflow.wf_perfiles_roles WHERE perfil = 'SECRETARIA' AND rol = 'PERSONAS_GESTION'`);
+      await comoApp(secretaria, a);
+      const r = await partida({ participantes: [{ rol: roles.PADRINO, nombre: 'Mario Averanga' }] });
+      assert.equal(r.correcto, true, r.notificacion);
+      assert.deepEqual(delRol(await detalle(r.datoadicional), roles.PADRINO).id_persona, null);
+    });
+  });
+
+  describe('celebrante', () => {
+    let cura;
+
+    const celebrantes = async (texto = '') => q('SELECT * FROM sacramentos.f_celebrantes($1, $2)', [bautismo, texto]);
+    const clero = async (id) => (await q('SELECT id_clero, celebrante_texto FROM sacramentos.sacramentos WHERE id_sacramento = $1', [id]))[0];
+
+    beforeEach(async () => {
+      cura = await usuario('cura.directorio@prueba.bo');
+      await asignar(cura, 'VICARIO', otra);
+      await q(`INSERT INTO parroquia.directorio_clero (id_usuario, tipo, nombres, apellidos, visible)
+               SELECT $1, id_clasificador, 'Pablo', 'Rocha', true FROM parametricas.par_clasificador WHERE codigo = 'SACERDOTE'`, [cura]);
+      await comoApp(secretaria, a);
+    });
+
+    it('la lista trae el clero de la parroquia y, en negativo, el directorio', async () => {
+      const lista = await celebrantes();
+      assert.ok(lista.some((c) => c.id === sacerdote));
+      assert.ok(lista.some((c) => c.id === -cura));
+      assert.ok(!lista.some((c) => c.id === ministro), 'una persona autorizada no bautiza en un registro normal');
+      assert.deepEqual((await celebrantes('rocha')).map((c) => c.id), [-cura]);
+    });
+
+    it('el texto se vincula si coincide con el clero; si no, queda como texto', async () => {
+      const r = await partida({ celebrante_texto: 'P. Rimer Fernandez' });
+      assert.deepEqual(await clero(r.datoadicional), { id_clero: sacerdote, celebrante_texto: null });
+      const s = await partida({ partida: '46', celebrante_texto: 'P. Antiguo' });
+      assert.deepEqual(await clero(s.datoadicional), { id_clero: null, celebrante_texto: 'P. Antiguo' });
+    });
+
+    it('en una partida ya celebrada, el del directorio se vincula sin invitación y queda por confirmar', async () => {
+      const r = await partida({ id_usuario_directorio: cura });
+      assert.equal(r.codigoresultado, 200, r.notificacion);
+      const { id_clero: id } = await clero(r.datoadicional);
+      await comoDueno();
+      const [fila] = await q('SELECT estado, origen, id_usuario FROM parroquia.clero WHERE id_clero = $1', [id]);
+      assert.deepEqual(fila, { estado: 'POR_CONFIRMAR', origen: 'EXTERNO', id_usuario: cura });
+      assert.equal((await q('SELECT count(*)::integer n FROM parroquia.solicitudes_celebrante WHERE id_usuario = $1', [cura]))[0].n, 0);
+      await comoApp(secretaria, a);
+      const s = await partida({ partida: '46', id_usuario_directorio: cura });
+      assert.equal((await clero(s.datoadicional)).id_clero, id, 'no se duplica en el clero');
+    });
+
+    it('en un sacramento por celebrar se le invita, y se vincula cuando acepta', async () => {
+      const r = await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona, id_usuario_directorio: cura, fecha_programada: hoy, lugar: 'Capilla' });
+      assert.equal(r.codigoresultado, 201, r.notificacion);
+      assert.match(r.notificacion, /Se invitó a Pablo Rocha/);
+      assert.deepEqual(await clero(r.datoadicional), { id_clero: null, celebrante_texto: 'Pablo Rocha' });
+      assert.equal((await detalle(r.datoadicional)).invitacion, 'Pablo Rocha');
+      const [aviso] = await q('SELECT * FROM sacramentos.f_aviso_celebrante($1)', [r.datoadicional]);
+      assert.equal(aviso.correo, 'cura.directorio@prueba.bo');
+      assert.ok(!aviso.mensaje.includes('Teresa'), 'el invitado todavía no ve datos de la persona');
+
+      await comoApp(cura, otra);
+      const [inv] = await q('SELECT * FROM parroquia.f_mis_invitaciones()');
+      const acepta = await llamar('misas.p_gestion_solicitud', { transaccion: 'ACEPTAR_INVITACION', id_solicitud: inv.id_solicitud });
+      assert.match(acepta.notificacion, /celebrante del sacramento/);
+      await comoApp(secretaria, a);
+      const v = await clero(r.datoadicional);
+      assert.ok(v.id_clero);
+      assert.equal(v.celebrante_texto, null);
+      assert.equal((await detalle(r.datoadicional)).invitacion, null);
+    });
+
+    it('si se elige a otro celebrante, la invitación pendiente se cancela', async () => {
+      const r = await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona, id_usuario_directorio: cura });
+      const e = await sac({ id_sacramento: r.datoadicional, transaccion: 'EDITAR_SACRAMENTO', id_persona: persona, id_clero: sacerdote });
+      assert.equal(e.correcto, true, e.notificacion);
+      await comoDueno();
+      assert.equal((await q('SELECT estado FROM parroquia.solicitudes_celebrante WHERE id_sacramento = $1', [r.datoadicional]))[0].estado, 'CANCELADA');
+    });
+  });
+
   it('valida los límites de fechas', async () => {
     const id = (await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).datoadicional;
     const programar = (fecha_programada) => sac({ id_sacramento: id, transaccion: 'PROGRAMAR_SACRAMENTO', id_persona: persona, fecha_programada });
@@ -1182,9 +1410,9 @@ describe('aranceles', () => {
     await comoApp(parroco, a);
   });
 
-  it('carga la escala de La Paz con sus 13 conceptos', async () => {
+  it('carga la escala de La Paz y los conceptos propios de cada parroquia', async () => {
     const filas = await q('SELECT * FROM parroquia.f_listar_aranceles()');
-    assert.equal(filas.length, 13);
+    assert.equal(filas.length, 16);
     assert.equal(Number((await fila('MATRIMONIO')).monto_escala), 500);
     assert.equal((await fila('MISA_DIFUNTOS_COMUNITARIA')).nota, 'Si supera 5 difuntos sólo se cobra Bs 100');
   });
@@ -1239,7 +1467,7 @@ describe('aranceles', () => {
     assert.equal(r.correcto, true, r.notificacion);
     assert.equal((await escala({ nombre: 'Bendición de casas', monto: '60' })).correcto, false);
     assert.equal((await escala({ concepto: r.datoadicional, monto: '-1' })).correcto, false);
-    assert.equal((await q('SELECT * FROM empresa.f_listar_escala($1)', [lapaz])).length, 14);
+    assert.equal((await q('SELECT * FROM empresa.f_listar_escala($1)', [lapaz])).length, 17);
     assert.equal((await llamar('empresa.p_gestion_escala', { transaccion: 'QUITAR_ESCALA', id_circunscripcion: lapaz, concepto: r.datoadicional })).correcto, true);
   });
 
@@ -1441,21 +1669,18 @@ describe('comunión a domicilio y estipendios', () => {
     assert.equal((await com(base({ id_clero: 999999 }))).correcto, false);
   });
 
-  it('el estipendio del sacramento sale del arancel aceptado y no bloquea', async () => {
+  it('el estipendio del sacramento sale del arancel y no se puede cambiar desde el formulario', async () => {
     await comoApp(parroco, a);
     await llamar('parroquia.p_gestion_arancel', { transaccion: 'ACEPTAR_ESCALA' });
     await comoApp(secretaria, a);
     const bautismo = (await q(`SELECT id FROM parametricas.f_clasificador('TIPO_SACRAMENTO') WHERE codigo = 'BAUTISMO'`))[0].id;
     const persona = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Teresa', primer_apellido: 'Quispe' })).datoadicional;
-    const s = (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).datoadicional;
+    const s = (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona, estipendio: '1' })).datoadicional;
     let d = (await q('SELECT sacramentos.f_detalle($1) d', [s]))[0].d;
     assert.equal(Number(d.estipendio), 100);
-    assert.equal(d.estipendio_pagado, false);
-    const r = await llamar('sacramentos.p_gestion_sacramento', { id_sacramento: s, transaccion: 'EDITAR_SACRAMENTO', id_persona: persona, estipendio: '100', estipendio_pagado: true, estipendio_recibo: 'R-15' });
-    assert.equal(r.correcto, true, r.notificacion);
+    await llamar('sacramentos.p_gestion_sacramento', { id_sacramento: s, transaccion: 'EDITAR_SACRAMENTO', id_persona: persona, estipendio: '5', estipendio_pagado: true, estipendio_recibo: 'R-15' });
     d = (await q('SELECT sacramentos.f_detalle($1) d', [s]))[0].d;
-    assert.equal(d.estipendio_recibo, 'R-15');
-    assert.equal(d.estipendio_pagado, true);
+    assert.deepEqual([Number(d.estipendio), d.estipendio_pagado, d.estipendio_recibo], [100, false, null]);
   });
 });
 
@@ -1490,6 +1715,16 @@ describe('importación y exportación de libros', () => {
     await comoApp(secretaria, a);
     bautismo = await tipoId('BAUTISMO');
     matrimonio = await tipoId('MATRIMONIO');
+    await llamar('sacramentos.p_gestion_libro', { transaccion: 'CREAR_LIBRO', tipo: bautismo, numero: '7' });
+    await llamar('sacramentos.p_gestion_libro', { transaccion: 'CREAR_LIBRO', tipo: matrimonio, numero: '2' });
+  });
+
+  it('un libro que no existe no se crea: la fila se rechaza', async () => {
+    const id = await iniciar(bautismo);
+    assert.match((await fila(id, base({ libro: '99' }))).notificacion, /libro 99 no existe/);
+    assert.equal((await q(`SELECT count(*)::int n FROM sacramentos.f_listar_libros($1) WHERE numero = '99'`, [bautismo]))[0].n, 0);
+    const col = (await q('SELECT * FROM sacramentos.f_columnas_importacion($1)', [bautismo])).find((c) => c.clave === 'libro');
+    assert.deepEqual([col.tipo, col.opciones], ['LISTA', ['7']]);
   });
 
   it('interpreta fechas de Excel escritas a mano', async () => {
@@ -1510,7 +1745,7 @@ describe('importación y exportación de libros', () => {
     assert.equal((await q('SELECT * FROM sacramentos.f_columnas_importacion($1)', [await tipoId('RECONCILIACION')])).length, 0);
   });
 
-  it('importa las filas válidas, crea el libro y rechaza las demás sin dejar personas sueltas', async () => {
+  it('importa las filas válidas y rechaza las demás sin dejar personas sueltas', async () => {
     const id = await iniciar(bautismo);
     const r1 = await fila(id, base());
     assert.equal(r1.correcto, true, r1.notificacion);
@@ -1586,7 +1821,9 @@ describe('servicio de transcripción', () => {
   const cotizar = async (n) => (await q('SELECT * FROM empresa.f_cotizar($1)', [n]))[0];
   const solicitar = async (parroquia = a, titular = parroco) => {
     await comoApp(titular, parroquia);
-    const r = await trab({ transaccion: 'SOLICITAR_TRANSCRIPCION', tipo: bautismo, descripcion: 'Libros 1 a 3 de bautismos', registros_estimados: 1000 });
+    const [existente] = await q(`SELECT id FROM sacramentos.f_listar_libros($1) WHERE numero = '1'`, [bautismo]);
+    const libro = existente?.id ?? (await llamar('sacramentos.p_gestion_libro', { transaccion: 'CREAR_LIBRO', tipo: bautismo, numero: '1' })).datoadicional;
+    const r = await trab({ transaccion: 'SOLICITAR_TRANSCRIPCION', tipo: bautismo, libros: [libro], registros_estimados: 1000 });
     assert.equal(r.correcto, true, r.notificacion);
     return r.datoadicional;
   };
@@ -1611,6 +1848,18 @@ describe('servicio de transcripción', () => {
     bautismo = (await q(`SELECT id FROM parametricas.f_clasificador('TIPO_SACRAMENTO') WHERE codigo = 'BAUTISMO'`))[0].id;
   });
 
+  it('el operador sólo registra en los libros del trabajo', async () => {
+    const id = await solicitar();
+    await comoApp(parroco, a);
+    await llamar('sacramentos.p_gestion_libro', { transaccion: 'CREAR_LIBRO', tipo: bautismo, numero: '2' });
+    await asignar2(id);
+    await comoApp(operador, a);
+    const imp = (await transcribir({ accion: 'EN_LINEA', id_trabajo: id })).datoadicional;
+    assert.match((await llamar('sacramentos.p_importar_partida', fila(imp, '1', { libro: '2' }))).notificacion, /no pertenece a este trabajo/);
+    assert.equal((await llamar('sacramentos.p_importar_partida', fila(imp, '1'))).correcto, true);
+    assert.deepEqual((await q('SELECT libros FROM empresa.f_listar_transcripciones() WHERE id_trabajo = $1', [id]))[0].libros.map((l) => l.numero), ['1']);
+  });
+
   it('cotiza todo el volumen al precio de su tramo', async () => {
     assert.deepEqual([Number((await cotizar(500)).monto), Number((await cotizar(1000)).monto), Number((await cotizar(2001)).monto)], [600, 900, 1600.8]);
     const id = await solicitar();
@@ -1620,7 +1869,7 @@ describe('servicio de transcripción', () => {
 
   it('sólo el párroco solicita, y sin operadores asignados nadie transcribe', async () => {
     await comoApp(secretaria, a);
-    assert.equal((await trab({ transaccion: 'SOLICITAR_TRANSCRIPCION', tipo: bautismo, descripcion: 'Libro 1', registros_estimados: 10 })).correcto, false);
+    assert.equal((await trab({ transaccion: 'SOLICITAR_TRANSCRIPCION', tipo: bautismo, libros: [1], registros_estimados: 10 })).correcto, false);
     await solicitar();
     assert.equal(await comoApp(operador, a), false);
   });
@@ -1637,6 +1886,7 @@ describe('servicio de transcripción', () => {
     const r = await llamar('sacramentos.p_importar_partida', fila(imp.datoadicional, '1'));
     assert.equal(r.correcto, true, r.notificacion);
     assert.equal((await q('SELECT * FROM empresa.f_mis_registros($1)', [id])).length, 1);
+    assert.match((await llamar('sacramentos.p_importar_partida', fila(imp.datoadicional, '2', { libro: '77' }))).notificacion, /no existe/);
     // No puede usar el resto de sacramentos ni exportar.
     assert.equal((await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: 1 })).correcto, false);
     assert.equal((await q('SELECT f FROM sacramentos.f_exportar($1) f', [bautismo])).length, 0);
@@ -1887,7 +2137,7 @@ describe('colaboradores y estipendio del clero', () => {
   });
 
   it('el sacerdote decide aparecer en el directorio y acepta la invitación desde su cuenta', async () => {
-    assert.equal((await q('SELECT * FROM parroquia.f_buscar_directorio($1)', ['']))[0], undefined);
+    assert.ok(!(await q('SELECT * FROM parroquia.f_buscar_directorio($1)', [''])).some((d) => d.nombre === 'Mario Ríos'));
     await comoApp(padreB, b);
     const ficha = (await q('SELECT parroquia.f_mi_ficha() f'))[0].f;
     assert.equal(ficha.nombres, 'Mario');
@@ -1937,5 +2187,316 @@ describe('colaboradores y estipendio del clero', () => {
     await comoApp(secretaria, a);
     assert.equal((await q('SELECT parroquia.f_detalle_clero($1) d', [juan]))[0].d.pagos, null);
     assert.equal((await llamar('parroquia.p_gestion_pago_clero', { transaccion: 'ANULAR_PAGO', id_pago: r.datoadicional, motivo: 'Error de monto' })).correcto, false);
+  });
+});
+
+describe('cobros, ajustes y talonarios', () => {
+  let admin, a, otra, parroco, secretaria, sacristan, bautismo, primera, persona, sac, efectivo, qr;
+
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const cobro = (d) => llamar('cobros.p_gestion_cobro', d);
+  const ajuste = (d) => llamar('cobros.p_gestion_ajuste', d);
+  const tal = (d) => llamar('cobros.p_gestion_talonario', d);
+  const estado = async (o, x) => (await q('SELECT cobros.f_estado_cobro($1, $2) e', [o, x]))[0].e;
+  const nuevoSac = async (tipo = bautismo) => (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo, id_persona: persona })).datoadicional;
+  const pagar = (x, extra = {}) => cobro({ transaccion: 'REGISTRAR_COBRO', origen: 'SACRAMENTO', id_origen: x, medio: efectivo, ...extra });
+
+  beforeEach(async () => {
+    admin = await usuario('admin17@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia San Agustín', 'parroco.a@prueba.bo');
+    otra = await crearParroquia(admin, 'Parroquia Santa Ana', 'parroco.c@prueba.bo');
+    parroco = await idPorCorreo('parroco.a@prueba.bo');
+    secretaria = await usuario('sec12@prueba.bo');
+    sacristan = await usuario('sac12@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    await asignar(sacristan, 'SACRISTAN', a);
+    await comoApp(parroco, a);
+    await llamar('parroquia.p_gestion_arancel', { transaccion: 'ACEPTAR_ESCALA' });
+    await comoApp(secretaria, a);
+    bautismo = await id('TIPO_SACRAMENTO', 'BAUTISMO');
+    primera = await id('TIPO_SACRAMENTO', 'PRIMERA_COMUNION');
+    efectivo = await id('MEDIO_PAGO', 'EFECTIVO');
+    qr = await id('MEDIO_PAGO', 'QR');
+    persona = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Ana', primer_apellido: 'Poma' })).datoadicional;
+    sac = await nuevoSac();
+  });
+
+  it('sin talonario emite un recibo automático con la sigla de la parroquia', async () => {
+    const r = await pagar(sac);
+    assert.equal(r.correcto, true, r.notificacion);
+    const e = await estado('SACRAMENTO', sac);
+    assert.match(e.cobro.numero, new RegExp('^SA-REC-' + new Date().getFullYear() + '-000001$'));
+    assert.equal(Number(e.cobro.monto), 100);
+    const d = (await q('SELECT sacramentos.f_detalle($1) d', [sac]))[0].d;
+    assert.deepEqual([d.estipendio_pagado, d.estipendio_recibo], [true, e.cobro.numero]);
+    assert.match((await pagar(sac)).notificacion, /Ya tiene un cobro/);
+    assert.match((await llamar('sacramentos.p_gestion_sacramento', { id_sacramento: sac, transaccion: 'ANULAR_SACRAMENTO', id_persona: persona })).notificacion, /no se puede anular/);
+  });
+
+  it('sin arancel no se cobra, y marcado en 0 tampoco, pero por no corresponder', async () => {
+    const s = await nuevoSac(primera);
+    assert.equal((await estado('SACRAMENTO', s)).sin_configurar, true);
+    assert.match((await pagar(s)).notificacion, /definir este concepto/);
+    await comoApp(parroco, a);
+    const { concepto } = (await q(`SELECT concepto FROM parroquia.f_listar_aranceles() WHERE codigo = 'PRIMERA_COMUNION'`))[0];
+    assert.equal((await llamar('parroquia.p_gestion_arancel', { transaccion: 'EDITAR_ARANCEL', concepto, monto: '0' })).correcto, true);
+    await comoApp(secretaria, a);
+    const e = await estado('SACRAMENTO', s);
+    assert.deepEqual([e.no_cobra, e.puede_cobrar], [true, false]);
+    assert.match((await pagar(s)).notificacion, /no se cobra/);
+  });
+
+  it('secretaría pide otro monto, sólo el párroco lo autoriza y exonerar es llevarlo a 0', async () => {
+    const pedido = { transaccion: 'SOLICITAR_AJUSTE', origen: 'SACRAMENTO', id_origen: sac, monto: '50', motivo: 'Familia de escasos recursos' };
+    assert.equal((await ajuste({ ...pedido, motivo: 'no' })).correcto, false);
+    const r = await ajuste(pedido);
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal(Number((await estado('SACRAMENTO', sac)).monto), 100);
+    assert.equal((await ajuste({ transaccion: 'APROBAR_AJUSTE', id_ajuste: r.datoadicional })).correcto, false);
+    await comoApp(parroco, a);
+    assert.equal((await q('SELECT cobros.f_contar_ajustes() n'))[0].n, 1);
+    assert.equal((await ajuste({ transaccion: 'APROBAR_AJUSTE', id_ajuste: r.datoadicional })).correcto, true);
+    await comoApp(secretaria, a);
+    assert.equal(Number((await estado('SACRAMENTO', sac)).monto), 50);
+    assert.equal((await pagar(sac)).correcto, true);
+    assert.equal(Number((await estado('SACRAMENTO', sac)).cobro.monto), 50);
+    const otro = await nuevoSac();
+    await comoApp(parroco, a);
+    assert.equal((await ajuste({ transaccion: 'FIJAR_MONTO', origen: 'SACRAMENTO', id_origen: otro, monto: '0', motivo: 'Exonerado por el párroco' })).correcto, true);
+    await comoApp(secretaria, a);
+    const e = await estado('SACRAMENTO', otro);
+    assert.deepEqual([e.exonerado, e.puede_cobrar], [true, false]);
+    assert.equal((await q('SELECT sacramentos.f_detalle($1) d', [otro]))[0].d.estipendio_exonerado, true);
+  });
+
+  it('el talonario preimpreso sugiere el siguiente, no repite y se agota', async () => {
+    assert.equal((await tal({ transaccion: 'CREAR_TALONARIO', tipo: 'PREIMPRESO', nombre: 'Talonario 1', desde: '0001001', hasta: '0001003' })).correcto, false);
+    await comoApp(parroco, a);
+    const r = await tal({ transaccion: 'CREAR_TALONARIO', tipo: 'PREIMPRESO', nombre: 'Talonario 1', desde: '0001001', hasta: '0001003' });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.match((await tal({ transaccion: 'CREAR_TALONARIO', tipo: 'PREIMPRESO', nombre: 'Otro', desde: '0001002', hasta: '0001009' })).notificacion, /se cruza/);
+    await comoApp(secretaria, a);
+    const t = r.datoadicional;
+    assert.equal((await pagar(sac)).correcto, true);
+    assert.equal((await estado('SACRAMENTO', sac)).cobro.numero, '0001001');
+    const s2 = await nuevoSac();
+    assert.match((await pagar(s2, { id_talonario: t, numero: '0001001' })).notificacion, /ya fue usado/);
+    assert.match((await pagar(s2, { id_talonario: t, numero: '9' })).notificacion, /debe estar entre 0001001 y 0001003/);
+    assert.equal((await tal({ transaccion: 'ANULAR_RECIBO', id_talonario: t, numero: '0001002', motivo: 'Hoja rota' })).correcto, true);
+    assert.equal((await pagar(s2, { id_talonario: t })).correcto, true);
+    assert.equal((await estado('SACRAMENTO', s2)).cobro.numero, '0001003');
+    assert.equal((await q('SELECT * FROM cobros.f_listar_recibos_anulados()'))[0].numero, '0001002');
+    await comoApp(parroco, a);
+    assert.equal((await q('SELECT estado FROM cobros.f_listar_talonarios() WHERE id = $1', [t]))[0].estado, 'AGOTADO');
+  });
+
+  it('con varios talonarios se elige uno, y el automático usa su código', async () => {
+    await comoApp(parroco, a);
+    assert.equal((await tal({ transaccion: 'CREAR_TALONARIO', tipo: 'AUTOMATICO', nombre: 'Secretaría', codigo: 'sec' })).correcto, true);
+    await comoApp(secretaria, a);
+    const [t] = (await q('SELECT cobros.f_parametros() p'))[0].p.talonarios;
+    await comoApp(parroco, a);
+    await tal({ transaccion: 'CREAR_TALONARIO', tipo: 'AUTOMATICO', nombre: 'Despacho', codigo: 'DES' });
+    await comoApp(secretaria, a);
+    assert.match((await pagar(sac)).notificacion, /Elija el talonario/);
+    assert.equal((await pagar(sac, { id_talonario: t.id })).correcto, true);
+    assert.match((await estado('SACRAMENTO', sac)).cobro.numero, /^SA-(SEC|DES)-/);
+  });
+
+  it('QR y transferencia piden referencia; el comprobante trae el detalle', async () => {
+    assert.match((await pagar(sac, { medio: qr })).notificacion, /referencia/);
+    const r = await pagar(sac, { medio: qr, referencia: 'QR-778' });
+    assert.equal(r.correcto, true, r.notificacion);
+    const c = (await q('SELECT cobros.f_comprobante($1) c', [r.datoadicional]))[0].c;
+    assert.deepEqual([c.concepto, c.detalle, c.referencia, c.automatico], ['Bautismo', 'Ana Poma', 'QR-778', true]);
+  });
+
+  it('un cobro no se anula: se anula el recibo y el mismo cobro recibe otro', async () => {
+    const r = await pagar(sac);
+    const anterior = (await estado('SACRAMENTO', sac)).cobro.numero;
+    assert.equal((await cobro({ transaccion: 'ANULAR_COBRO', id_cobro: r.datoadicional, motivo: 'Se cobró de más' })).correcto, false);
+    assert.equal((await cobro({ transaccion: 'CORREGIR_COBRO', id_cobro: r.datoadicional, motivo: 'no' })).correcto, false);
+    const c = await cobro({ transaccion: 'CORREGIR_COBRO', id_cobro: r.datoadicional, motivo: 'Se llenó mal' });
+    assert.equal(c.correcto, true, c.notificacion);
+    assert.match(c.notificacion, /Cobro corregido/);
+    assert.equal(c.datoadicional, r.datoadicional);
+
+    const e = await estado('SACRAMENTO', sac);
+    assert.match(e.cobro.numero, /000002$/);
+    assert.equal(e.cobro.id_cobro, r.datoadicional);
+    assert.equal(Number(e.cobro.monto), 100);
+    assert.deepEqual(e.cobro.recibos_anulados, [{ numero: anterior, motivo: 'Se llenó mal' }]);
+    assert.equal(e.puede_cobrar, false);
+    assert.equal(e.correccion.puede_corregir, true);
+
+    const d = (await q('SELECT sacramentos.f_detalle($1) d', [sac]))[0].d;
+    assert.deepEqual([d.estipendio_pagado, d.estipendio_recibo], [true, e.cobro.numero]);
+    const [lista] = await q('SELECT * FROM cobros.f_listar_cobros($1, $2)', ['2020-01-01', '2100-01-01']);
+    assert.deepEqual([lista.estado, lista.numero, lista.recibos_anulados, lista.correccion.puede_corregir], ['REGISTRADO', e.cobro.numero, anterior, true]);
+    await comoApp(parroco, a);
+    const [anulado] = await q('SELECT * FROM cobros.f_listar_recibos_anulados()');
+    assert.deepEqual([anulado.numero, anulado.motivo, anulado.reemplazo], [anterior, 'Se llenó mal', e.cobro.numero]);
+  });
+
+  it('el recibo que reemplaza respeta el talonario y no repite números', async () => {
+    await comoApp(parroco, a);
+    const t = (await tal({ transaccion: 'CREAR_TALONARIO', tipo: 'PREIMPRESO', nombre: 'Talonario 1', desde: '0001001', hasta: '0001003' })).datoadicional;
+    await comoApp(secretaria, a);
+    const r = await pagar(sac, { id_talonario: t });
+    const cambio = (extra) => cobro({ transaccion: 'CORREGIR_COBRO', id_cobro: r.datoadicional, motivo: 'Hoja mal llenada', ...extra });
+    assert.match((await cambio({ numero: '0001001' })).notificacion, /ya fue usado/);
+    assert.match((await cambio({ numero: '9' })).notificacion, /debe estar entre/);
+    assert.equal((await estado('SACRAMENTO', sac)).cobro.numero, '0001001', 'si falla, conserva su recibo');
+    assert.equal((await cambio({ numero: '0001003' })).correcto, true);
+    assert.equal((await estado('SACRAMENTO', sac)).cobro.numero, '0001003');
+    assert.match((await cambio({ numero: '0001001' })).notificacion, /ya fue usado/);
+  });
+
+  describe('corrección de cobros', () => {
+    const corregir = (id_cobro, extra = {}) => cobro({ transaccion: 'CORREGIR_COBRO', id_cobro, motivo: 'Se registró mal', ...extra });
+    const pedido = (d) => llamar('cobros.p_gestion_correccion', d);
+    const atrasar = async (id_cobro) => {
+      await comoDueno();
+      await q(`UPDATE cobros.cobros SET fecha = now() - interval '3 days' WHERE id_cobro = $1`, [id_cobro]);
+      await comoApp(secretaria, a);
+    };
+
+    it('del mismo día se corrige medio y referencia, y el contador también puede', async () => {
+      const contador = await usuario('contador12@prueba.bo');
+      await asignar(contador, 'CONTADOR', a);
+      await comoApp(secretaria, a);
+      const r = await pagar(sac);
+      assert.equal((await estado('SACRAMENTO', sac)).correccion.del_dia, true);
+      assert.match((await corregir(r.datoadicional, { medio: qr })).notificacion, /referencia/);
+      assert.equal((await corregir(r.datoadicional, { medio: qr, referencia: 'QR-1' })).correcto, true);
+      let e = await estado('SACRAMENTO', sac);
+      assert.deepEqual([e.cobro.medio, e.cobro.referencia, Number(e.cobro.monto)], ['QR', 'QR-1', 100]);
+      await comoApp(contador, a);
+      assert.equal((await corregir(r.datoadicional, { medio: efectivo, referencia: '' })).correcto, true);
+      e = await estado('SACRAMENTO', sac);
+      assert.deepEqual([e.cobro.medio, e.cobro.referencia], ['Efectivo', null]);
+      assert.equal(e.cobro.recibos_anulados.length, 2);
+      const lista = await q('SELECT * FROM cobros.f_listar_correcciones()');
+      assert.deepEqual(lista.map((k) => k.estado), ['APLICADA', 'APLICADA']);
+      assert.ok(lista.some((k) => k.antes.medio === 'QR' && k.despues.medio === 'Efectivo'));
+    });
+
+    it('un perfil sin permiso no corrige', async () => {
+      const r = await pagar(sac);
+      await comoApp(sacristan, a);
+      assert.equal((await corregir(r.datoadicional)).correcto, false);
+      assert.equal((await pedido({ transaccion: 'SOLICITAR_CORRECCION', id_cobro: r.datoadicional, motivo: 'Quiero corregir' })).correcto, false);
+    });
+
+    it('de días pasados, secretaría necesita la autorización del párroco y vale una sola vez', async () => {
+      const r = await pagar(sac);
+      const id = r.datoadicional;
+      assert.match((await pedido({ transaccion: 'SOLICITAR_CORRECCION', id_cobro: id, motivo: 'Es de hoy' })).notificacion, /no necesita/);
+      await atrasar(id);
+      let c = (await estado('SACRAMENTO', sac)).correccion;
+      assert.deepEqual([c.del_dia, c.puede_corregir, c.puede_pedir], [false, false, true]);
+      assert.match((await corregir(id)).notificacion, /autorización del párroco/);
+
+      assert.equal((await pedido({ transaccion: 'SOLICITAR_CORRECCION', id_cobro: id, motivo: 'no' })).correcto, false);
+      const p = await pedido({ transaccion: 'SOLICITAR_CORRECCION', id_cobro: id, motivo: 'Fue por QR' });
+      assert.equal(p.correcto, true, p.notificacion);
+      assert.match((await pedido({ transaccion: 'SOLICITAR_CORRECCION', id_cobro: id, motivo: 'Otra vez' })).notificacion, /ya hay uno/);
+      assert.equal((await pedido({ transaccion: 'AUTORIZAR_CORRECCION', id_correccion: p.datoadicional })).correcto, false, 'secretaría no se autoriza');
+      assert.match((await corregir(id)).notificacion, /autorización del párroco/);
+
+      await comoApp(parroco, a);
+      assert.equal((await q('SELECT cobros.f_contar_ajustes() n'))[0].n, 1);
+      assert.equal((await pedido({ transaccion: 'AUTORIZAR_CORRECCION', id_correccion: p.datoadicional })).correcto, true);
+
+      const otra2 = await usuario('sec12b@prueba.bo');
+      await asignar(otra2, 'SECRETARIA', a);
+      await comoApp(otra2, a);
+      assert.equal((await corregir(id)).correcto, false, 'sólo quien pidió la aplica');
+
+      await comoApp(secretaria, a);
+      c = (await estado('SACRAMENTO', sac)).correccion;
+      assert.equal(c.puede_corregir, true);
+      const fecha = (await estado('SACRAMENTO', sac)).cobro.fecha;
+      assert.equal((await corregir(id, { medio: qr, referencia: 'QR-9' })).correcto, true);
+      const e = await estado('SACRAMENTO', sac);
+      assert.equal(e.cobro.fecha, fecha, 'conserva la fecha del cobro');
+      assert.match((await corregir(id)).notificacion, /autorización del párroco/, 'no sirve dos veces');
+      assert.equal(e.correccion.puede_pedir, true);
+      assert.equal(e.correccion.pedido, null);
+    });
+
+    it('un pedido rechazado no permite corregir; el párroco corrige directo', async () => {
+      const { datoadicional: id } = await pagar(sac);
+      await atrasar(id);
+      const p = await pedido({ transaccion: 'SOLICITAR_CORRECCION', id_cobro: id, motivo: 'Fue por QR' });
+      await comoApp(parroco, a);
+      assert.equal((await pedido({ transaccion: 'RECHAZAR_CORRECCION', id_correccion: p.datoadicional })).correcto, true);
+      await comoApp(secretaria, a);
+      const c = (await estado('SACRAMENTO', sac)).correccion;
+      assert.deepEqual([c.puede_corregir, c.puede_pedir, c.pedido.estado], [false, true, 'RECHAZADA']);
+      await comoApp(parroco, a);
+      assert.deepEqual([(await estado('SACRAMENTO', sac)).correccion.puede_corregir, (await estado('SACRAMENTO', sac)).correccion.puede_pedir], [true, false]);
+      assert.equal((await corregir(id)).correcto, true);
+    });
+
+    it('el monto no se escribe: toma el ajuste autorizado o el arancel, y no se exonera lo cobrado', async () => {
+      const { datoadicional: id } = await pagar(sac);
+      assert.equal((await corregir(id, { monto: 1 })).correcto, true);
+      assert.equal(Number((await estado('SACRAMENTO', sac)).cobro.monto), 100, 'un monto escrito se ignora');
+      assert.match((await ajuste({ transaccion: 'SOLICITAR_AJUSTE', origen: 'SACRAMENTO', id_origen: sac, monto: 0, motivo: 'Exonerar' })).notificacion, /mayor a cero/);
+      const aj = await ajuste({ transaccion: 'SOLICITAR_AJUSTE', origen: 'SACRAMENTO', id_origen: sac, monto: 60, motivo: 'Se cobró de más' });
+      assert.equal(aj.correcto, true, aj.notificacion);
+      assert.equal((await corregir(id, { actualizar_monto: true })).correcto, true);
+      assert.equal(Number((await estado('SACRAMENTO', sac)).cobro.monto), 100, 'sin autorizar sigue el arancel');
+      await comoApp(parroco, a);
+      assert.equal((await ajuste({ transaccion: 'APROBAR_AJUSTE', id_ajuste: aj.datoadicional })).correcto, true);
+      await comoApp(secretaria, a);
+      assert.equal(Number((await estado('SACRAMENTO', sac)).cobro.monto), 100, 'autorizar no cambia lo cobrado hasta corregir');
+      assert.equal((await corregir(id, { actualizar_monto: true })).correcto, true);
+      assert.equal(Number((await estado('SACRAMENTO', sac)).cobro.monto), 60);
+      assert.equal(Number((await q('SELECT sacramentos.f_detalle($1) d', [sac]))[0].d.estipendio), 60);
+    });
+
+    it('un cobro al servicio equivocado se mueve a otro sin cobrar, y el primero se puede anular', async () => {
+      const { datoadicional: id } = await pagar(sac);
+      const correcto = await nuevoSac();
+      const yaCobrado = await nuevoSac();
+      await pagar(yaCobrado);
+      const lista = await q('SELECT * FROM cobros.f_servicios_por_cobrar($1)', ['']);
+      assert.ok(lista.some((s) => s.id === `SACRAMENTO:${correcto}`));
+      assert.ok(!lista.some((s) => s.id === `SACRAMENTO:${sac}` || s.id === `SACRAMENTO:${yaCobrado}`), 'sólo ofrece lo que falta cobrar');
+
+      assert.match((await corregir(id, { servicio: `SACRAMENTO:${yaCobrado}` })).notificacion, /ya tiene un cobro/);
+      assert.match((await corregir(id, { servicio: `SACRAMENTO:${sac}` })).notificacion, /distinto/);
+      assert.match((await corregir(id, { servicio: 'SACRAMENTO:0' })).notificacion, /no existe/);
+      assert.match((await corregir(id, { servicio: 'x; DROP' })).notificacion, /Elija el servicio/);
+      assert.equal((await corregir(id, { servicio: `SACRAMENTO:${correcto}` })).correcto, true);
+
+      const viejo = await estado('SACRAMENTO', sac);
+      const nuevo = await estado('SACRAMENTO', correcto);
+      assert.deepEqual([viejo.cobro, viejo.puede_cobrar], [null, true]);
+      assert.equal(nuevo.cobro.id_cobro, id);
+      const detalle = async (x) => (await q('SELECT sacramentos.f_detalle($1) d', [x]))[0].d.estipendio_pagado;
+      assert.deepEqual([await detalle(sac), await detalle(correcto)], [false, true]);
+      assert.equal((await llamar('sacramentos.p_gestion_sacramento', { id_sacramento: sac, transaccion: 'ANULAR_SACRAMENTO', id_persona: persona })).correcto, true);
+    });
+
+    it('no se ve ni se corrige el cobro de otra parroquia', async () => {
+      const { datoadicional: id } = await pagar(sac);
+      await comoApp(await idPorCorreo('parroco.c@prueba.bo'), otra);
+      assert.equal((await corregir(id)).correcto, false);
+      assert.equal((await q('SELECT cobros.f_correccion($1) c', [id]))[0].c, null);
+      assert.equal((await q('SELECT * FROM cobros.f_listar_correcciones()')).length, 0);
+    });
+  });
+
+  it('la sigla no se repite entre parroquias y un perfil sin permiso no cobra', async () => {
+    await comoApp(parroco, a);
+    assert.equal((await tal({ transaccion: 'EDITAR_SIGLA', sigla: 'sag' })).correcto, true);
+    await comoApp(await idPorCorreo('parroco.c@prueba.bo'), otra);
+    assert.match((await tal({ transaccion: 'EDITAR_SIGLA', sigla: 'SAG' })).notificacion, /otra parroquia/);
+    await comoApp(sacristan, a);
+    assert.equal((await pagar(sac)).correcto, false);
+    assert.equal((await q('SELECT * FROM cobros.f_listar_cobros($1, $2)', ['2020-01-01', '2100-01-01'])).length, 0);
   });
 });

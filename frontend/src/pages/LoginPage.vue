@@ -3,9 +3,9 @@
     <section class="relative hidden overflow-hidden bg-superficie lg:flex lg:flex-col lg:justify-end lg:p-14">
       <img src="/img/portal/parroquia-fachada.webp" alt="" class="absolute inset-0 size-full object-cover" />
       <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/60 to-black/30" />
-      <div class="animate-fade-in-up relative max-w-md text-[#eeeae4]">
+      <div class="animate-fade-in-up relative max-w-md text-[#e8f0f3]">
         <h2 class="text-4xl leading-tight font-semibold">La vida de tu parroquia, en orden y al alcance.</h2>
-        <p class="mt-4 text-[#d7d1c8]">Sacramentos, misas, contabilidad y comunidad en un solo lugar.</p>
+        <p class="mt-4 text-[#d3dfe4]">Sacramentos, misas, contabilidad y comunidad en un solo lugar.</p>
       </div>
     </section>
 

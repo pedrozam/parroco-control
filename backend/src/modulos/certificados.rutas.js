@@ -30,7 +30,7 @@ const enviarPdf = (res, bytes, nombre) => {
 };
 
 rutas.get('/parametros', async (req, res) => {
-  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT sacramentos.f_parametros_certificado() AS datos'));
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, `SELECT sacramentos.f_parametros_certificado() || jsonb_build_object('firmante_sugerido', sacramentos.f_firmante_sugerido()) AS datos`));
   res.json(fila.datos);
 });
 

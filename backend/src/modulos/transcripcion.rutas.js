@@ -55,6 +55,8 @@ rutas.post('/tarifas', empresa, async (req, res) => {
 });
 
 // ---------------------------------------------------------------- operador
+const delTrabajo = (t, columnas) => columnas.map((x) => (x.clave === 'libro' ? { ...x, opciones: t.libros.map((l) => l.numero) } : x));
+
 const trabajo = async (c, id) => {
   const [t] = await filas(c, 'SELECT * FROM empresa.f_listar_transcripciones() WHERE id_trabajo = $1', [id]);
   if (!t) throw new ErrorApi(404, 'No encontramos ese trabajo');
@@ -64,12 +66,17 @@ const trabajo = async (c, id) => {
 rutas.get('/:id/columnas', requiereParroquiaTranscripcion, async (req, res) => {
   res.json(await enContexto(req.ctx, async (c) => {
     const t = await trabajo(c, Number(req.params.id) || 0);
-    return { trabajo: t, ...(await sacramento(c, t.tipo)) };
+    const s = await sacramento(c, t.tipo);
+    return { trabajo: t, nombre: s.nombre, columnas: delTrabajo(t, s.columnas) };
   }));
 });
 
 rutas.get('/:id/plantilla', requiereParroquiaTranscripcion, async (req, res) => {
-  const { columnas, nombre } = await enContexto(req.ctx, async (c) => sacramento(c, (await trabajo(c, Number(req.params.id) || 0)).tipo));
+  const { columnas, nombre } = await enContexto(req.ctx, async (c) => {
+    const t = await trabajo(c, Number(req.params.id) || 0);
+    const s = await sacramento(c, t.tipo);
+    return { nombre: s.nombre, columnas: delTrabajo(t, s.columnas) };
+  });
   enviarExcel(res, await plantilla(nombre, columnas), `plantilla-${nombreArchivo(nombre)}`);
 });
 

@@ -10,10 +10,13 @@
     <template #fecha="{ fila }">{{ String(fila.fecha_emision).slice(0, 10).split('-').reverse().join('/') }}</template>
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
   </PcTable>
+
+  <RouterView />
 </template>
 
 <script setup>
 import { onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 
@@ -28,6 +31,7 @@ const columnas = [
   { campo: 'estado', titulo: 'Estado' },
 ];
 
+const route = useRoute();
 const { cargando, ejecutar } = useCarga();
 const certificados = ref([]);
 const estado = ref(null);
@@ -37,5 +41,8 @@ const cargar = () => ejecutar(async () => {
 });
 
 watch(estado, cargar);
+watch(() => route.params.id, (id, anterior) => {
+  if (anterior && !id) cargar();
+});
 onMounted(cargar);
 </script>

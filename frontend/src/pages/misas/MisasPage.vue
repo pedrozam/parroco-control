@@ -34,14 +34,17 @@
       </ul>
     </section>
   </div>
+
+  <RouterView />
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 
+const route = useRoute();
 const router = useRouter();
 const { cargando, ejecutar } = useCarga();
 const parametros = ref({});
@@ -73,6 +76,10 @@ const cargar = () => ejecutar(async () => {
 
 const mover = (n) => { lunes.value = sumar(lunes.value, n); cargar(); };
 const irHoy = () => { lunes.value = lunesDe(hoy.value); cargar(); };
+
+watch(() => route.params.id, (id, anterior) => {
+  if (anterior && !id) cargar();
+});
 
 onMounted(() => ejecutar(async () => {
   parametros.value = await api.get('/misas/parametros');

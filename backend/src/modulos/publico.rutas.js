@@ -1,28 +1,75 @@
-import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import express, { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
 import { avisarSolicitud } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 
 export const rutas = Router();
 
-const limiteContacto = rateLimit({
+const limite = (limit, mensaje) => rateLimit({
   windowMs: 60 * 60 * 1000,
-  limit: 5,
+  limit,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { mensaje: 'Recibimos varias solicitudes desde esta conexión. Intente más tarde.' },
+  message: { mensaje },
 });
+const limiteContacto = limite(5, 'Recibimos varias solicitudes desde esta conexión. Intente más tarde.');
+const limitePostulacion = limite(5, 'Recibimos varias postulaciones desde esta conexión. Intente más tarde.');
+const limiteArchivo = limite(10, 'Recibimos varios archivos desde esta conexión. Intente más tarde.');
+const limiteCotizar = limite(300, 'Demasiadas consultas desde esta conexión. Intente más tarde.');
+
+const LIMITE_CV = '5mb';
+const PDF = Buffer.from('%PDF-');
 
 rutas.get('/portal', async (_req, res) => {
-  const [planes, servicios, modulos, configuracion] = await Promise.all([
-    pool.query('SELECT * FROM empresa.f_portal_planes()'),
+  const [plan, servicios, modulos, configuracion, paises, colaboradores] = await Promise.all([
+    pool.query('SELECT empresa.f_portal_plan() AS datos'),
     pool.query(`SELECT nombre, criterio, precio, detalle FROM empresa.servicios_adicionales WHERE estado = 'ACTIVO' ORDER BY orden`),
-    pool.query('SELECT titulo, descripcion, icono, imagen, estado FROM empresa.portal_modulos ORDER BY orden'),
+    pool.query('SELECT id, titulo, descripcion, imagen, estado, incluido_base, precio_mensual, funciones FROM empresa.f_portal_modulos()'),
     pool.query('SELECT parametricas.f_portal_configuracion() AS datos'),
+    pool.query('SELECT * FROM empresa.f_portal_paises()'),
+    pool.query('SELECT empresa.f_portal_colaboradores() AS datos'),
   ]);
   res.set('Cache-Control', 'public, max-age=300');
-  res.json({ planes: planes.rows, servicios: servicios.rows, modulos: modulos.rows, configuracion: configuracion.rows[0].datos });
+  res.json({
+    plan: plan.rows[0].datos,
+    servicios: servicios.rows,
+    modulos: modulos.rows,
+    configuracion: configuracion.rows[0].datos,
+    paises: paises.rows,
+    colaboradores: colaboradores.rows[0].datos,
+  });
+});
+
+rutas.get('/diocesis', async (req, res) => {
+  const { rows } = await pool.query('SELECT * FROM empresa.f_portal_diocesis($1)', [Number(req.query.pais) || 0]);
+  res.json({ datos: rows });
+});
+
+rutas.get('/sedes', async (req, res) => {
+  const { rows } = await pool.query('SELECT id, nombre, etiqueta FROM parametricas.f_directorio_sedes($1, $2) LIMIT 50', [String(req.query.buscar ?? '').slice(0, 80), Number(req.query.circunscripcion) || 0]);
+  res.json({ datos: rows });
+});
+
+rutas.get('/territorios', async (req, res) => {
+  const { rows } = await pool.query('SELECT * FROM parametricas.f_buscar_territorio($1, 50, NULL)', [String(req.query.buscar ?? '').slice(0, 80)]);
+  res.json({ datos: rows });
+});
+
+rutas.get('/promocion', async (req, res) => {
+  const { rows } = await pool.query('SELECT empresa.f_promocion_vigente($1) AS datos', [Number(req.query.circunscripcion) || 0]);
+  res.json(rows[0].datos ?? {});
+});
+
+rutas.post('/cotizar', limiteCotizar, async (req, res) => {
+  const entero = (v) => Math.min(Math.max(Number.parseInt(v, 10) || 1, 1), 500);
+  const modulos = (Array.isArray(req.body.modulos) ? req.body.modulos : []).map(Number).filter(Number.isInteger).slice(0, 50);
+  const { rows } = await pool.query('SELECT empresa.f_cotizar_plan($1, $2, $3, $4) AS datos', [entero(req.body.parroquias), entero(req.body.templos), entero(req.body.usuarios), modulos]);
+  res.json(rows[0].datos);
 });
 
 rutas.post('/contacto', limiteContacto, async (req, res) => {
@@ -33,6 +80,28 @@ rutas.post('/contacto', limiteContacto, async (req, res) => {
   const { rows } = await pool.query('CALL empresa.p_registrar_solicitud($1)', [JSON.stringify(datos)]);
   if (!rows[0].correcto) throw new ErrorApi(400, rows[0].notificacion);
   // La solicitud ya quedó guardada: un fallo del correo no debe rechazarla.
-  avisarSolicitud(datos).catch((e) => console.error('Aviso de solicitud:', e.message));
+  avisarSolicitud({ ...datos, parroquia: (datos.parroquias ?? []).map((p) => p.nombre).join(', ') }).catch((e) => console.error('Aviso de solicitud:', e.message));
   res.json({ mensaje: rows[0].notificacion });
+});
+
+// Colaboradores: primero los datos, y con el token que se devuelve, el currículum.
+rutas.post('/colaboradores', limitePostulacion, async (req, res) => {
+  if (req.body.sitio_web) return res.json({ mensaje: 'Recibimos sus datos. Le avisaremos cuando los revisemos.' });
+  const token = randomUUID();
+  const { rows } = await pool.query('CALL empresa.p_registrar_colaborador($1)', [JSON.stringify({ ...req.body, ip: req.ip, cv_token: token })]);
+  if (!rows[0].correcto) throw new ErrorApi(400, rows[0].notificacion);
+  avisarSolicitud({ nombre: `${req.body.nombres} ${req.body.apellidos}`, correo: req.body.correo, telefono: req.body.celular, parroquia: 'Postulación de colaborador', mensaje: req.body.descripcion })
+    .catch((e) => console.error('Aviso de colaborador:', e.message));
+  res.json({ mensaje: rows[0].notificacion, id: rows[0].datoadicional, token });
+});
+
+rutas.post('/colaboradores/:id/cv', limiteArchivo, express.raw({ type: 'application/pdf', limit: LIMITE_CV }), async (req, res) => {
+  if (!Buffer.isBuffer(req.body) || !req.body.subarray(0, PDF.length).equals(PDF)) throw new ErrorApi(400, 'Suba su currículum en PDF, de hasta 5 MB');
+  const nombre = `${randomUUID()}.pdf`;
+  const { rows } = await pool.query('SELECT empresa.f_asociar_cv($1, $2, $3) AS ok', [Number(req.params.id) || 0, String(req.get('X-Token') ?? ''), nombre]);
+  if (!rows[0].ok) throw new ErrorApi(403, 'No se pudo asociar el archivo');
+  const carpeta = path.join(env.archivosDir, 'colaboradores');
+  await mkdir(carpeta, { recursive: true });
+  await writeFile(path.join(carpeta, nombre), req.body);
+  res.json({ mensaje: 'Currículum recibido' });
 });

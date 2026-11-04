@@ -92,7 +92,7 @@ const props = defineProps({
   iniciales: { type: Array, default: () => [] }, // opciones ya elegidas que no hace falta buscar
 });
 
-const emit = defineEmits(['elegir', 'actualizar', 'filtrar']);
+const emit = defineEmits(['elegir', 'actualizar', 'filtrar', 'escribir']);
 
 const MAXIMO_CHIPS = 3;
 
@@ -155,6 +155,7 @@ const cargarValorExterno = async () => {
 
 const alEscribir = (e) => {
   texto.value = e.target.value;
+  emit('escribir', texto.value);
   if (!props.buscar) {
     nextTick(() => emit('filtrar', visibles.value));
     return;

@@ -1,15 +1,15 @@
 <template>
-  <PcPageHeader :titulo="esNueva ? 'Programar misa' : 'Misa'" :descripcion="misa ? `${misa.estado_descripcion}${misa.motivo ? ` · ${misa.motivo}` : ''}` : null">
-    <PcBoton v-if="misa?.intenciones.length" variante="secundario" icono="print" class="print:hidden" @click="imprimir">Imprimir intenciones</PcBoton>
-    <a v-if="misa?.intenciones.length && misa.celular_celebrante" :href="enlaceWhatsapp" target="_blank" rel="noopener"
-      class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde bg-elevada px-4 text-sm font-semibold hover:bg-hover print:hidden">
-      <PcIcono nombre="share" :tamano="18" />Enviar al celebrante
-    </a>
-  </PcPageHeader>
-
+  <PcDialog :model-value="true" :titulo="esNueva ? 'Programar misa' : 'Misa'" :descripcion="misa ? `${misa.estado_descripcion}${misa.motivo ? ` · ${misa.motivo}` : ''}` : null" ancho="amplio" formulario @update:model-value="cerrar">
   <PcSkeleton v-if="!listo" class="h-96" />
-  <div v-else class="max-w-3xl space-y-8">
-    <form class="space-y-4 print:hidden" @submit.prevent="ejecutarAccion(accionPrincipal)">
+  <div v-else class="space-y-8">
+    <div v-if="misa?.intenciones.length" class="flex flex-wrap gap-2 print:hidden">
+      <PcBoton variante="secundario" icono="print" @click="imprimir">Imprimir intenciones</PcBoton>
+      <a v-if="misa.celular_celebrante" :href="enlaceWhatsapp" target="_blank" rel="noopener"
+        class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde bg-elevada px-4 text-sm font-semibold hover:bg-hover">
+        <PcIcono nombre="share" :tamano="18" />Enviar al celebrante
+      </a>
+    </div>
+    <form id="form-misa" class="space-y-4 print:hidden" @submit.prevent="ejecutarAccion(accionPrincipal)">
       <div class="grid gap-4 sm:grid-cols-2">
         <PcSelectClasificador v-model="form.tipo_misa" grupo="TIPO_MISA" etiqueta="Tipo de misa" requerido />
         <PcInput v-model="form.descripcion" etiqueta="Descripción" ayuda="Por ejemplo, Fiesta patronal" />
@@ -34,11 +34,6 @@
         {{ propuestos.length ? `Libres a esa hora: ${propuestos.map((p) => `${p.nombre} (${p.descripcion})`).join(', ')}.` : 'Ningún sacerdote está libre a esa hora.' }}
       </p>
       <PcTextarea v-model="form.notas" etiqueta="Notas" :filas="2" />
-      <div class="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
-        <PcBoton v-for="a in secundarias" :key="a.transaccion" :variante="a.transaccion === 'CANCELAR_MISA' ? 'peligro' : 'secundario'" :icono="a.icono" :cargando="guardando" @click="ejecutarAccion(a)">{{ a.descripcion }}</PcBoton>
-        <PcBoton v-if="accionPrincipal" tipo="submit" :icono="accionPrincipal.icono" :cargando="guardando">{{ accionPrincipal.descripcion }}</PcBoton>
-      </div>
       <p v-if="misa?.colecta !== null && misa?.colecta !== undefined" class="text-sm">Colecta registrada: <span class="font-semibold">Bs {{ bs(misa.colecta) }}</span></p>
     </form>
 
@@ -75,9 +70,10 @@
           <div class="min-w-0 flex-1">
             <p><span class="font-semibold">{{ n + 1 }}. {{ i.tipo_nombre }}:</span> {{ i.nombres }}</p>
             <p class="text-sm text-suave print:hidden">
-              {{ i.solicitante ? `Pide ${i.solicitante}` : '' }}{{ i.celular ? ` · ${i.celular}` : '' }} · Bs {{ bs(i.ofrenda ?? 0) }} {{ i.pagado ? '· pagado' : '· pendiente' }}{{ i.recibo ? ` · recibo ${i.recibo}` : '' }}
+              {{ i.solicitante ? `Pide ${i.solicitante}` : '' }}{{ i.celular ? ` · ${i.celular}` : '' }}{{ i.solicitante || i.celular ? ' · ' : '' }}{{ textoCobro(i) }}
             </p>
           </div>
+          <PcBoton variante="secundario" icono="point_of_sale" class="print:hidden" @click="abrirCobro(i)">Cobro</PcBoton>
           <PcAccionesWorkflow class="print:hidden" :acciones="i.acciones" @accion="(a) => accionIntencion(i, a)" />
         </li>
       </ul>
@@ -94,7 +90,7 @@
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
           <PcInput v-model="externo.celular" etiqueta="Celular" tipo="tel" requerido />
-          <PcInput v-model="externo.parroquia_origen" etiqueta="Parroquia donde trabaja (opcional)" />
+          <PcSelectSede v-model="externo.parroquia_origen" etiqueta="Parroquia donde trabaja (opcional)" />
         </div>
       </template>
       <PcTextarea v-model="externo.mensaje" etiqueta="Mensaje" :filas="5" requerido />
@@ -119,20 +115,20 @@
     <template #pie><PcBoton variante="secundario" @click="dialogoDirectorio = false">Cerrar</PcBoton></template>
   </PcDialog>
 
+  <PcDialog v-model="dialogoCobro" titulo="Cobro de la intención">
+    <p class="mb-3 text-sm text-suave">{{ intencionCobro?.nombres }}</p>
+    <PcCobro v-if="intencionCobro" origen="INTENCION" :id-origen="intencionCobro.id_intencion" @cambio="cargarMisa" />
+    <template #pie><PcBoton variante="secundario" @click="dialogoCobro = false">Cerrar</PcBoton></template>
+  </PcDialog>
+
   <PcDialog v-model="dialogoIntencion" :titulo="formIntencion.id_intencion ? 'Editar intención' : 'Agregar intención'">
     <form id="form-intencion" class="space-y-4" @submit.prevent="guardarIntencion">
       <PcSelectClasificador v-model="formIntencion.tipo" grupo="TIPO_INTENCION" etiqueta="Tipo" requerido />
       <PcTextarea v-model="formIntencion.nombres" etiqueta="Por quién se ofrece" :filas="2" requerido />
       <PcInput v-if="misa?.varias_intenciones" v-model="formIntencion.cantidad" etiqueta="Cantidad de nombres" tipo="number" ayuda="Para calcular la ofrenda de la misa comunitaria" />
-      <div class="grid gap-4 sm:grid-cols-2">
-        <PcInput v-model="formIntencion.solicitante" etiqueta="Solicitante" />
-        <PcInput v-model="formIntencion.celular" etiqueta="Celular" tipo="tel" />
-      </div>
-      <div class="grid gap-4 sm:grid-cols-2">
-        <PcInput v-model="formIntencion.ofrenda" etiqueta="Ofrenda (Bs)" tipo="number" ayuda="Vacío: según los aranceles" />
-        <PcInput v-model="formIntencion.recibo" etiqueta="Nº de recibo" />
-      </div>
-      <label class="flex min-h-11 items-center gap-3 font-medium"><input v-model="formIntencion.pagado" type="checkbox" class="size-5 accent-acento" />Pagado</label>
+      <PcSolicitante v-model:id-persona="formIntencion.id_solicitante" v-model:nombre="formIntencion.solicitante" v-model:celular="formIntencion.celular" />
+      <PcInput v-model="formIntencion.celular" etiqueta="Celular" tipo="tel" />
+      <p class="text-sm text-suave">La ofrenda sale de los aranceles. Se cobra después de guardar, con el botón Cobro.</p>
     </form>
     <template #pie>
       <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(formIntencion, INTENCION_VACIA, { id_intencion: formIntencion.id_intencion })" />
@@ -150,6 +146,14 @@
       <PcBoton :variante="accionActual?.transaccion === 'CANCELAR_MISA' ? 'peligro' : 'primario'" :cargando="guardando" @click="confirmarDato">Confirmar</PcBoton>
     </template>
   </PcDialog>
+
+  <template #pie>
+    <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
+    <PcBoton variante="secundario" @click="cerrar">Cerrar</PcBoton>
+    <PcBoton v-for="a in secundarias" :key="a.transaccion" :variante="a.transaccion === 'CANCELAR_MISA' ? 'peligro' : 'secundario'" :icono="a.icono" :cargando="guardando" @click="ejecutarAccion(a)">{{ a.descripcion }}</PcBoton>
+    <PcBoton v-if="accionPrincipal" tipo="submit" form="form-misa" :icono="accionPrincipal.icono" :cargando="guardando">{{ accionPrincipal.descripcion }}</PcBoton>
+  </template>
+  </PcDialog>
 </template>
 
 <script setup>
@@ -157,13 +161,15 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
+import { useCerrarDialogo } from '@/composables/useCerrarDialogo';
 import { useToasts } from '@/stores/toasts';
 
-const INTENCION_VACIA = { id_intencion: null, tipo: null, nombres: '', cantidad: '1', solicitante: '', celular: '', ofrenda: '', recibo: '', pagado: false };
+const INTENCION_VACIA = { id_intencion: null, tipo: null, nombres: '', cantidad: '1', solicitante: '', id_solicitante: null, celular: '' };
 const AVANCE = ['PROGRAMAR_MISA', 'EDITAR_MISA', 'REGISTRAR_COLECTA'];
 
 const route = useRoute();
 const router = useRouter();
+const cerrar = useCerrarDialogo('/misas');
 const toasts = useToasts();
 const { cargando: guardando, ejecutar } = useCarga();
 const { cargando: proponiendo, ejecutar: ejecutarPropuesta } = useCarga();
@@ -185,7 +191,18 @@ const bs = (v) => Number(v).toLocaleString('es-BO', { minimumFractionDigits: 2, 
 const nombreDia = (v) => new Date(`${fecha(v)}T12:00:00`).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long' });
 const hoy = computed(() => fecha(parametros.value.hoy));
 const minimoFecha = computed(() => (misa.value && fecha(misa.value.fecha) < hoy.value ? fecha(misa.value.fecha) : hoy.value));
-const totalOfrendas = computed(() => (misa.value?.intenciones ?? []).reduce((s, i) => s + Number(i.ofrenda ?? 0), 0));
+const totalOfrendas = computed(() => (misa.value?.intenciones ?? []).reduce((s, i) => s + Number(i.cobro?.monto ?? 0), 0));
+const dialogoCobro = ref(false);
+const intencionCobro = ref(null);
+const abrirCobro = (i) => { intencionCobro.value = i; dialogoCobro.value = true; };
+const textoCobro = (i) => {
+  const c = i.cobro;
+  if (c.cobro) return `Bs ${bs(c.cobro.monto)} · cobrado, recibo ${c.cobro.numero}`;
+  if (c.sin_configurar) return 'sin monto en Aranceles';
+  if (c.no_cobra) return 'no se cobra';
+  if (c.exonerado) return 'exonerada';
+  return `Bs ${bs(c.monto)} · por cobrar${c.ajuste?.estado === 'SOLICITADO' ? ' · ajuste por autorizar' : ''}`;
+};
 const opcionesCelebrante = computed(() => {
   const libres = new Set((propuestos.value ?? []).map((p) => p.id));
   return (parametros.value.celebrantes ?? []).map((c) => ({ ...c, descripcion: propuestos.value && libres.has(c.id) ? `${c.descripcion} · libre` : c.descripcion }));
@@ -230,7 +247,7 @@ const enviar = (datos) => ejecutar(async () => {
   const { mensaje, id } = await api.post('/misas', { id_misa: misa.value?.id_misa ?? null, ...datos });
   toasts.exito(mensaje);
   dialogoDato.value = false;
-  if (esNueva.value) router.push(`/misas/${id}`);
+  if (esNueva.value) router.replace(`/misas/${id}`);
   else await cargarMisa();
 });
 
@@ -249,8 +266,7 @@ const confirmarDato = () => {
 
 const abrirIntencion = (i) => {
   Object.assign(formIntencion, INTENCION_VACIA, i ? {
-    id_intencion: i.id_intencion, tipo: i.tipo, nombres: i.nombres, cantidad: String(i.cantidad), solicitante: i.solicitante ?? '', celular: i.celular ?? '',
-    ofrenda: i.ofrenda ?? '', recibo: i.recibo ?? '', pagado: i.pagado,
+    id_intencion: i.id_intencion, tipo: i.tipo, nombres: i.nombres, cantidad: String(i.cantidad), solicitante: i.solicitante ?? '', id_solicitante: i.id_solicitante, celular: i.celular ?? '',
   } : {});
   dialogoIntencion.value = true;
 };

@@ -1,8 +1,7 @@
 <template>
-  <PcPageHeader :titulo="titulo" :descripcion="registro?.estado_descripcion ? `Estado: ${registro.estado_descripcion}` : null" />
-
+  <PcDialog :model-value="true" :titulo="titulo" :descripcion="registro?.estado_descripcion ? `Estado: ${registro.estado_descripcion}` : null" ancho="amplio" formulario @update:model-value="cerrar">
   <PcSkeleton v-if="!listo" class="h-96" />
-  <form v-else class="max-w-3xl space-y-8" @submit.prevent="ejecutarAccion(accionPrincipal)">
+  <form v-else id="form-sacramento" class="space-y-8" @submit.prevent="ejecutarAccion(accionPrincipal)">
     <section class="space-y-4">
       <PcSelect v-model="form.tipo" etiqueta="Sacramento" :opciones="tipos" :buscable="false" :deshabilitar="!esNuevo" ayuda="Elija el sacramento" requerido @elegir="alCambiarTipo" />
       <template v-if="atributos">
@@ -10,7 +9,6 @@
           <PcPersonaPicker v-model="form.id_persona" :etiqueta="atributos.etiquetas?.sujeto ?? 'Persona'" :nombre-inicial="registro?.persona" />
           <PcPersonaPicker v-if="atributos.segundo_sujeto" v-model="form.id_persona_2" :etiqueta="atributos.etiquetas?.segundo ?? 'Segunda persona'" :nombre-inicial="registro?.persona_2" />
         </div>
-        <RouterLink to="/feligreses/nuevo" target="_blank" class="inline-block text-sm text-acento hover:underline">¿No está registrada? Registrar feligrés</RouterLink>
         <p v-if="soloEmergencia" class="rounded-xl border border-borde bg-elevada px-4 py-3 text-sm text-suave">Su perfil registra sólo sacramentos de emergencia.</p>
         <label v-else-if="atributos.permite_emergencia" class="flex min-h-11 items-center gap-3 font-medium"><input v-model="form.emergencia" type="checkbox" class="size-5 accent-acento" />Es de emergencia</label>
         <label v-if="atributos.a_domicilio" class="flex min-h-11 items-center gap-3 font-medium"><input v-model="form.a_domicilio" type="checkbox" class="size-5 accent-acento" />Fuera del templo</label>
@@ -28,13 +26,12 @@
 
       <section class="space-y-4">
         <h2 class="text-lg font-semibold">Lugar y celebrante</h2>
-        <PcInput v-model="form.lugar" etiqueta="Lugar" ayuda="Templo o lugar de celebración" />
+        <PcSelectTemplo v-model:id-templo="form.id_templo" v-model:lugar="form.lugar" />
         <template v-if="form.a_domicilio">
           <PcInput v-model="form.direccion" etiqueta="Dirección" />
           <PcInput v-model="form.mapa_url" etiqueta="Enlace de Maps" />
         </template>
-        <PcSelect v-model="form.id_clero" etiqueta="Celebrante" :opciones="celebrantes" :buscable="celebrantes.length > 6" ayuda="Elija del clero" />
-        <PcInput v-model="form.celebrante_texto" etiqueta="Celebrante, si no está en la lista" ayuda="Por ejemplo, en partidas antiguas" />
+        <PcCelebrante :key="`celebrante-${llave}`" v-model:id-clero="form.id_clero" v-model:id-usuario="form.id_usuario_directorio" v-model:texto="form.celebrante_texto" :tipo="form.tipo" :futuro="!verPartida" :invitacion="registro?.invitacion" />
       </section>
 
       <section v-if="verPartida" class="space-y-4">
@@ -49,9 +46,9 @@
 
       <section v-if="atributos.roles?.length" class="space-y-4">
         <h2 class="text-lg font-semibold">Participantes</h2>
-        <div v-for="p in form.participantes" :key="p.rol" class="grid gap-3 sm:grid-cols-2">
-          <PcInput v-model="p.nombre" :etiqueta="p.etiqueta" />
-          <PcPersonaPicker v-model="p.id_persona" :etiqueta="`Vincular ${p.etiqueta.toLowerCase()} a un feligrés`" @elegir="(o) => (p.nombre = o.nombre)" />
+        <p v-if="verPartida" class="text-sm text-suave">Busque a cada persona entre los feligreses. Si no aparece, agréguela con el botón o escriba su nombre: al guardar se registra como feligrés.</p>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <PcSolicitante v-for="p in form.participantes" :key="`${p.rol}-${llave}`" v-model:id-persona="p.id_persona" v-model:nombre="p.nombre" :etiqueta="p.etiqueta" :con-texto="verPartida || Boolean(p.nombre)" texto-ayuda="si no lo encuentra" />
         </div>
       </section>
 
@@ -67,16 +64,9 @@
 
       <PcTextarea v-model="form.notas" etiqueta="Notas marginales" />
 
-      <section v-if="!soloEmergencia" class="space-y-4">
+      <section v-if="!esNuevo && !soloEmergencia" class="space-y-3">
         <h2 class="text-lg font-semibold">Estipendio</h2>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <PcInput v-model="form.estipendio" etiqueta="Monto (Bs)" tipo="number" ayuda="Sugerido según los aranceles de la parroquia" />
-          <PcInput v-model="form.estipendio_recibo" etiqueta="Nº de recibo" />
-        </div>
-        <div class="flex flex-wrap gap-x-6">
-          <label class="flex min-h-11 items-center gap-3 font-medium"><input v-model="form.estipendio_pagado" type="checkbox" class="size-5 accent-acento" @change="form.estipendio_pagado && (form.estipendio_exonerado = false)" />Pagado</label>
-          <label class="flex min-h-11 items-center gap-3 font-medium"><input v-model="form.estipendio_exonerado" type="checkbox" class="size-5 accent-acento" @change="form.estipendio_exonerado && (form.estipendio_pagado = false)" />Exonerado</label>
-        </div>
+        <PcCobro origen="SACRAMENTO" :id-origen="Number(route.params.id)" />
       </section>
 
       <section v-if="!esNuevo" class="space-y-3">
@@ -95,11 +85,6 @@
         <p v-else class="text-sm text-suave">Todavía no se emitió ningún certificado.</p>
       </section>
 
-      <div class="sticky bottom-20 flex flex-col-reverse gap-2 rounded-2xl border border-borde bg-superficie/95 p-3 backdrop-blur sm:flex-row sm:flex-wrap sm:items-center lg:bottom-4">
-        <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
-        <PcBoton v-for="a in accionesSecundarias" :key="a.transaccion" :variante="a.transaccion === 'ANULAR_SACRAMENTO' ? 'peligro' : 'secundario'" :icono="a.icono" :cargando="cargando" @click="ejecutarAccion(a)">{{ a.descripcion }}</PcBoton>
-        <PcBoton v-if="accionPrincipal" tipo="submit" :icono="accionPrincipal.icono" :cargando="cargando">{{ accionPrincipal.descripcion }}</PcBoton>
-      </div>
     </template>
   </form>
 
@@ -110,6 +95,16 @@
       <PcBoton variante="peligro" :cargando="cargando" @click="guardar(accionActual, true)">Registrar igual</PcBoton>
     </template>
   </PcDialog>
+
+  <template #pie>
+    <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
+    <PcBoton variante="secundario" @click="cerrar">Cerrar</PcBoton>
+    <template v-if="atributos">
+      <PcBoton v-for="a in accionesSecundarias" :key="a.transaccion" :variante="a.transaccion === 'ANULAR_SACRAMENTO' ? 'peligro' : 'secundario'" :icono="a.icono" :cargando="cargando" @click="ejecutarAccion(a)">{{ a.descripcion }}</PcBoton>
+      <PcBoton v-if="accionPrincipal" tipo="submit" form="form-sacramento" :icono="accionPrincipal.icono" :cargando="cargando">{{ accionPrincipal.descripcion }}</PcBoton>
+    </template>
+  </template>
+  </PcDialog>
 </template>
 
 <script setup>
@@ -117,16 +112,18 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
+import { useCerrarDialogo } from '@/composables/useCerrarDialogo';
 import { useToasts } from '@/stores/toasts';
 
 const VACIO = {
   tipo: null, id_persona: null, id_persona_2: null, emergencia: false, a_domicilio: false, lugar: '', direccion: '', mapa_url: '',
   fecha_programada: '', hora: '', fecha_celebracion: '', id_clero: null, celebrante_texto: '', id_libro: null, folio: '', partida: '', notas: '',
-  estipendio: '', estipendio_pagado: false, estipendio_exonerado: false, estipendio_recibo: '',
+  id_templo: null, id_usuario_directorio: null,
 };
 
 const route = useRoute();
 const router = useRouter();
+const cerrar = useCerrarDialogo('/sacramentos');
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();
 
@@ -138,7 +135,7 @@ const parametros = ref({});
 const tiposTodos = ref([]);
 const rolesTodos = ref([]);
 const registro = ref(null);
-const celebrantes = ref([]);
+const llave = ref(0);
 const libros = ref([]);
 const form = reactive({ ...VACIO, datos: {}, participantes: [] });
 const repetida = ref(false);
@@ -176,16 +173,13 @@ const armarParticipantes = (guardados = []) => {
   form.participantes = (atributos.value?.roles ?? []).map((codigo) => {
     const rol = rolesTodos.value.find((r) => r.codigo === codigo);
     const previo = guardados.find((g) => g.rol === rol?.id);
-    return { rol: rol?.id, etiqueta: rol?.nombre ?? codigo, nombre: previo?.nombre ?? '', id_persona: previo?.id_persona ?? null };
+    return { rol: rol?.id, codigo, etiqueta: rol?.nombre ?? codigo, nombre: previo?.nombre ?? '', id_persona: previo?.id_persona ?? null };
   });
 };
 
 const cargarOpciones = async () => {
   if (!form.tipo) return;
-  const q = new URLSearchParams({ ministros: (atributos.value?.ministros ?? []).join(',') });
-  const [c, l] = await Promise.all([api.get(`/parroquia/clero?${q}`), api.get(`/sacramentos/libros?tipo=${form.tipo}`)]);
-  celebrantes.value = c.datos;
-  libros.value = l.datos;
+  libros.value = (await api.get(`/sacramentos/libros?tipo=${form.tipo}`)).datos;
 };
 
 const alCambiarTipo = async () => {
@@ -193,6 +187,22 @@ const alCambiarTipo = async () => {
   armarParticipantes();
   await cargarOpciones();
 };
+
+// Padre y madre que ya están en la ficha de la persona no se vuelven a pedir.
+const ROL_DE_SUJETO = { id_persona: { id_madre: ['MADRE', 'MADRE_ESPOSO'], id_padre: ['PADRE', 'PADRE_ESPOSO'] }, id_persona_2: { id_madre: ['MADRE_ESPOSA'], id_padre: ['PADRE_ESPOSA'] } };
+const proponerPadres = async (sujeto) => {
+  if (!esNuevo.value || !form[sujeto]) return;
+  const p = await api.get(`/personas/${form[sujeto]}`);
+  for (const [campo, roles] of Object.entries(ROL_DE_SUJETO[sujeto])) {
+    const part = form.participantes.find((x) => roles.includes(x.codigo));
+    if (part && !part.id_persona && !part.nombre && p[campo]) {
+      Object.assign(part, { id_persona: p[campo], nombre: campo === 'id_madre' ? p.madre : p.padre });
+    }
+  }
+  llave.value += 1;
+};
+watch(() => form.id_persona, () => proponerPadres('id_persona'));
+watch(() => form.id_persona_2, () => proponerPadres('id_persona_2'));
 
 const proponerPartida = async (libro) => {
   if (form.partida) return;
@@ -205,6 +215,7 @@ const limpiar = () => {
   const tipo = form.tipo;
   Object.assign(form, VACIO, { tipo: esNuevo.value ? null : tipo, datos: {}, emergencia: soloEmergencia.value || (!esNuevo.value && form.emergencia) });
   armarParticipantes();
+  llave.value += 1;
 };
 
 const guardar = (accion, confirmada = false) => ejecutar(async () => {
@@ -218,9 +229,9 @@ const guardar = (accion, confirmada = false) => ejecutar(async () => {
     });
     toasts.exito(mensaje);
     repetida.value = false;
-    if (accion.transaccion === 'ANULAR_SACRAMENTO') router.push('/sacramentos');
+    if (accion.transaccion === 'ANULAR_SACRAMENTO') cerrar();
     else if (String(id) === route.params.id) await cargarRegistro();
-    else router.push(`/sacramentos/${id}`);
+    else router.replace(`/sacramentos/${id}`);
   } catch (e) {
     if (e.estado !== 409) throw e;
     mensajeRepetida.value = e.message;
@@ -239,9 +250,10 @@ const cargarRegistro = async () => {
     lugar: r.lugar ?? '', direccion: r.direccion ?? '', mapa_url: r.mapa_url ?? '', fecha_programada: fecha(r.fecha_programada),
     hora: r.hora ? r.hora.slice(0, 5) : '', fecha_celebracion: fecha(r.fecha_celebracion), id_clero: r.id_clero, celebrante_texto: r.celebrante_texto ?? '',
     id_libro: r.id_libro, folio: r.folio ?? '', partida: r.partida ?? '', notas: r.notas ?? '', datos: { ...r.datos },
-    estipendio: r.estipendio ?? '', estipendio_pagado: r.estipendio_pagado, estipendio_exonerado: r.estipendio_exonerado, estipendio_recibo: r.estipendio_recibo ?? '',
+    id_templo: r.id_templo, id_usuario_directorio: null,
   });
   armarParticipantes(r.participantes);
+  llave.value += 1;
   await cargarOpciones();
   const [lista, pc] = await Promise.all([api.get(`/certificados?sacramento=${route.params.id}`), api.get('/certificados/parametros')]);
   certificados.value = lista.datos;

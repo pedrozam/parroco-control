@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
+import { avisarInvitacion } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 
 export const rutas = Router();
@@ -35,12 +36,24 @@ rutas.get('/', async (req, res) => {
   res.json({ datos: datos.slice(0, POR_PAGINA), hayMas: datos.length > POR_PAGINA });
 });
 
+rutas.get('/celebrantes', async (req, res) => {
+  res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM sacramentos.f_celebrantes($1, $2)', [Number(req.query.tipo) || 0, String(req.query.buscar ?? '').slice(0, 80)])) });
+});
+
 rutas.get('/:id', async (req, res) => {
   const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT sacramentos.f_detalle($1) AS datos', [Number(req.params.id) || 0]));
   if (!fila.datos) throw new ErrorApi(404, 'No encontramos ese registro');
   res.json(fila.datos);
 });
 
+// Invitar a un sacerdote del directorio (código 201) también se avisa por correo; si el correo falla, el registro queda igual.
 rutas.post('/', async (req, res) => {
-  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'sacramentos.p_gestion_sacramento', req.body)));
+  const r = await enContexto(req.ctx, async (c) => {
+    const resultado = await gestionar(c, 'sacramentos.p_gestion_sacramento', req.body);
+    if (resultado.codigo === 201) [resultado.aviso] = await filas(c, 'SELECT * FROM sacramentos.f_aviso_celebrante($1)', [resultado.id]);
+    return resultado;
+  });
+  const { aviso, ...respuesta } = r;
+  if (aviso) avisarInvitacion(aviso.correo, aviso).catch((e) => console.error('Aviso de invitación:', e.message));
+  res.json(respuesta);
 });
