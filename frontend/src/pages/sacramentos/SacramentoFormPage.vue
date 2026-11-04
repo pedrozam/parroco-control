@@ -18,15 +18,26 @@
     <template v-if="atributos">
       <section v-if="verProgramacion" class="space-y-4">
         <h2 class="text-lg font-semibold">Programación</h2>
+        <label v-if="!form.a_domicilio" class="flex min-h-11 items-center gap-3 font-medium"><input v-model="dentroMisa" type="checkbox" class="size-5 accent-acento" />Dentro de una misa</label>
         <div class="grid gap-4 sm:grid-cols-2">
-          <PcFecha v-model="form.fecha_programada" etiqueta="Fecha programada" :minimo="hoy" :maximo="maxima" />
-          <PcInput v-model="form.hora" etiqueta="Hora" tipo="time" />
+          <PcFecha v-model="form.fecha_programada" etiqueta="Fecha programada" :minimo="hoy" :maximo="maxima" :requerido="dentroMisa" />
+          <PcSelect v-if="dentroMisa" v-model="form.id_misa" etiqueta="Misa" :opciones="misasDia" :buscable="false" :limpiable="false" requerido
+                    :ayuda="form.fecha_programada ? 'Elija la misa' : 'Primero elija la fecha'" @elegir="alElegirMisa" />
+          <template v-else>
+            <PcInput v-model="form.hora" etiqueta="Hora" tipo="time" />
+            <PcInput v-if="form.hora" v-model="form.duracion_min" etiqueta="Duración (min)" tipo="number" ayuda="Para revisar los choques de horario" />
+          </template>
         </div>
+        <p v-if="dentroMisa && misaElegida" class="text-sm text-suave">
+          A las {{ misaElegida.hora.slice(0, 5) }}, {{ misaElegida.duracion_min }} min{{ misaElegida.lugar ? `, en ${misaElegida.lugar}` : '' }}.
+          {{ misaElegida.celebrante ? `Celebra la misa ${misaElegida.celebrante}.` : 'La misa aún no tiene celebrante.' }}
+        </p>
+        <p v-else-if="dentroMisa && form.fecha_programada && !misasDia.length" class="text-sm text-suave">No hay misas programadas ese día.</p>
       </section>
 
       <section class="space-y-4">
         <h2 class="text-lg font-semibold">Lugar y celebrante</h2>
-        <PcSelectTemplo v-model:id-templo="form.id_templo" v-model:lugar="form.lugar" />
+        <PcSelectTemplo v-model:id-templo="form.id_templo" v-model:lugar="form.lugar" :deshabilitar="dentroMisa && verProgramacion" />
         <template v-if="form.a_domicilio">
           <PcInput v-model="form.direccion" etiqueta="Dirección" />
           <PcInput v-model="form.mapa_url" etiqueta="Enlace de Maps" />
@@ -118,7 +129,7 @@ import { useToasts } from '@/stores/toasts';
 const VACIO = {
   tipo: null, id_persona: null, id_persona_2: null, emergencia: false, a_domicilio: false, lugar: '', direccion: '', mapa_url: '',
   fecha_programada: '', hora: '', fecha_celebracion: '', id_clero: null, celebrante_texto: '', id_libro: null, folio: '', partida: '', notas: '',
-  id_templo: null, id_usuario_directorio: null,
+  id_templo: null, id_usuario_directorio: null, duracion_min: '', id_misa: null,
 };
 
 const route = useRoute();
@@ -143,6 +154,9 @@ const mensajeRepetida = ref('');
 const accionActual = ref(null);
 const certificados = ref([]);
 const puedeGenerar = ref(false);
+const dentroMisa = ref(false);
+const misasDia = ref([]);
+const misaElegida = computed(() => misasDia.value.find((m) => m.id === form.id_misa) ?? null);
 
 const soloEmergencia = computed(() => Boolean(parametros.value.solo_emergencia));
 const tipos = computed(() => tiposTodos.value.filter((t) => !soloEmergencia.value || t.atributos.permite_emergencia).map((t) => ({ id: t.id, nombre: t.nombre })));
@@ -211,8 +225,26 @@ const proponerPartida = async (libro) => {
   form.partida = s.partida;
 };
 
+// Dentro de una misa, el sacramento toma su hora, duración y lugar.
+const cargarMisas = async () => {
+  misasDia.value = dentroMisa.value && form.fecha_programada
+    ? (await api.get(`/sacramentos/misas?fecha=${form.fecha_programada}`)).datos : [];
+  if (form.id_misa && !misasDia.value.some((m) => m.id === form.id_misa) && !registro.value?.id_misa) form.id_misa = null;
+};
+const alElegirMisa = (m) => {
+  Object.assign(form, { hora: m.hora.slice(0, 5), duracion_min: String(m.duracion_min), id_templo: m.id_templo, lugar: m.lugar ?? '' });
+};
+watch(dentroMisa, (si) => {
+  if (!si) form.id_misa = null;
+  cargarMisas();
+});
+watch(() => form.fecha_programada, () => { if (dentroMisa.value) cargarMisas(); });
+watch(() => form.a_domicilio, (si) => { if (si) dentroMisa.value = false; });
+watch(() => form.hora, (h) => { if (h && !form.duracion_min) form.duracion_min = String(parametros.value.duracion_defecto ?? 60); });
+
 const limpiar = () => {
   const tipo = form.tipo;
+  dentroMisa.value = false;
   Object.assign(form, VACIO, { tipo: esNuevo.value ? null : tipo, datos: {}, emergencia: soloEmergencia.value || (!esNuevo.value && form.emergencia) });
   armarParticipantes();
   llave.value += 1;
@@ -250,8 +282,9 @@ const cargarRegistro = async () => {
     lugar: r.lugar ?? '', direccion: r.direccion ?? '', mapa_url: r.mapa_url ?? '', fecha_programada: fecha(r.fecha_programada),
     hora: r.hora ? r.hora.slice(0, 5) : '', fecha_celebracion: fecha(r.fecha_celebracion), id_clero: r.id_clero, celebrante_texto: r.celebrante_texto ?? '',
     id_libro: r.id_libro, folio: r.folio ?? '', partida: r.partida ?? '', notas: r.notas ?? '', datos: { ...r.datos },
-    id_templo: r.id_templo, id_usuario_directorio: null,
+    id_templo: r.id_templo, id_usuario_directorio: null, duracion_min: r.duracion_min ? String(r.duracion_min) : '', id_misa: r.id_misa,
   });
+  dentroMisa.value = Boolean(r.id_misa);
   armarParticipantes(r.participantes);
   llave.value += 1;
   await cargarOpciones();

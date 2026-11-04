@@ -2096,7 +2096,79 @@ describe('misas e intenciones', () => {
     const persona = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Ana', primer_apellido: 'Poma' })).datoadicional;
     const s = (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).datoadicional;
     await llamar('sacramentos.p_gestion_sacramento', { id_sacramento: s, transaccion: 'PROGRAMAR_SACRAMENTO', id_persona: persona, fecha_programada: dia(3), hora: '19:30', id_clero: padre1 });
-    assert.match((await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(3), hora: '19:00', duracion_min: 60, id_templo: templo, id_clero: padre1 })).notificacion, /bautismo/);
+    assert.match((await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(3), hora: '19:00', duracion_min: 60, id_templo: templo, id_clero: padre1 })).notificacion, /programado a las 19:30: Bautismo/);
+  });
+
+  describe('choques de sacramentos', () => {
+    let bautismo;
+    const sacramento = (d) => llamar('sacramentos.p_gestion_sacramento', d);
+    const programar = async (extra) => {
+      const persona = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Ana', primer_apellido: `Poma${Math.random()}` })).datoadicional;
+      const s = (await sacramento({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).datoadicional;
+      const r = await sacramento({ id_sacramento: s, transaccion: 'PROGRAMAR_SACRAMENTO', id_persona: persona, fecha_programada: dia(3), ...extra });
+      return { ...r, s, persona };
+    };
+    const fila = async (s) => { await comoDueno(); const [x] = await q('SELECT * FROM sacramentos.sacramentos WHERE id_sacramento = $1', [s]); await comoApp(secretaria, a); return x; };
+
+    beforeEach(async () => { bautismo = await id('TIPO_SACRAMENTO', 'BAUTISMO'); });
+
+    it('no se programa sobre una misa del celebrante ni del templo', async () => {
+      await nueva();
+      assert.match((await programar({ hora: '19:30', id_clero: padre1, id_templo: capilla })).notificacion, /celebrante ya tiene una misa a las 19:00/);
+      assert.match((await programar({ hora: '19:15', id_clero: padre2, id_templo: templo })).notificacion, /templo ya tiene una misa a las 19:00/);
+      // La duración propia decide: 45 minutos antes de la misa no choca, 60 sí.
+      assert.equal((await programar({ hora: '18:00', duracion_min: 45, id_clero: padre2, id_templo: templo })).correcto, true);
+      assert.match((await programar({ hora: '18:30', duracion_min: 60, id_clero: padre2, id_templo: capilla })).notificacion, /programado a las 18:00: Bautismo/);
+      assert.match((await programar({ hora: '18:30', duracion_min: 5, id_clero: padre2, id_templo: capilla })).notificacion, /entre 10 y 600/);
+    });
+
+    it('los bautizos en grupo no chocan entre sí, pero ocupan al celebrante y al templo', async () => {
+      const uno = await programar({ hora: '10:00', id_clero: padre1, id_templo: templo });
+      assert.equal(uno.correcto, true, uno.notificacion);
+      assert.equal(Number((await fila(uno.s)).duracion_min), 60);
+      assert.equal((await programar({ hora: '10:00', id_clero: padre1, id_templo: templo })).correcto, true);
+      assert.match((await programar({ hora: '10:30', id_clero: padre2, id_templo: templo })).notificacion, /templo está ocupado a las 10:00: Bautismo/);
+      assert.match((await programar({ hora: '10:00', id_clero: padre1, id_templo: capilla })).notificacion, /celebrante tiene programado a las 10:00/);
+      assert.match((await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(3), hora: '10:30', duracion_min: 60, id_templo: templo, id_clero: padre2 })).notificacion, /templo está ocupado a las 10:00/);
+      // Al reprogramarse no choca consigo mismo.
+      assert.equal((await sacramento({ id_sacramento: uno.s, transaccion: 'EDITAR_SACRAMENTO', id_persona: uno.persona, fecha_programada: dia(3), hora: '10:00', id_clero: padre1, id_templo: templo })).correcto, true);
+    });
+
+    it('dentro de una misa toma su horario, la sigue y no deja cancelarla', async () => {
+      const m = await nueva();
+      const r = await programar({ id_misa: m, fecha_programada: dia(9), hora: '07:00', id_clero: padre1 });
+      assert.equal(r.correcto, true, r.notificacion);
+      let x = await fila(r.s);
+      assert.deepEqual([x.fecha_programada.toLocaleDateString('en-CA'), x.hora, x.duracion_min, x.id_templo, x.lugar], [dia(3), '19:00:00', 60, templo, 'Templo San Agustín']);
+      assert.equal((await det(m)).sacramentos.length, 1);
+
+      assert.equal((await misa({ transaccion: 'EDITAR_MISA', id_misa: m, tipo_misa: comunitaria, fecha: dia(4), hora: '20:00', duracion_min: 90, id_templo: capilla, id_clero: padre1 })).correcto, true);
+      x = await fila(r.s);
+      assert.deepEqual([x.fecha_programada.toLocaleDateString('en-CA'), x.hora, x.duracion_min, x.lugar], [dia(4), '20:00:00', 90, 'Capilla Villa Fátima']);
+      assert.match((await misa({ transaccion: 'CANCELAR_MISA', id_misa: m, motivo: 'Lluvia fuerte' })).notificacion, /sacramentos programados dentro/);
+
+      // Si el sacramento tiene otro celebrante, al mover la misa también debe estar libre.
+      const otro = await programar({ id_misa: m, id_clero: padre2 });
+      assert.equal(otro.correcto, true, otro.notificacion);
+      await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(4), hora: '07:00', duracion_min: 60, id_templo: templo, id_clero: padre2 });
+      assert.match((await misa({ transaccion: 'EDITAR_MISA', id_misa: m, tipo_misa: comunitaria, fecha: dia(4), hora: '06:30', duracion_min: 60, id_templo: capilla, id_clero: padre1 })).notificacion, /celebrante de bautismo dentro de la misa/);
+    });
+
+    it('no acepta una misa cancelada ni pasada', async () => {
+      const m = await nueva({ hora: '07:00' });
+      await misa({ transaccion: 'CANCELAR_MISA', id_misa: m, motivo: 'Lluvia fuerte' });
+      assert.match((await programar({ id_misa: m })).notificacion, /misa programada de hoy en adelante/);
+    });
+
+    it('la invitación aceptada no asigna a un celebrante ocupado', async () => {
+      await nueva();
+      const r = await programar({ hora: '19:30', id_templo: capilla });
+      assert.equal(r.correcto, true, r.notificacion);
+      await comoDueno();
+      assert.match((await q('SELECT sacramentos.f_asignar_aceptado($1, $2) m', [r.s, padre1]))[0].m, /celebrante ya tiene una misa/);
+      assert.equal((await q('SELECT sacramentos.f_asignar_aceptado($1, $2) m', [r.s, padre2]))[0].m, null);
+      assert.equal((await q('SELECT id_clero FROM sacramentos.sacramentos WHERE id_sacramento = $1', [r.s]))[0].id_clero, padre2);
+    });
   });
 
   it('la ofrenda comunitaria de difuntos se multiplica con tope en la misa individual', async () => {

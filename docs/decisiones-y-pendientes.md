@@ -234,8 +234,14 @@ Parte 2, hecha:
 - Misas extraordinarias: de hoy a N meses. Cada misa tiene su duración; `MISA_DURACION_MINUTOS` (60) sólo se propone.
   Pueden ser fuera del templo, con dirección, Maps y si vienen a recoger al celebrante.
 - No se guarda una misa si el celebrante tiene otra misa o un sacramento programado que se superpone, ni si el
-  templo ya tiene una misa a esa hora. Para los sacramentos se usa la duración por defecto.
-  Pendiente: al programar un sacramento todavía no se revisa el choque con misas.
+  templo ya tiene una misa o un sacramento a esa hora.
+- Sacramentos con hora: cada uno tiene su duración (se propone `MISA_DURACION_MINUTOS`). No se programan si el
+  celebrante tiene una misa u otro sacramento que se superpone, ni si el templo tiene una misa o un sacramento a otra
+  hora. Varios a la misma hora en el mismo templo (bautizos en grupo) no chocan entre sí. A domicilio sólo se revisa
+  al celebrante. Una invitación aceptada no asigna a un celebrante ocupado.
+- Dentro de una misa: el sacramento toma su fecha, hora, duración y lugar, y no choca con ella. Si la misa cambia,
+  sus sacramentos la siguen (si tienen otro celebrante, también debe estar libre). Con sacramentos programados la
+  misa no se cancela, y el horario no la rehace.
 - Celebrantes: sólo sacerdotes y obispos. El botón "Proponer" lista a los libres, primero quien menos celebra en el mes.
 - Intenciones: tipos configurables (difunto, salud, acción de gracias, cumpleaños, aniversario, cuerpo presente,
   fiesta, otra). La misa comunitaria admite muchas; la particular, una. La ofrenda sale de los aranceles según

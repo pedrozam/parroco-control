@@ -40,6 +40,12 @@ rutas.get('/celebrantes', async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM sacramentos.f_celebrantes($1, $2)', [Number(req.query.tipo) || 0, String(req.query.buscar ?? '').slice(0, 80)])) });
 });
 
+rutas.get('/misas', async (req, res) => {
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.fecha ?? '')) ? req.query.fecha : null;
+  if (!fecha) throw new ErrorApi(422, 'Indique la fecha');
+  res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM sacramentos.f_misas_del_dia($1)', [fecha])) });
+});
+
 rutas.get('/:id', async (req, res) => {
   const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT sacramentos.f_detalle($1) AS datos', [Number(req.params.id) || 0]));
   if (!fila.datos) throw new ErrorApi(404, 'No encontramos ese registro');

@@ -55,6 +55,17 @@
       <p v-else class="text-sm text-suave">Si los celebrantes propios están ocupados, pida a un sacerdote externo que la celebre.</p>
     </section>
 
+    <section v-if="misa?.sacramentos?.length" class="space-y-3 print:hidden">
+      <h2 class="text-lg font-semibold">Sacramentos dentro de la misa ({{ misa.sacramentos.length }})</h2>
+      <ul class="divide-y divide-borde rounded-2xl border border-borde bg-superficie">
+        <li v-for="s in misa.sacramentos" :key="s.id_sacramento" class="flex flex-wrap items-center gap-3 px-4 py-2 text-sm">
+          <RouterLink :to="`/sacramentos/${s.id_sacramento}`" class="min-w-0 flex-1 text-acento hover:underline">{{ s.tipo }} · {{ s.persona }}</RouterLink>
+          <PcEstadoBadge :texto="s.estado_descripcion" :tono="s.estado_tono" />
+        </li>
+      </ul>
+      <p class="text-sm text-suave">Si la misa cambia de fecha, hora o templo, estos sacramentos la siguen.</p>
+    </section>
+
     <section v-if="misa" class="space-y-3">
       <div class="flex items-center justify-between gap-3 print:hidden">
         <h2 class="text-lg font-semibold">Intenciones ({{ misa.intenciones.length }}) · Bs {{ bs(totalOfrendas) }}</h2>
