@@ -40,6 +40,8 @@ const routes = [
       { path: 'contabilidad/catalogos', component: () => import('@/pages/contabilidad/CatalogosPage.vue'), meta: { parroquia: true } },
       { path: 'contabilidad/cierres', component: () => import('@/pages/contabilidad/CierresPage.vue'), meta: { parroquia: true } },
       { path: 'contabilidad/permisos', component: () => import('@/pages/contabilidad/PermisosPage.vue'), meta: { parroquia: true } },
+      { path: 'contabilidad/reportes', component: () => import('@/pages/contabilidad/ReportesPage.vue'), meta: { parroquia: true } },
+      { path: 'contabilidad/reinicio', component: () => import('@/pages/contabilidad/ReinicioPage.vue'), meta: { parroquia: true } },
       { path: 'certificados', component: () => import('@/pages/certificados/CertificadosPage.vue'), meta: { parroquia: true }, children: [
         { path: ':id(nuevo|\\d+)', component: () => import('@/pages/certificados/CertificadoFormPage.vue'), meta: { parroquia: true } },
       ] },

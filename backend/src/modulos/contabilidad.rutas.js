@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import express, { Router } from 'express';
 import { env } from '../config/env.js';
@@ -9,12 +9,14 @@ import { arqueoPdf } from '../utils/arqueoPdf.js';
 import { comprobantePdf } from '../utils/comprobantePdf.js';
 import { enviarCodigo } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
+import { armarReporte, nombreArchivo, reporteExcel, reportePdf, respaldoExcel } from '../utils/reportesContabilidad.js';
 import { generarCodigo, hashCodigo } from '../utils/seguridad.js';
 
 export const rutas = Router();
 rutas.use(autenticar, requiereParroquia);
 
 const REABRIR = 'REABRIR_PERIODO';
+const REINICIAR = 'REINICIAR_CONTABILIDAD';
 const LIMITE_ADJUNTO = '2mb';
 const fecha = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? v : null);
 
@@ -110,6 +112,72 @@ rutas.get('/conciliacion/:cuenta', async (req, res) => {
 });
 
 const carpetaAdjuntos = (req) => path.join(env.archivosDir, 'contabilidad', String(req.ctx.idParroquia));
+
+rutas.get('/reportes/parametros', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT contabilidad.f_reportes_parametros() AS datos'));
+  if (!fila.datos) throw new ErrorApi(403, 'No tiene acceso a los reportes');
+  res.json(fila.datos);
+});
+
+rutas.get('/reportes/:tipo', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT contabilidad.f_reporte($1, $2, $3) AS datos', [req.params.tipo, fecha(req.query.desde), fecha(req.query.hasta)]));
+  if (!fila.datos) throw new ErrorApi(403, 'No tiene acceso a los reportes');
+  if (fila.datos.error) throw new ErrorApi(422, fila.datos.error);
+  const reporte = armarReporte(req.params.tipo, fila.datos);
+  if (req.query.formato === 'xlsx') {
+    res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${nombreArchivo(reporte, 'xlsx')}"`, 'Cache-Control': 'no-store' });
+    res.send(Buffer.from(await reporteExcel(reporte)));
+    return;
+  }
+  if (req.query.formato === 'pdf') {
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${nombreArchivo(reporte, 'pdf')}"`, 'Cache-Control': 'no-store' });
+    res.send(Buffer.from(await reportePdf(reporte)));
+    return;
+  }
+  res.json(reporte);
+});
+
+rutas.get('/reinicio', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT contabilidad.f_reinicio_estado() AS datos'));
+  if (!fila.datos) throw new ErrorApi(403, 'Sólo el párroco puede reiniciar la contabilidad');
+  res.json(fila.datos);
+});
+
+// La huella viaja con el archivo: identifica lo que contiene y es lo que después autoriza a borrar.
+rutas.get('/reinicio/respaldo', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT contabilidad.f_respaldo() AS datos'));
+  if (!fila.datos) throw new ErrorApi(403, 'Sólo el párroco puede reiniciar la contabilidad');
+  res.set({
+    'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition': 'attachment; filename="respaldo-contabilidad.xlsx"',
+    'Cache-Control': 'no-store',
+    'X-Respaldo-Huella': fila.datos.huella,
+  });
+  res.send(Buffer.from(await respaldoExcel(fila.datos)));
+});
+
+rutas.post('/reinicio/codigo', async (req, res) => {
+  const codigo = generarCodigo();
+  const r = await enContexto(req.ctx, async (c) => {
+    const [{ vigente }] = await filas(c, 'SELECT contabilidad.f_huella_vigente($1) AS vigente', [String(req.body?.huella ?? '')]);
+    if (!vigente) throw new ErrorApi(409, 'Descargue primero el respaldo de la contabilidad actual');
+    const [{ expira, minutos }] = await filas(c, `SELECT workflow.f_crear_codigo($1, $2) AS expira,
+      (SELECT valor::integer FROM parametricas.par_configuracion WHERE clave = 'CODIGO_CONFIRMACION_MINUTOS') AS minutos`,
+    [REINICIAR, hashCodigo(req.usuario.id, REINICIAR, codigo)]);
+    await enviarCodigo(req.usuario.correo, codigo, 'reiniciar la contabilidad', minutos);
+    return { expira };
+  });
+  res.json({ mensaje: 'Enviamos un código a su correo', ...r });
+});
+
+rutas.post('/reinicio', async (req, res) => {
+  const { motivo, confirmacion, huella } = req.body ?? {};
+  const datos = { transaccion: REINICIAR, motivo, confirmacion, huella, codigo_hash: hashCodigo(req.usuario.id, REINICIAR, String(req.body?.codigo ?? '').trim()) };
+  const r = await enContexto(req.ctx, (c) => gestionar(c, 'contabilidad.p_gestion_reinicio', datos));
+  // Los comprobantes también se borran. Si falla, la base ya no los referencia: sólo queda registrarlo.
+  if (r.codigo === 200) await rm(carpetaAdjuntos(req), { recursive: true, force: true }).catch((e) => console.error(`Adjuntos de la parroquia ${req.ctx.idParroquia}: ${e.message}`));
+  res.json(r);
+});
 
 rutas.post('/movimientos/:id/adjunto', express.raw({ type: () => true, limit: LIMITE_ADJUNTO }), async (req, res) => {
   const cuerpo = Buffer.isBuffer(req.body) ? req.body : null;

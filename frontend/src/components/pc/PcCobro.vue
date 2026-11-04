@@ -13,6 +13,7 @@
           <p v-if="estado.ajuste?.estado === 'SOLICITADO'" class="mt-1 text-sm text-alerta">Por autorizar: Bs {{ bs(estado.ajuste.monto) }}. {{ estado.ajuste.motivo }}</p>
           <p v-if="estado.cobro" class="mt-1 text-sm text-suave">Recibo {{ estado.cobro.numero }} · {{ estado.cobro.medio }}{{ estado.cobro.referencia ? ` (ref. ${estado.cobro.referencia})` : '' }}</p>
           <p v-if="estado.cobro && estado.monto > 0 && Number(estado.monto) !== Number(estado.cobro.monto)" class="text-sm text-alerta">El monto vigente es Bs {{ bs(estado.monto) }}: corrija el cobro para aplicarlo.</p>
+          <p v-if="correccion?.reiniciado" class="text-sm text-suave">Es anterior al reinicio de la contabilidad: ya no se puede corregir.</p>
           <p v-if="correccion?.pedido?.estado === 'SOLICITADA'" class="text-sm text-alerta">Corrección por autorizar: {{ correccion.pedido.motivo }}</p>
           <p v-if="correccion?.pedido?.estado === 'AUTORIZADA'" class="text-sm text-suave">Corrección autorizada por el párroco: {{ correccion.pedido.motivo }}</p>
           <p v-if="correccion?.pedido?.estado === 'RECHAZADA'" class="text-sm text-suave">El párroco rechazó la corrección: {{ correccion.pedido.motivo }}</p>

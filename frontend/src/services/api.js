@@ -62,6 +62,13 @@ export const guardarBlob = (b, nombre) => {
 
 export const descargarArchivo = async (ruta, nombre) => guardarBlob(await blob(await fetch(`/api${ruta}`, { headers: encabezados() })), nombre);
 
+// Guarda el archivo y devuelve el valor de un encabezado de la respuesta.
+export const descargarConEncabezado = async (ruta, nombre, encabezado) => {
+  const respuesta = await fetch(`/api${ruta}`, { headers: encabezados() });
+  guardarBlob(await blob(respuesta), nombre);
+  return respuesta.headers.get(encabezado);
+};
+
 export const subirArchivo = async (ruta, archivo, { tipo = archivo.type, headers = {} } = {}) => {
   const respuesta = await fetch(`/api${ruta}`, { method: 'POST', headers: { ...encabezados(), ...headers, 'Content-Type': tipo }, body: archivo });
   const datos = await respuesta.json().catch(() => ({}));
