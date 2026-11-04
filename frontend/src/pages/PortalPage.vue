@@ -29,11 +29,13 @@
       </section>
 
       <section class="border-b border-borde bg-superficie">
-        <div class="mx-auto grid max-w-6xl gap-px px-4 py-10 sm:grid-cols-3 sm:px-6">
-          <div v-for="b in beneficios" :key="b.titulo" class="p-4">
-            <PcIcono :nombre="b.icono" :tamano="28" class="text-acento" />
-            <h2 class="mt-3 text-lg font-semibold">{{ b.titulo }}</h2>
-            <p class="mt-1 text-sm text-suave">{{ b.texto }}</p>
+        <div class="mx-auto grid max-w-6xl gap-6 px-4 py-10 sm:px-6 md:grid-cols-3 md:gap-8">
+          <div v-for="b in beneficios" :key="b.titulo" class="flex items-start gap-3">
+            <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-acento/15 text-acento"><PcIcono :nombre="b.icono" :tamano="24" /></span>
+            <div class="min-w-0">
+              <h2 class="text-lg leading-snug font-semibold text-balance">{{ b.titulo }}</h2>
+              <p class="mt-1 text-sm text-pretty text-suave">{{ b.texto }}</p>
+            </div>
           </div>
         </div>
       </section>
@@ -140,12 +142,41 @@
 
         <details class="mt-8 rounded-2xl border border-borde bg-superficie p-5">
           <summary class="cursor-pointer font-semibold">Servicios adicionales</summary>
-          <ul class="mt-4 divide-y divide-borde text-sm">
-            <li v-for="s in portal?.servicios ?? []" :key="s.nombre + s.criterio" class="flex items-start justify-between gap-4 py-3">
-              <span><b class="block font-medium">{{ s.nombre }}</b><span class="text-suave">{{ [s.criterio, s.detalle].filter(Boolean).join('. ') }}</span></span>
-              <span class="shrink-0 font-semibold">{{ s.precio === null ? 'A cotizar' : `Bs ${monto(s.precio)}` }}</span>
-            </li>
-          </ul>
+          <div class="mt-4 space-y-2 text-sm">
+            <details v-for="g in portal?.servicios?.grupos ?? []" :key="g.id" class="group rounded-xl border border-borde bg-elevada px-4">
+              <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 py-2 [&::-webkit-details-marker]:hidden">
+                <span class="flex min-w-0 items-center gap-2">
+                  <PcIcono nombre="expand_more" :tamano="20" class="shrink-0 text-acento transition group-open:rotate-180" />
+                  <span class="font-semibold">{{ g.nombre }}</span>
+                </span>
+                <span v-if="g.desde !== null" class="shrink-0 text-suave">Desde Bs {{ monto(g.desde) }}</span>
+                <span v-else class="shrink-0 text-suave">A cotizar</span>
+              </summary>
+              <p v-if="g.descripcion" class="pb-1 text-suave">{{ g.descripcion }}</p>
+              <ul v-if="g.servicios.length" class="divide-y divide-borde">
+              <li v-for="s in g.servicios" :key="s.id" class="flex items-start justify-between gap-4 py-3">
+                <span class="min-w-0"><b class="block font-medium">{{ s.nombre }}</b><span v-if="s.criterio || s.detalle" class="block text-suave">{{ [s.criterio, s.detalle].filter(Boolean).join('. ') }}</span></span>
+                <span class="shrink-0 font-semibold">{{ s.precio === null ? 'A cotizar' : `Bs ${monto(s.precio)}` }}</span>
+              </li>
+              </ul>
+              <div v-for="x in g.subgrupos" :key="x.id" class="border-t border-borde pt-3">
+                <p class="font-semibold">{{ x.nombre }}</p>
+                <p v-if="x.descripcion" class="text-suave">{{ x.descripcion }}</p>
+                <ul class="divide-y divide-borde">
+                <li v-for="s in x.servicios" :key="s.id" class="flex items-start justify-between gap-4 py-3">
+                <span class="min-w-0"><b class="block font-medium">{{ s.nombre }}</b><span v-if="s.criterio || s.detalle" class="block text-suave">{{ [s.criterio, s.detalle].filter(Boolean).join('. ') }}</span></span>
+                <span class="shrink-0 font-semibold">{{ s.precio === null ? 'A cotizar' : `Bs ${monto(s.precio)}` }}</span>
+              </li>
+                </ul>
+              </div>
+            </details>
+            <ul v-if="portal?.servicios?.sueltos?.length" class="divide-y divide-borde rounded-xl border border-borde bg-elevada px-4">
+              <li v-for="s in portal.servicios.sueltos" :key="s.id" class="flex items-start justify-between gap-4 py-3">
+                <span class="min-w-0"><b class="block font-medium">{{ s.nombre }}</b><span v-if="s.criterio || s.detalle" class="block text-suave">{{ [s.criterio, s.detalle].filter(Boolean).join('. ') }}</span></span>
+                <span class="shrink-0 font-semibold">{{ s.precio === null ? 'A cotizar' : `Bs ${monto(s.precio)}` }}</span>
+              </li>
+            </ul>
+          </div>
         </details>
       </section>
 

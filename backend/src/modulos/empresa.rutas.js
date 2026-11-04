@@ -35,6 +35,10 @@ rutas.post('/escalas', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_escala', req.body)));
 });
 
+rutas.post('/servicios', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_servicio', req.body)));
+});
+
 rutas.get('/planes', async (req, res) => {
   const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_admin_planes() AS datos'));
   res.json(fila.datos);

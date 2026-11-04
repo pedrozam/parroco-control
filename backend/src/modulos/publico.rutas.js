@@ -28,7 +28,7 @@ const PDF = Buffer.from('%PDF-');
 rutas.get('/portal', async (_req, res) => {
   const [plan, servicios, modulos, configuracion, paises, colaboradores] = await Promise.all([
     pool.query('SELECT empresa.f_portal_plan() AS datos'),
-    pool.query(`SELECT nombre, criterio, precio, detalle FROM empresa.servicios_adicionales WHERE estado = 'ACTIVO' ORDER BY orden`),
+    pool.query('SELECT empresa.f_portal_servicios() AS datos'),
     pool.query('SELECT id, titulo, descripcion, imagen, estado, incluido_base, precio_mensual, funciones FROM empresa.f_portal_modulos()'),
     pool.query('SELECT parametricas.f_portal_configuracion() AS datos'),
     pool.query('SELECT * FROM empresa.f_portal_paises()'),
@@ -37,7 +37,7 @@ rutas.get('/portal', async (_req, res) => {
   res.set('Cache-Control', 'public, max-age=300');
   res.json({
     plan: plan.rows[0].datos,
-    servicios: servicios.rows,
+    servicios: servicios.rows[0].datos,
     modulos: modulos.rows,
     configuracion: configuracion.rows[0].datos,
     paises: paises.rows,

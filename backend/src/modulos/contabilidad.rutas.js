@@ -5,6 +5,7 @@ import express, { Router } from 'express';
 import { env } from '../config/env.js';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
+import { arqueoPdf } from '../utils/arqueoPdf.js';
 import { comprobantePdf } from '../utils/comprobantePdf.js';
 import { enviarCodigo } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
@@ -84,6 +85,28 @@ rutas.get('/movimientos/:id/comprobante', async (req, res) => {
   if (!fila.datos) throw new ErrorApi(404, 'No encontramos ese movimiento');
   res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${fila.datos.numero}.pdf"`, 'Cache-Control': 'no-store' });
   res.send(Buffer.from(await comprobantePdf(fila.datos)));
+});
+
+rutas.get('/cajas', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT contabilidad.f_cajas() AS datos'));
+  if (!fila.datos) throw new ErrorApi(403, 'No tiene acceso a la contabilidad');
+  res.json(fila.datos);
+});
+gestion('/cajas', 'contabilidad.p_gestion_caja');
+
+rutas.get('/cajas/:id/reporte', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT contabilidad.f_reporte_arqueo($1) AS datos', [Number(req.params.id) || 0]));
+  if (!fila.datos) throw new ErrorApi(404, 'No encontramos ese arqueo');
+  res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="arqueo-${req.params.id}.pdf"`, 'Cache-Control': 'no-store' });
+  res.send(Buffer.from(await arqueoPdf(fila.datos)));
+});
+
+listar('/bancos', 'SELECT * FROM contabilidad.f_bancos()');
+gestion('/conciliacion', 'contabilidad.p_gestion_conciliacion');
+rutas.get('/conciliacion/:cuenta', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT contabilidad.f_conciliacion($1) AS datos', [Number(req.params.cuenta) || 0]));
+  if (!fila.datos) throw new ErrorApi(404, 'No encontramos esa cuenta');
+  res.json(fila.datos);
 });
 
 const carpetaAdjuntos = (req) => path.join(env.archivosDir, 'contabilidad', String(req.ctx.idParroquia));

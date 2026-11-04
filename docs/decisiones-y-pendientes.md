@@ -19,10 +19,39 @@ Parte 1, hecha:
 - Cajitas de diezmo por ubicación: cada apertura registra un ingreso con la categoría de la cajita.
 - Cierre de mes: contador o párroco, sólo meses terminados y en orden. Reabre sólo el párroco, con código al correo y
   motivo, y sólo el último cerrado. Con un mes cerrado no se cambia ningún saldo inicial.
-- Pendiente de la parte 2: arqueo diario con conteo y reporte de firmas, verificación de QR y transferencias,
-  conciliación manual de bancos. Corregir un cobro o una colecta de un día ya arqueado se resuelve ahí.
 - Pendiente de la parte 3: reportes en Excel y PDF, y reinicio con respaldo y código.
 - Los cobros, colectas y pagos anteriores a esta parte no se pasan a movimientos: el saldo inicial de cada cuenta los cubre.
+
+Parte 2, hecha:
+
+- Cajas: una por persona, varias abiertas a la vez. Una caja se abre sola con su primer movimiento después del último
+  cierre, con lo que quedó en ella. Al inicio arranca con su saldo inicial declarado, o en Bs 0.
+- Arqueo: lo registran quien maneja la caja o quien administra, contando billetes y monedas. Desde ahí esa apertura queda
+  congelada y lo que entre abre otra. Se puede volver a contar mientras no se cierre.
+- Cierre: sólo el párroco, cuando quiera y en orden. Explica la diferencia, que queda como sobrante o faltante, y decide
+  si el efectivo se queda o pasa, todo o en parte, a otra cuenta de efectivo o de banco. El reporte en PDF lleva las
+  firmas de quien entrega y quien recibe.
+- QR y transferencias: van aparte del efectivo. Los verifican quien cobra, en la aplicación con que cobra (por ejemplo
+  Altoke), párroco o contador. El sistema no se conecta a esas aplicaciones: la verificación se marca a mano. Al cerrar,
+  lo verificado pasa a la cuenta de banco que indica el párroco; lo demás sigue pendiente en esa caja.
+- Banco: sólo párroco y contador ven sus saldos y movimientos.
+- Dinero recibido: el párroco o el contador ingresan directo a la caja de otro. Si lo registra quien lo recibe, elige de
+  qué cuenta salió sin ver su saldo: suma a su caja y descuenta del origen cuando el párroco confirma; si rechaza, sale de
+  la caja. Con algo por confirmar, esa caja no se cierra.
+- Corrección de cobros: sin autorización, sólo lo del día con la caja sin arquear. Si ya se arqueó, lo firmado no cambia:
+  la diferencia entra como ajuste en la caja abierta.
+- Un movimiento manual de una caja arqueada no se anula: se registra uno contrario.
+- Conciliación: párroco o contador marcan lo que aparece en el extracto, con fecha de corte y saldo. Si no cuadra se
+  explica. Se deshace sólo la última.
+
+## Servicios adicionales
+
+- Se muestran por grupos y subgrupos que se abren en el sitio público; un servicio también puede ir suelto. Un grupo sin
+  servicios visibles no se muestra.
+- El administrador, en *Planes y módulos > Servicios*, crea grupos y subgrupos (un solo nivel), cambia montos y oculta lo
+  que no ofrece. Sin precio se muestra "A cotizar".
+- El precio de los tramos de transcripción es uno solo: el del servicio es la tarifa con que se cotiza. Los tramos no se
+  agregan desde ahí, sólo se cambia su precio.
 
 ## Ajustes acordados antes de la Fase 7
 

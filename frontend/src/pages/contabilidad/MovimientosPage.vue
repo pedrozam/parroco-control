@@ -33,9 +33,9 @@
       <span class="font-medium">{{ fila.categoria ?? `A ${fila.cuenta_destino}` }}</span>
       <span class="block text-sm text-suave">{{ fila.descripcion }}</span>
       <span v-if="fila.centro || fila.cajita" class="block text-xs text-suave">{{ [fila.centro, fila.cajita].filter(Boolean).join(' · ') }}</span>
-      <span v-if="fila.motivo" class="block text-xs text-peligro">Anulado: {{ fila.motivo }}</span>
+      <span v-if="fila.motivo" class="block text-xs text-peligro">{{ fila.estado === 'RECHAZADO' ? 'Rechazado' : 'Anulado' }}: {{ fila.motivo }}</span>
     </template>
-    <template #cuenta="{ fila }">{{ fila.cuenta }}<span v-if="fila.medio" class="block text-xs text-suave">{{ fila.medio }}{{ fila.referencia ? ` · ${fila.referencia}` : '' }}</span></template>
+    <template #cuenta="{ fila }">{{ fila.cuenta }}<span v-if="fila.por_verificar" class="block text-xs text-alerta">Pago por verificar</span><span v-if="fila.medio" class="block text-xs text-suave">{{ fila.medio }}{{ fila.referencia ? ` · ${fila.referencia}` : '' }}</span></template>
     <template #monto="{ fila }">
       <span class="font-semibold" :class="fila.tipo === 'GASTO' ? 'text-peligro' : ''">{{ fila.tipo === 'GASTO' ? '−' : '' }}Bs {{ bs(fila.monto) }}</span>
       <span class="block text-xs text-suave">{{ ETIQUETAS[fila.tipo] }}{{ fila.origen !== 'MANUAL' ? ' automático' : '' }}</span>
@@ -43,6 +43,9 @@
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
     <template #acciones="{ fila }">
       <div class="flex flex-wrap justify-end gap-2">
+        <PcBoton v-if="fila.puede_confirmar" icono="task_alt" :cargando="guardando" @click="confirmar(fila)">Confirmar</PcBoton>
+        <PcBoton v-if="fila.puede_confirmar" variante="secundario" icono="cancel" @click="abrirRechazo(fila)">Rechazar</PcBoton>
+        <PcBoton v-if="fila.por_verificar" variante="secundario" icono="verified" :cargando="guardando" @click="verificar(fila)">Verificar pago</PcBoton>
         <PcBoton variante="secundario" icono="print" @click="comprobante(fila)">Comprobante</PcBoton>
         <PcBoton v-if="fila.tiene_adjunto" variante="secundario" icono="attach_file" @click="verAdjunto(fila)">Adjunto</PcBoton>
         <PcBoton v-else-if="fila.puede_adjuntar" variante="secundario" icono="upload_file" @click="elegirAdjunto(fila)">Adjuntar</PcBoton>
@@ -55,15 +58,17 @@
   <PcDialog v-model="dialogo" titulo="Registrar movimiento" ancho="amplio" formulario>
     <form id="form-movimiento" class="space-y-4" @submit.prevent="guardar">
       <div class="grid gap-4 sm:grid-cols-2">
-        <PcSelect v-model="form.tipo" etiqueta="Tipo" :opciones="TIPOS" :buscable="false" requerido @elegir="form.id_categoria = null" />
+        <PcSelect v-model="form.tipo" etiqueta="Tipo" :opciones="tiposForm" :buscable="false" requerido @elegir="form.id_categoria = null" />
         <PcFecha v-model="form.fecha" etiqueta="Fecha" :minimo="fechaMinima" :maximo="hoy" requerido />
       </div>
       <div class="grid gap-4 sm:grid-cols-2">
-        <PcSelect v-model="form.id_cuenta" :etiqueta="form.tipo === 'TRANSFERENCIA' ? 'Sale de' : 'Cuenta'" :opciones="parametros.cuentas ?? []" :buscable="false" requerido />
+        <PcSelect v-if="form.tipo === RECIBIDO" v-model="form.id_origen" etiqueta="De qué cuenta salió" :opciones="origenes" :buscable="false" requerido />
+        <PcSelect v-else v-model="form.id_cuenta" :etiqueta="form.tipo === 'TRANSFERENCIA' ? 'Sale de' : 'Cuenta'" :opciones="parametros.cuentas ?? []" :buscable="false" requerido />
         <PcSelect v-if="form.tipo === 'TRANSFERENCIA'" v-model="form.id_cuenta_destino" etiqueta="Entra a" :opciones="destinos" :buscable="false" requerido />
         <PcInput v-model="form.monto" etiqueta="Monto (Bs)" modo-entrada="decimal" patron="^[0-9]{1,10}([.][0-9]{1,2})?$" mensaje-patron="Un monto válido" requerido />
       </div>
-      <template v-if="form.tipo !== 'TRANSFERENCIA'">
+      <p v-if="form.tipo === RECIBIDO" class="text-sm text-suave">Entra a su caja. El párroco debe confirmarlo para descontarlo de la otra cuenta; si lo rechaza, sale de su caja.</p>
+      <template v-if="form.tipo !== 'TRANSFERENCIA' && form.tipo !== RECIBIDO">
         <div class="grid gap-4 sm:grid-cols-2">
           <PcSelect v-model="form.id_categoria" etiqueta="Categoría" :opciones="categorias" requerido />
           <PcSelect v-model="form.id_centro" etiqueta="Centro de costo (opcional)" :opciones="parametros.centros ?? []" />
@@ -87,6 +92,17 @@
     </template>
   </PcDialog>
 
+  <PcDialog v-model="dialogoRechazo" titulo="Rechazar el dinero registrado">
+    <form id="form-rechazo-mov" class="space-y-3" @submit.prevent="rechazar">
+      <p class="text-sm text-suave">{{ actual?.descripcion }}: Bs {{ bs(actual?.monto) }}. Sale de {{ actual?.cuenta_destino }}.</p>
+      <PcTextarea v-model="motivo" etiqueta="Motivo" :filas="2" :largo="300" requerido />
+    </form>
+    <template #pie>
+      <PcBoton variante="secundario" @click="dialogoRechazo = false">Volver</PcBoton>
+      <PcBoton tipo="submit" form="form-rechazo-mov" variante="peligro" :cargando="guardando">Rechazar</PcBoton>
+    </template>
+  </PcDialog>
+
   <PcDialog v-model="dialogoAnular" titulo="Anular movimiento">
     <form id="form-anular-mov" @submit.prevent="anular">
       <PcTextarea v-model="motivo" etiqueta="Motivo" :filas="2" :largo="300" requerido />
@@ -106,6 +122,7 @@ import { useToasts } from '@/stores/toasts';
 
 const TIPOS = [{ id: 'INGRESO', nombre: 'Ingreso' }, { id: 'GASTO', nombre: 'Gasto' }, { id: 'TRANSFERENCIA', nombre: 'Transferencia' }];
 const ETIQUETAS = { INGRESO: 'Ingreso', GASTO: 'Gasto', TRANSFERENCIA: 'Transferencia' };
+const RECIBIDO = 'RECIBIDO';
 const MAXIMO = 2 * 1024 * 1024;
 const columnas = [
   { campo: 'fecha', titulo: 'Fecha' },
@@ -124,6 +141,7 @@ const cuentas = ref([]);
 const movimientos = ref([]);
 const dialogo = ref(false);
 const dialogoAnular = ref(false);
+const dialogoRechazo = ref(false);
 const actual = ref(null);
 const motivo = ref('');
 const archivo = ref(null);
@@ -137,6 +155,9 @@ const bs = (v) => Number(v ?? 0).toLocaleString('es-BO', { minimumFractionDigits
 const dmy = (v) => String(v).slice(0, 10).split('-').reverse().join('/');
 const total = (t) => movimientos.value.filter((m) => m.tipo === t && m.estado === 'REGISTRADO').reduce((s, m) => s + Number(m.monto), 0);
 
+// Quien no administra también registra lo que recibe de otra cuenta, sin ver su saldo.
+const tiposForm = computed(() => (parametros.value.es_admin ? TIPOS : [...TIPOS, { id: RECIBIDO, nombre: 'Recibí dinero de otra cuenta' }]));
+const origenes = computed(() => (parametros.value.destinos ?? []).filter((c) => c.id !== parametros.value.mi_caja));
 const categorias = computed(() => (parametros.value.categorias ?? []).filter((c) => c.tipo === form.tipo));
 const destinos = computed(() => (parametros.value.destinos ?? []).filter((c) => c.id !== form.id_cuenta));
 const medio = computed(() => (parametros.value.medios ?? []).find((m) => m.id === form.medio));
@@ -163,7 +184,7 @@ const abrir = () => {
   archivo.value = null;
   Object.assign(form, {
     tipo: 'INGRESO', fecha: hoy.value, id_cuenta: parametros.value.mi_caja ?? (lista.length === 1 ? lista[0].id : null), id_cuenta_destino: null, monto: '', id_categoria: null, id_centro: null,
-    medio: parametros.value.medios?.[0]?.id ?? null, referencia: '', descripcion: '',
+    medio: parametros.value.medios?.[0]?.id ?? null, referencia: '', descripcion: '', id_origen: null,
   });
   dialogo.value = true;
 };
@@ -174,7 +195,10 @@ const validarArchivo = (a) => {
 
 const guardar = () => ejecutarGuardado(async () => {
   validarArchivo(archivo.value);
-  const { mensaje, id } = await api.post('/contabilidad/movimientos', { ...form, transaccion: 'REGISTRAR_MOVIMIENTO' });
+  const datos = form.tipo === RECIBIDO
+    ? { ...form, tipo: 'TRANSFERENCIA', id_cuenta: form.id_origen, id_cuenta_destino: parametros.value.mi_caja }
+    : form;
+  const { mensaje, id } = await api.post('/contabilidad/movimientos', { ...datos, transaccion: 'REGISTRAR_MOVIMIENTO' });
   if (archivo.value) await subirArchivo(`/contabilidad/movimientos/${id}/adjunto`, archivo.value, { tipo: 'application/octet-stream' });
   toasts.exito(mensaje);
   dialogo.value = false;
@@ -188,6 +212,17 @@ const anular = () => ejecutarGuardado(async () => {
   dialogoAnular.value = false;
   await consultar();
 });
+
+const accionSimple = (f, transaccion, extra = {}) => ejecutarGuardado(async () => {
+  const { mensaje } = await api.post('/contabilidad/movimientos', { transaccion, id_movimiento: f.id_movimiento, ...extra });
+  toasts.exito(mensaje);
+  dialogoRechazo.value = false;
+  await consultar();
+});
+const confirmar = (f) => accionSimple(f, 'CONFIRMAR_TRANSFERENCIA');
+const verificar = (f) => accionSimple(f, 'VERIFICAR_PAGO');
+const abrirRechazo = (f) => { actual.value = f; motivo.value = ''; dialogoRechazo.value = true; };
+const rechazar = () => accionSimple(actual.value, 'RECHAZAR_TRANSFERENCIA', { motivo: motivo.value });
 
 const comprobante = (f) => ejecutar(() => abrirArchivo(`/contabilidad/movimientos/${f.id_movimiento}/comprobante`));
 const verAdjunto = (f) => ejecutar(() => abrirArchivo(`/contabilidad/movimientos/${f.id_movimiento}/adjunto`));

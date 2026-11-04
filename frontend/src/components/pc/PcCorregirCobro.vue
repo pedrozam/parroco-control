@@ -5,7 +5,7 @@
       <p class="text-sm text-suave">
         {{ estado.concepto }} · recibo {{ cobro.numero }} · Bs {{ bs(cobro.monto) }} · {{ cobro.medio }}{{ cobro.referencia ? ` (ref. ${cobro.referencia})` : '' }} · {{ fechaCobro }}
       </p>
-      <p v-if="!correccion.del_dia" class="rounded-xl bg-alerta/10 px-3 py-2.5 text-sm text-alerta">Este cobro es de otro día y afecta el arqueo.{{ correccion.puede_corregir ? '' : ' Primero debe autorizarlo el párroco; cuando lo haga, aquí mismo podrá corregirlo.' }}</p>
+      <p v-if="!correccion.libre" class="rounded-xl bg-alerta/10 px-3 py-2.5 text-sm text-alerta">{{ correccion.del_dia ? 'La caja de este cobro ya se arqueó' : 'Este cobro es de otro día' }}: corregirlo afecta el arqueo.{{ correccion.puede_corregir ? '' : ' Primero debe autorizarlo el párroco; cuando lo haga, aquí mismo podrá corregirlo.' }}</p>
       <PcTextarea v-model="form.motivo" etiqueta="Motivo" :filas="2" :largo="300" ayuda="Qué estuvo mal" requerido />
 
       <template v-if="correccion.puede_corregir">
