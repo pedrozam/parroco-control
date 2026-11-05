@@ -7,7 +7,7 @@
         <PcSelect v-model="form.id_medio" etiqueta="Medio" :opciones="parametros.medios ?? []" :buscable="false" :limpiable="false" requerido />
         <PcInput v-if="requiereReferencia" v-model="form.referencia" etiqueta="Nº de referencia" requerido />
       </div>
-      <PcInput v-model="form.monto" etiqueta="Monto (Bs)" modo-entrada="decimal" patron="^[0-9]{1,10}([.][0-9]{1,2})?$" mensaje-patron="Un monto válido" requerido />
+      <PcInput v-if="!montoFijo" v-model="form.monto" etiqueta="Monto (Bs)" modo-entrada="decimal" patron="^[0-9]{1,10}([.][0-9]{1,2})?$" mensaje-patron="Un monto válido" requerido />
       <p class="text-sm text-suave">{{ nota }}</p>
     </form>
     <template #pie>
@@ -34,6 +34,7 @@ const props = defineProps({
   descripcion: { type: String, default: null },
   monto: { type: [Number, String], default: '' },
   nota: { type: String, default: 'Se registra como gasto en la contabilidad.' },
+  montoFijo: { type: Boolean, default: false }, // el monto lo pone la base, por ejemplo el total de una planilla
 });
 const emit = defineEmits(['registrado']);
 
@@ -59,7 +60,9 @@ const limpiar = () => {
 watch(abierto, (si) => { if (si) limpiar(); });
 
 const registrar = () => ejecutar(async () => {
-  const { mensaje } = await api.post(props.ruta, { ...props.datos, ...form, referencia: requiereReferencia.value ? form.referencia : '' });
+  const datos = { ...props.datos, ...form, referencia: requiereReferencia.value ? form.referencia : '' };
+  if (props.montoFijo) delete datos.monto;
+  const { mensaje } = await api.post(props.ruta, datos);
   toasts.exito(mensaje);
   abierto.value = false;
   emit('registrado');

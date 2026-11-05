@@ -589,6 +589,130 @@ describe('inmuebles y activos', () => {
   });
 });
 
+describe('personal', () => {
+  let admin, p, parroco, secretaria, cuenta, efectivo;
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+  const fecha = (dias = 0, meses = 0, anios = 0) => { const d = new Date(`${hoy()}T12:00:00`); d.setFullYear(d.getFullYear() + anios, d.getMonth() + meses, d.getDate() + dias); return d.toLocaleDateString('en-CA'); };
+  const mes = (n = 0) => `${fecha(0, n).slice(0, 7)}-01`;
+  const gestionPersonal = (d) => llamar('personal.p_gestion_personal', d);
+  const persona = async (nombre) => (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: nombre, primer_apellido: 'Mamani' })).datoadicional;
+  const contratar = async (nombre, extra = {}) => {
+    const r = await gestionPersonal({ transaccion: 'CREAR_PERSONAL', id_persona: await persona(nombre), tipo_vinculo: await id('TIPO_VINCULO', 'CONTRATO'),
+      area: await id('AREA_PERSONAL', 'LIMPIEZA'), fecha_ingreso: fecha(0, 0, -1), sueldo_mensual: '3000', ...extra });
+    assert.equal(r.correcto, true, r.notificacion);
+    return r.datoadicional;
+  };
+  const pagoBase = async () => ({ id_cuenta: cuenta, id_medio: efectivo, fecha: hoy() });
+
+  beforeEach(async () => {
+    admin = await usuario('admin.personal@prueba.bo', 'SUPERADMIN');
+    p = await crearParroquia(admin, 'Parroquia Personal', 'parroco.personal@prueba.bo');
+    parroco = await idPorCorreo('parroco.personal@prueba.bo');
+    secretaria = await usuario('sec.personal@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', p);
+    await comoApp(parroco, p);
+    efectivo = await id('MEDIO_PAGO', 'EFECTIVO');
+    cuenta = (await llamar('contabilidad.p_gestion_cuenta', { transaccion: 'CREAR_CUENTA', tipo: await id('TIPO_CUENTA', 'BANCO'), nombre: 'Cuenta', banco: 'BNB', numero: '1',
+      fecha_saldo: mes(-13), saldo_inicial: 90000 })).datoadicional;
+  });
+
+  it('registra al personal desde los feligreses, con sueldo sólo si es a contrato', async () => {
+    const voluntario = await gestionPersonal({ transaccion: 'CREAR_PERSONAL', id_persona: await persona('Rosa'), tipo_vinculo: await id('TIPO_VINCULO', 'VOLUNTARIO'),
+      area: await id('AREA_PERSONAL', 'PASTORAL'), fecha_ingreso: hoy(), sueldo_mensual: '500', id_usuario: secretaria });
+    assert.equal(voluntario.correcto, true, voluntario.notificacion);
+    assert.equal((await q('SELECT personal.f_personal($1) d', [voluntario.datoadicional]))[0].d.sueldo_mensual, null, 'el voluntario no tiene sueldo');
+    const base = { transaccion: 'CREAR_PERSONAL', id_persona: await persona('Juan'), tipo_vinculo: await id('TIPO_VINCULO', 'CONTRATO'), area: await id('AREA_PERSONAL', 'SACRISTIA') };
+    assert.match((await gestionPersonal({ ...base, fecha_ingreso: hoy() })).notificacion, /sueldo mensual/);
+    assert.match((await gestionPersonal({ ...base, fecha_ingreso: fecha(1), sueldo_mensual: '2500' })).notificacion, /hace 50 años y hoy/);
+    assert.equal((await gestionPersonal({ ...base, fecha_ingreso: hoy(), sueldo_mensual: '2500' })).correcto, true);
+    assert.match((await gestionPersonal({ ...base, fecha_ingreso: hoy(), sueldo_mensual: '2500' })).notificacion, /ya es parte del personal/);
+    assert.equal((await gestionPersonal({ ...base, id_persona: 999999999, fecha_ingreso: hoy(), sueldo_mensual: '2500' })).correcto, false);
+    await comoApp(secretaria, p);
+    assert.equal((await q('SELECT * FROM personal.f_listar_personal()')).length, 0, 'la secretaría no ve sueldos');
+  });
+
+  it('planilla mensual proporcional a los días, y su pago sale como gasto', async () => {
+    const completo = await contratar('Ana');
+    const fin = new Date(`${mes(-1)}T12:00:00`); fin.setMonth(fin.getMonth() + 1); fin.setDate(0);
+    const medio = await contratar('Luis', { fecha_ingreso: `${mes(-1).slice(0, 8)}16` });
+    const planilla = (d) => llamar('personal.p_gestion_planilla', d);
+    assert.match((await planilla({ transaccion: 'GENERAR_PLANILLA', periodo: mes(1) })).notificacion, /hace 12 meses y el actual/);
+    const g = await planilla({ transaccion: 'GENERAR_PLANILLA', periodo: mes(-1) });
+    assert.equal(g.correcto, true, g.notificacion);
+    assert.match((await planilla({ transaccion: 'GENERAR_PLANILLA', periodo: mes(-1) })).notificacion, /Ya hay una planilla/);
+    let [{ d }] = await q('SELECT personal.f_planilla($1) d', [g.datoadicional]);
+    const linea = (x) => d.lineas.find((l) => l.id_personal === x);
+    assert.deepEqual([linea(completo).dias, Number(linea(completo).sueldo)], [30, 3000]);
+    const diasMedio = Math.min(30, fin.getDate() - 15);
+    assert.deepEqual([linea(medio).dias, Number(linea(medio).sueldo)], [diasMedio, Math.round(3000 * diasMedio / 30 * 100) / 100]);
+    assert.match((await planilla({ id: g.datoadicional, transaccion: 'EDITAR_PLANILLA', lineas: [{ id: linea(completo).id, bonos: '0', descuentos: '9999' }] })).notificacion, /no pueden pasar/);
+    assert.equal((await planilla({ id: g.datoadicional, transaccion: 'EDITAR_PLANILLA', lineas: [{ id: linea(completo).id, bonos: '200', descuentos: '100', detalle: 'Bono y anticipo' }] })).correcto, true);
+    [{ d }] = await q('SELECT personal.f_planilla($1) d', [g.datoadicional]);
+    const pago = await planilla({ id: g.datoadicional, transaccion: 'PAGAR_PLANILLA', ...(await pagoBase()) });
+    assert.equal(pago.correcto, true, pago.notificacion);
+    await comoDueno();
+    const [m] = await q(`SELECT m.monto, c.codigo FROM contabilidad.movimientos m JOIN contabilidad.categorias c ON c.id_categoria = m.id_categoria WHERE m.origen = 'PLANILLA' AND m.id_origen = $1`, [g.datoadicional]);
+    assert.deepEqual([Number(m.monto), m.codigo], [Number(d.total), 'SUELDOS_PERSONAL']);
+    assert.equal(Number((await q('SELECT personal.f_promedio($1) p', [completo]))[0].p), 3200, 'el promedio sale de la planilla pagada, con bonos');
+  });
+
+  it('vacaciones según la antigüedad y beneficios al retiro por despido sin preaviso', async () => {
+    const x = await contratar('Pedro', { fecha_ingreso: fecha(-10, 0, -6) });
+    let [{ d }] = await q('SELECT personal.f_personal($1) d', [x]);
+    assert.deepEqual([d.vacaciones.anios, d.vacaciones.ganados], [6, 15 * 4 + 20 * 2]);
+    const lunes = new Date(`${fecha(0, 1)}T12:00:00`); while (lunes.getDay() !== 1) lunes.setDate(lunes.getDate() + 1);
+    const viernes = new Date(lunes); viernes.setDate(lunes.getDate() + 4);
+    const vac = (desde, hasta) => llamar('personal.p_gestion_vacacion', { transaccion: 'REGISTRAR_VACACION', id_personal: x, desde, hasta });
+    const r = await vac(lunes.toLocaleDateString('en-CA'), viernes.toLocaleDateString('en-CA'));
+    assert.match(r.notificacion, /5 días hábiles. Le quedan 95/);
+    assert.match((await vac(lunes.toLocaleDateString('en-CA'), lunes.toLocaleDateString('en-CA'))).notificacion, /Se cruza/);
+    assert.match((await vac(fecha(0, 7), fecha(1, 7))).notificacion, /6 meses adelante/);
+
+    assert.equal((await gestionPersonal({ id: x, transaccion: 'RETIRAR_PERSONAL', fecha_retiro: hoy(), motivo_retiro: await id('MOTIVO_RETIRO', 'DESPIDO'), con_preaviso: false })).correcto, true);
+    [{ d }] = await q('SELECT personal.f_personal($1) d', [x]);
+    const item = (c) => d.beneficios.items.find((i) => i.codigo === c);
+    assert.equal(Number(item('DESAHUCIO').calculado), 9000);
+    assert.equal(Number(item('INDEMNIZACION').calculado), Math.round(3000 * d.beneficios.dias_trabajados / 360 * 100) / 100);
+    assert.equal(Number(item('VACACIONES').calculado), 95 * 100);
+    const pagar = await llamar('personal.p_gestion_pago_personal', { transaccion: 'REGISTRAR_PAGO_PERSONAL', id_personal: x, concepto: await id('CONCEPTO_PAGO_PERSONAL', 'DESAHUCIO'), monto: '9000', ...(await pagoBase()) });
+    assert.equal(pagar.correcto, true, pagar.notificacion);
+    [{ d }] = await q('SELECT personal.f_personal($1) d', [x]);
+    assert.equal(Number(d.beneficios.items.find((i) => i.codigo === 'DESAHUCIO').pendiente), 0);
+  });
+
+  it('pagos sueltos: el eventual cobra jornales y el voluntario no recibe beneficios', async () => {
+    const eventual = (await gestionPersonal({ transaccion: 'CREAR_PERSONAL', id_persona: await persona('Mario'), tipo_vinculo: await id('TIPO_VINCULO', 'EVENTUAL'),
+      area: await id('AREA_PERSONAL', 'MANTENIMIENTO'), fecha_ingreso: hoy() })).datoadicional;
+    const r = await llamar('personal.p_gestion_pago_personal', { transaccion: 'REGISTRAR_PAGO_PERSONAL', id_personal: eventual, concepto: await id('CONCEPTO_PAGO_PERSONAL', 'JORNAL'), monto: '150', detalle: 'Arreglo de puertas', ...(await pagoBase()) });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.match((await llamar('personal.p_gestion_pago_personal', { transaccion: 'REGISTRAR_PAGO_PERSONAL', id_personal: eventual, concepto: await id('CONCEPTO_PAGO_PERSONAL', 'AGUINALDO'), monto: '150', ...(await pagoBase()) })).notificacion, /personal a contrato/);
+    await comoApp(secretaria, p);
+    assert.equal((await llamar('personal.p_gestion_pago_personal', { transaccion: 'REGISTRAR_PAGO_PERSONAL', id_personal: eventual, concepto: await id('CONCEPTO_PAGO_PERSONAL', 'JORNAL'), monto: '1', ...(await pagoBase()) })).correcto, false);
+  });
+
+  it('turnos por ambiente: quien tiene usuario marca su tarea de hoy', async () => {
+    const casa = (await llamar('bienes.p_gestion_inmueble', { transaccion: 'CREAR_INMUEBLE', tipo: await id('TIPO_INMUEBLE', 'OFICINAS'), nombre: 'Oficinas' })).datoadicional;
+    const salon = (await llamar('bienes.p_gestion_ambiente', { transaccion: 'CREAR_AMBIENTE', id_inmueble: casa, nombre: 'Salón principal', tipo: await id('TIPO_AMBIENTE', 'SALON') })).datoadicional;
+    const x = await contratar('Lidia', { id_usuario: secretaria });
+    const turno = (d) => llamar('personal.p_gestion_turno', d);
+    assert.match((await turno({ transaccion: 'CREAR_TURNO', id_personal: x, id_ambiente: salon, dias: [], tarea: 'Barrer' })).notificacion, /al menos un día/);
+    const t = await turno({ transaccion: 'CREAR_TURNO', id_personal: x, id_ambiente: salon, dias: [1, 2, 3, 4, 5, 6, 7], tarea: 'Barrer y trapear' });
+    assert.equal(t.correcto, true, t.notificacion);
+    assert.equal((await q('SELECT personal.f_mis_tareas() t'))[0].t.length, 0, 'al párroco no le toca');
+    await comoApp(secretaria, p);
+    const [{ t: tareas }] = await q('SELECT personal.f_mis_tareas() t');
+    assert.deepEqual([tareas.length, tareas[0].cumplido], [1, false]);
+    assert.equal((await llamar('personal.p_marcar_tarea', { id_turno: t.datoadicional })).correcto, true);
+    assert.equal((await q('SELECT personal.f_mis_tareas() t'))[0].t[0].cumplido, true);
+    await comoApp(parroco, p);
+    assert.match((await llamar('personal.p_marcar_tarea', { id_turno: t.datoadicional })).notificacion, /no le toca/);
+    assert.equal((await gestionPersonal({ id: x, transaccion: 'RETIRAR_PERSONAL', fecha_retiro: hoy(), motivo_retiro: await id('MOTIVO_RETIRO', 'RENUNCIA') })).correcto, true);
+    await comoDueno();
+    assert.equal((await q('SELECT estado FROM personal.turnos WHERE id_turno = $1', [t.datoadicional]))[0].estado, 'INACTIVO', 'al retirarse se inhabilitan sus turnos');
+  });
+});
+
 describe('datos iniciales', () => {
   it('replica el territorio y el combo único encuentra el municipio', async () => {
     const [{ n }] = await q('SELECT count(*)::int n FROM parametricas.par_territorial');

@@ -431,3 +431,25 @@ figuraba en el sitio) y "Personal".
   mejoras.
 - Menú *Gestión* (Inmuebles, Activos fijos, Mejoras) que reunirá también Personal. Para que la barra entre desde 1280
   px, *Caja y cobros* pasó a *Cobros*, Inicio salió de la barra (el logo lleva ahí) y la cabecera usa más ancho.
+
+### Personal (3.19)
+
+- Módulo adicional *Personal* (Bs 30, ya en el sitio). La persona se elige de los feligreses; el vínculo es a
+  contrato, eventual o voluntario, con área y cargo. Puede vincularse a un usuario de la parroquia (se crea antes en
+  *Usuarios*). Ingreso entre hace 50 años y hoy; retiro entre el ingreso y hoy, con motivo y si hubo preaviso.
+- Planilla mensual (de hace 12 meses al mes actual) para quienes están a contrato: mes comercial de 30 días, sueldo
+  proporcional si entró o salió en el mes, bonos y descuentos a mano. Al pagarla sale un gasto *Sueldos y jornales*
+  por el total. Los eventuales cobran con pagos sueltos (jornal, bono u otro) y los voluntarios no cobran.
+- Beneficios según la normativa boliviana, como guía para revisar antes de pagar: aguinaldo proporcional de la
+  gestión, indemnización de un sueldo promedio por año (proporcional por días), desahucio de 3 sueldos si fue despido
+  sin preaviso y vacaciones no gozadas. Todos exigen 90 días trabajados. El sueldo promedio sale de las últimas 3
+  planillas pagadas (sueldo y bonos, llevado a 30 días) o, si no hay, del sueldo vigente. Se pagan como gasto
+  *Beneficios sociales*; indemnización y desahucio sólo al retiro.
+- Vacaciones por antigüedad: 15 días hábiles desde el año 1, 20 desde el 5 y 30 desde el 10 (`PERSONAL_VACACIONES`);
+  se cuentan de lunes a viernes, desde el ingreso hasta 6 meses adelante, sin cruzarse y sin pasar del saldo.
+- Números en *Configuración*: `PERSONAL_DIAS_MINIMOS` (90), `PERSONAL_DESAHUCIO_SUELDOS` (3), `PERSONAL_VACACIONES`.
+- Turnos de limpieza o mantenimiento: persona, ambiente (del módulo de inmuebles), días de la semana y tarea. Quien
+  tiene usuario ve *Sus tareas de hoy* en su Inicio y las marca; la página de turnos muestra la semana con lo
+  cumplido y lo que no se marcó. Al retirarse una persona se inhabilitan sus turnos.
+- Permisos: registran el párroco y el administrador parroquial; el contador consulta; pagan quienes administran la
+  contabilidad. La secretaría no ve sueldos.

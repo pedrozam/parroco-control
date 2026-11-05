@@ -21,6 +21,7 @@ import { rutas as cobros } from './modulos/cobros.rutas.js';
 import { rutas as contabilidad } from './modulos/contabilidad.rutas.js';
 import { rutas as arquidiocesis } from './modulos/arquidiocesis.rutas.js';
 import { rutas as bienes } from './modulos/bienes.rutas.js';
+import { rutas as personal } from './modulos/personal.rutas.js';
 import { rutasEmpresa as cobroEmpresa, rutasParroco as cobroParroco } from './modulos/cobroSuscripcion.rutas.js';
 import { rutasEmpresa as entregaEmpresa, rutasParroquia as entregaParroquia, rutasSucesor as entregaSucesor } from './modulos/entregas.rutas.js';
 
@@ -57,6 +58,7 @@ app.use('/api/cobros', cobros);
 app.use('/api/contabilidad', contabilidad);
 app.use('/api/arquidiocesis', arquidiocesis);
 app.use('/api/bienes', bienes);
+app.use('/api/personal', personal);
 
 app.use('/api', (_req, res) => res.status(404).json({ mensaje: 'Recurso no encontrado' }));
 app.use(manejarErrores);
