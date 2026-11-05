@@ -3266,6 +3266,110 @@ describe('contabilidad', () => {
     });
   });
 
+  describe('arquidiócesis', () => {
+    let obolo, misaHoy;
+    const campana = (d) => llamar('arquidiocesis.p_gestion_campana', d);
+    const entrega = (d) => llamar('arquidiocesis.p_gestion_entrega', { transaccion: 'REGISTRAR_ENTREGA', fecha: hoy(), id_medio: efectivo, ...d });
+    const estipendio = (d) => llamar('arquidiocesis.p_gestion_estipendio', { transaccion: 'FIJAR_ESTIPENDIO', ...d });
+    const colecta = (monto, idCampana) => llamar('misas.p_gestion_misa', { transaccion: 'REGISTRAR_COLECTA', id_misa: misaHoy, colecta: monto, id_campana: idCampana });
+    const dia = (n) => { const d = new Date(`${hoy()}T12:00:00`); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+    const resumen = async (c) => (await q('SELECT * FROM arquidiocesis.f_campanas() WHERE id_campana = $1', [c]))[0];
+
+    beforeEach(async () => {
+      obolo = await id('TIPO_COLECTA_ESPECIAL', 'OBOLO');
+      const t = (await llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo: await id('TIPO_TEMPLO', 'TEMPLO'), nombre: 'Templo' })).datoadicional;
+      await comoDueno();
+      [{ id_misa: misaHoy }] = await q(`INSERT INTO misas.misas (id_parroquia, tipo_misa, fecha, hora, duracion_min, id_templo, estado, transaccion)
+        SELECT $1, (SELECT id FROM parametricas.f_clasificador('TIPO_MISA') LIMIT 1), $2, '10:00', 60, $3, 'CELEBRADA', 'MARCAR_CELEBRADA' RETURNING id_misa`, [a, hoy(), t]);
+    });
+
+    it('secretaría crea colectas especiales dentro de los límites; el vicario no', async () => {
+      await comoApp(secretaria, a);
+      assert.match((await campana({ transaccion: 'CREAR_CAMPANA', tipo: obolo, desde: dia(0), hasta: dia(-1) })).notificacion, /anterior a la inicial/);
+      assert.match((await campana({ transaccion: 'CREAR_CAMPANA', tipo: obolo, desde: dia(0), hasta: dia(400) })).notificacion, /debe ser hasta/);
+      const r = await campana({ transaccion: 'CREAR_CAMPANA', tipo: obolo, desde: '2020-01-05', hasta: dia(7), descripcion: 'Junio' });
+      assert.equal(r.correcto, true, r.notificacion);
+      await comoApp(vicario, a);
+      assert.equal((await campana({ transaccion: 'CREAR_CAMPANA', tipo: obolo, desde: dia(0), hasta: dia(0) })).correcto, false);
+      assert.equal((await q('SELECT arquidiocesis.f_parametros() p'))[0].p, null);
+    });
+
+    it('la colecta de la misa queda reservada y se entrega en partes desde cajas distintas', async () => {
+      await comoApp(secretaria, a);
+      const c = (await campana({ transaccion: 'CREAR_CAMPANA', tipo: obolo, desde: dia(-3), hasta: dia(3) })).datoadicional;
+      const otraFecha = (await campana({ transaccion: 'CREAR_CAMPANA', tipo: obolo, desde: dia(1), hasta: dia(3) })).datoadicional;
+      assert.match((await colecta(200, otraFecha)).notificacion, /vigente en la fecha/);
+      assert.equal((await colecta(200, c)).correcto, true);
+      const [mv] = await delOrigen('COLECTA', misaHoy);
+      await comoDueno();
+      assert.equal(mv.id_categoria, await categoria('COLECTAS_ARQUIDIOCESIS'));
+      await comoApp(secretaria, a);
+      assert.deepEqual([Number((await resumen(c)).recaudado), Number((await resumen(c)).pendiente)], [200, 200]);
+      const cajaSec = (await q('SELECT id FROM contabilidad.f_cuentas_visibles()'))[0].id;
+
+      // Secretaría no entrega; el párroco sí, desde dos cuentas.
+      assert.equal((await entrega({ concepto: 'COLECTA', id_campana: c, id_cuenta: cajaSec, monto: 50 })).correcto, false);
+      await comoApp(parroco, a);
+      const b = (await nuevaCuentaBanco()).datoadicional;
+      assert.equal((await entrega({ concepto: 'COLECTA', id_campana: c, id_cuenta: cajaSec, monto: 150 })).notificacion, 'Entrega registrada. Falta Bs 50,00');
+      assert.match((await entrega({ concepto: 'COLECTA', id_campana: c, id_cuenta: b, monto: 50, id_medio: qr })).notificacion, /referencia/);
+      assert.match((await entrega({ concepto: 'COLECTA', id_campana: c, id_cuenta: b, monto: 60, id_medio: qr, referencia: 'T-1' })).notificacion, /no puede pasar de lo pendiente: Bs 50,00/);
+      const e2 = await entrega({ concepto: 'COLECTA', id_campana: c, id_cuenta: b, monto: 50, id_medio: qr, referencia: 'T-1' });
+      assert.equal(e2.notificacion, 'Entrega registrada');
+      const [g] = await delOrigen('ENTREGA_ARQ', e2.datoadicional);
+      assert.deepEqual([g.tipo, Number(g.monto), g.id_cuenta, g.id_categoria], ['GASTO', 50, b, await categoria('ENTREGAS_ARQUIDIOCESIS')]);
+      assert.equal(await saldo(b), 950);
+
+      // Lo entregado no puede quedar sin respaldo, y la campaña no se anula con entregas.
+      await comoApp(secretaria, a);
+      assert.match((await colecta(100, c)).notificacion, /no puede quedar por debajo de lo entregado/);
+      assert.match((await colecta(200, null)).notificacion, /no puede quedar por debajo/);
+      assert.match((await campana({ transaccion: 'ANULAR_CAMPANA', id_campana: c, motivo: 'Me equivoqué' })).notificacion, /entregas registradas/);
+      await comoApp(parroco, a);
+      assert.equal((await llamar('arquidiocesis.p_gestion_entrega', { transaccion: 'ANULAR_ENTREGA', id_entrega: e2.datoadicional, motivo: 'Se devolvió' })).correcto, true);
+      assert.equal((await delOrigen('ENTREGA_ARQ', e2.datoadicional))[0].estado, 'ANULADO');
+      await comoApp(parroco, a);
+      assert.equal(Number((await resumen(c)).pendiente), 50);
+      const det = (await q('SELECT arquidiocesis.f_campana($1) d', [c]))[0].d;
+      assert.deepEqual([det.misas.length, det.entregas.length], [1, 2]);
+    });
+
+    it('el estipendio fijo queda pendiente cada mes y un mes pagado no cambia de monto', async () => {
+      await comoApp(parroco, a);
+      assert.match((await estipendio({ desde: mes(-13), monto: 300 })).notificacion, /El mes debe estar entre/);
+      assert.equal((await estipendio({ desde: mes(-2), monto: 300 })).correcto, true);
+      let x = (await q('SELECT arquidiocesis.f_estipendio() e'))[0].e;
+      assert.deepEqual([x.meses.length, Number(x.adeudado)], [3, 900]);
+      const b = (await nuevaCuentaBanco()).datoadicional;
+      assert.match((await entrega({ concepto: 'ESTIPENDIO', periodo: mes(1), id_cuenta: b, monto: 300 })).notificacion, /hasta el actual/);
+      assert.equal((await entrega({ concepto: 'ESTIPENDIO', periodo: mes(-2), id_cuenta: b, monto: 300 })).correcto, true);
+      assert.match((await estipendio({ desde: mes(-2), monto: 250 })).notificacion, /Ya hay pagos desde ese mes/);
+      assert.equal((await estipendio({ desde: mes(-1), monto: 200 })).correcto, true);
+      x = (await q('SELECT arquidiocesis.f_estipendio() e'))[0].e;
+      assert.equal(Number(x.adeudado), 400);
+      await comoApp(contador, a);
+      const r = (await q('SELECT arquidiocesis.f_reporte($1, $2, $3) r', ['estipendio', mes(-2), hoy()]))[0].r;
+      assert.deepEqual([r.meses.length, r.pagos.length, Number(r.adeudado)], [3, 1, 400]);
+    });
+
+    it('los reportes listan los sacramentos celebrados; el vicario no los ve', async () => {
+      const libro = (await llamar('sacramentos.p_gestion_libro', { transaccion: 'CREAR_LIBRO', tipo: bautismo, numero: '9' })).datoadicional;
+      const padre = await id('ROL_PARTICIPANTE', 'PADRE');
+      const r = await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'REGISTRAR_DIRECTO', tipo: bautismo, id_persona: persona, fecha_celebracion: dia(-10), id_libro: libro, folio: '4', partida: '17',
+        participantes: [{ rol: padre, nombre: 'Luis Poma' }] });
+      assert.equal(r.correcto, true, r.notificacion);
+      await comoApp(secretaria, a);
+      const lista = (await q('SELECT arquidiocesis.f_reporte($1, $2, $3) r', ['bautismos', dia(-30), hoy()]))[0].r;
+      assert.deepEqual(lista.filas.map((f) => [f.persona, f.padres, f.libro, f.partida]), [['Ana Poma', 'Luis Poma', '9', '17']]);
+      const est = (await q('SELECT arquidiocesis.f_reporte($1, $2, $3) r', ['estadistica', '2020-01-01', hoy()]))[0].r;
+      assert.equal(est.grano, 'year');
+      assert.equal(est.filas.find((f) => f.tipo === 'Bautismo').total, 1);
+      assert.match((await q('SELECT arquidiocesis.f_reporte($1, $2, $3) r', ['bautismos', hoy(), dia(1)]))[0].r.error, /futura/);
+      await comoApp(vicario, a);
+      assert.equal((await q('SELECT arquidiocesis.f_reporte($1, $2, $3) r', ['bautismos', dia(-30), hoy()]))[0].r, null);
+    });
+  });
+
   describe('reportes', () => {
     let b, c;
     const reporte = async (tipo, desde, hasta) => (await q('SELECT contabilidad.f_reporte($1, $2, $3) d', [tipo, desde, hasta]))[0].d;

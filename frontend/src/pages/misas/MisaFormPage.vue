@@ -150,6 +150,8 @@
 
   <PcDialog v-model="dialogoDato" :titulo="accionActual?.transaccion === 'REGISTRAR_COLECTA' ? 'Registrar colecta' : accionActual?.transaccion === 'CANCELAR_MISA' ? 'Cancelar misa' : 'Marcar celebrada'">
     <PcInput v-if="accionActual?.transaccion === 'REGISTRAR_COLECTA'" v-model="dato" etiqueta="Monto de la colecta (Bs)" tipo="number" requerido />
+    <PcSelect v-if="accionActual?.transaccion === 'REGISTRAR_COLECTA' && misa?.campanas?.length" v-model="campanaColecta" class="mt-4" etiqueta="Destino" :opciones="[{ id: 0, nombre: 'Colecta ordinaria de la parroquia' }, ...misa.campanas]" :buscable="false" :limpiable="false"
+              ayuda="Una colecta especial queda reservada para la arquidiócesis" />
     <PcTextarea v-else-if="accionActual?.transaccion === 'CANCELAR_MISA'" v-model="dato" etiqueta="Motivo" :filas="2" requerido />
     <PcSelect v-else v-model="dato" etiqueta="¿Quién la celebró?" :opciones="parametros.celebrantes ?? []" :buscable="false" requerido />
     <template #pie>
@@ -195,6 +197,7 @@ const formIntencion = reactive({ ...INTENCION_VACIA });
 const dialogoDato = ref(false);
 const accionActual = ref(null);
 const dato = ref('');
+const campanaColecta = ref(0);
 
 const esNueva = computed(() => route.params.id === 'nueva');
 const fecha = (v) => (v ? String(v).slice(0, 10) : '');
@@ -266,13 +269,14 @@ const ejecutarAccion = (a) => {
   if (!a) return;
   if (['PROGRAMAR_MISA', 'EDITAR_MISA'].includes(a.transaccion)) { enviar({ ...form, transaccion: a.transaccion }); return; }
   accionActual.value = a;
+  campanaColecta.value = misa.value?.id_campana ?? 0;
   dato.value = a.transaccion === 'REGISTRAR_COLECTA' ? String(misa.value.colecta ?? '') : a.transaccion === 'MARCAR_CELEBRADA' ? misa.value.id_clero : '';
   dialogoDato.value = true;
 };
 
 const confirmarDato = () => {
   const t = accionActual.value.transaccion;
-  enviar({ transaccion: t, ...(t === 'REGISTRAR_COLECTA' ? { colecta: dato.value } : t === 'CANCELAR_MISA' ? { motivo: dato.value } : { id_clero: dato.value }) });
+  enviar({ transaccion: t, ...(t === 'REGISTRAR_COLECTA' ? { colecta: dato.value, id_campana: campanaColecta.value || null } : t === 'CANCELAR_MISA' ? { motivo: dato.value } : { id_clero: dato.value }) });
 };
 
 const abrirIntencion = (i) => {

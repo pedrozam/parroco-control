@@ -144,7 +144,7 @@ const anotarTabla = (h, fila, s) => {
   if (s.total && s.filas.length) escribir(s.total, true);
   if (!s.filas.length) {
     n += 1;
-    h.getCell(n, 1).value = 'Sin movimientos en este período';
+    h.getCell(n, 1).value = s.vacio ?? 'Sin movimientos en este período';
   }
   return n + 2;
 };
@@ -156,13 +156,13 @@ export const reporteExcel = async (r) => {
   for (let i = 1; i <= columnasMax; i += 1) h.getColumn(i).width = i === 1 ? 34 : 18;
   h.getCell(1, 1).value = r.parroquia;
   h.getCell(1, 1).font = { bold: true, size: 14 };
-  h.getCell(2, 1).value = `${r.titulo}. ${r.periodo}. Montos en bolivianos.`;
+  h.getCell(2, 1).value = `${r.titulo}. ${r.periodo}.${r.montos === false ? '' : ' Montos en bolivianos.'}`;
   let n = 4;
   r.resumen.forEach((x) => {
     h.getCell(n, 1).value = x.etiqueta;
     h.getCell(n, 1).font = { bold: true };
     h.getCell(n, 2).value = x.valor;
-    h.getCell(n, 2).numFmt = FORMATO_DINERO;
+    if (x.tipo !== 'numero') h.getCell(n, 2).numFmt = FORMATO_DINERO;
     n += 1;
   });
   n += 1;
@@ -186,18 +186,20 @@ const bs = (v) => Number(v ?? 0).toLocaleString('es-BO', { minimumFractionDigits
 const imprimible = (t) => String(t ?? '').replace(/›/g, '>').replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
 
 export const reportePdf = async (r) => {
+  // Las listas con muchas columnas van en horizontal.
+  const [ANCHO_P, ALTO_P] = r.horizontal ? [ALTO, ANCHO] : [ANCHO, ALTO];
   const pdf = await PDFDocument.create();
   const normal = await pdf.embedFont(StandardFonts.Helvetica);
   const negrita = await pdf.embedFont(StandardFonts.HelveticaBold);
-  let pagina = pdf.addPage([ANCHO, ALTO]);
-  let y = ALTO - MARGEN;
-  const util = ANCHO - 2 * MARGEN;
+  let pagina = pdf.addPage([ANCHO_P, ALTO_P]);
+  let y = ALTO_P - MARGEN;
+  const util = ANCHO_P - 2 * MARGEN;
 
   const escribir = (t, x, yy, { fuente = normal, tamano = TAMANO, color = TINTA } = {}) => pagina.drawText(imprimible(t), { x, y: yy, font: fuente, size: tamano, color });
   const salto = (alto) => {
     if (y - alto >= MARGEN) return false;
-    pagina = pdf.addPage([ANCHO, ALTO]);
-    y = ALTO - MARGEN;
+    pagina = pdf.addPage([ANCHO_P, ALTO_P]);
+    y = ALTO_P - MARGEN;
     return true;
   };
   // Recorta lo que no entra en la columna para que no pise la siguiente.
@@ -228,7 +230,7 @@ export const reportePdf = async (r) => {
         escribir(t, c.tipo === 'texto' ? c.x : c.x + c.ancho - negrita.widthOfTextAtSize(t, TAMANO) - 2, y, { fuente: negrita, color: GRIS });
       });
       y -= 4;
-      pagina.drawLine({ start: { x: MARGEN, y }, end: { x: ANCHO - MARGEN, y }, thickness: 0.5, color: GRIS });
+      pagina.drawLine({ start: { x: MARGEN, y }, end: { x: ANCHO_P - MARGEN, y }, thickness: 0.5, color: GRIS });
       y -= ALTO_FILA - 3;
     };
 
@@ -237,7 +239,7 @@ export const reportePdf = async (r) => {
     escribir(s.titulo, MARGEN, y, { fuente: negrita, tamano: 11 });
     y -= 15;
     if (!s.filas.length) {
-      escribir('Sin movimientos en este período', MARGEN, y, { color: GRIS });
+      escribir(s.vacio ?? 'Sin movimientos en este período', MARGEN, y, { color: GRIS });
       y -= ALTO_FILA + 4;
       return;
     }
@@ -249,7 +251,7 @@ export const reportePdf = async (r) => {
     });
     if (s.total) {
       if (salto(ALTO_FILA + 4)) encabezado();
-      pagina.drawLine({ start: { x: MARGEN, y: y + ALTO_FILA - 3 }, end: { x: ANCHO - MARGEN, y: y + ALTO_FILA - 3 }, thickness: 0.5, color: GRIS });
+      pagina.drawLine({ start: { x: MARGEN, y: y + ALTO_FILA - 3 }, end: { x: ANCHO_P - MARGEN, y: y + ALTO_FILA - 3 }, thickness: 0.5, color: GRIS });
       cols.forEach((c) => celda(c, s.total[c.campo], negrita));
       y -= ALTO_FILA;
     }
@@ -258,12 +260,12 @@ export const reportePdf = async (r) => {
 
   escribir(r.parroquia, MARGEN, y, { fuente: negrita, tamano: 14 });
   y -= 17;
-  escribir(`${r.titulo}. ${r.periodo}. Montos en bolivianos.`, MARGEN, y, { tamano: 10, color: GRIS });
+  escribir(`${r.titulo}. ${r.periodo}.${r.montos === false ? '' : ' Montos en bolivianos.'}`, MARGEN, y, { tamano: 10, color: GRIS });
   y -= 20;
   r.resumen.forEach((x, i) => {
     const col = MARGEN + (i * util) / r.resumen.length;
     escribir(x.etiqueta, col, y, { color: GRIS });
-    escribir(`Bs ${bs(x.valor)}`, col, y - 13, { fuente: negrita, tamano: 11 });
+    escribir(x.tipo === 'numero' ? String(x.valor) : `Bs ${bs(x.valor)}`, col, y - 13, { fuente: negrita, tamano: 11 });
   });
   y -= 26;
   r.secciones.forEach(tabla);

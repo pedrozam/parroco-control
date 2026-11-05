@@ -42,6 +42,9 @@ const routes = [
       { path: 'contabilidad/permisos', component: () => import('@/pages/contabilidad/PermisosPage.vue'), meta: { parroquia: true } },
       { path: 'contabilidad/reportes', component: () => import('@/pages/contabilidad/ReportesPage.vue'), meta: { parroquia: true } },
       { path: 'contabilidad/reinicio', component: () => import('@/pages/contabilidad/ReinicioPage.vue'), meta: { parroquia: true } },
+      { path: 'arquidiocesis/reportes', component: () => import('@/pages/arquidiocesis/ReportesPage.vue'), meta: { parroquia: true } },
+      { path: 'arquidiocesis/colectas', component: () => import('@/pages/arquidiocesis/ColectasPage.vue'), meta: { parroquia: true } },
+      { path: 'arquidiocesis/estipendio', component: () => import('@/pages/arquidiocesis/EstipendioPage.vue'), meta: { parroquia: true } },
       { path: 'certificados', component: () => import('@/pages/certificados/CertificadosPage.vue'), meta: { parroquia: true }, children: [
         { path: ':id(nuevo|\\d+)', component: () => import('@/pages/certificados/CertificadoFormPage.vue'), meta: { parroquia: true } },
       ] },

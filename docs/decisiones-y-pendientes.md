@@ -315,3 +315,21 @@ esta fase: `git show desarrollo:app-pc/src/pages/pagina_principal/QuienesSomosPa
 Toda tabla con datos cifrados lleva `version_clave`, y usa `parroquia.f_cifrar`, `f_descifrar` y
 `f_indice_ciego`. Debe registrarse en `parroquia.registro_cifrado` con sus funciones de pendientes y
 recifrado, y esta última debe recalcular los índices ciegos con la clave nueva.
+
+## Reportes a la arquidiócesis (3.7, cierre de la Fase 7)
+
+- Menú propio *Arquidiócesis*: Reportes, Colectas especiales y Estipendio mensual.
+- Colectas especiales: párroco o secretaría crean la campaña (tipo configurable en `TIPO_COLECTA_ESPECIAL`, descripción,
+  desde y hasta). Sin límite hacia atrás; hasta un año adelante; el final no antes del inicio. Al registrar la colecta
+  de una misa de esas fechas se elige el destino: ordinaria o la campaña. El dinero entra a la caja de quien la
+  registra con la categoría *Colectas para la arquidiócesis* y queda reservado hasta entregarlo.
+- Entregas: las registra quien administra la contabilidad (párroco y contador), desde una o varias cajas o cuentas,
+  con las mismas reglas de fecha que un gasto. Crean un gasto *Entregas de colectas a la arquidiócesis*. Lo recaudado
+  no puede bajar de lo entregado; una campaña con entregas o colectas no se anula.
+- Estipendio mensual: monto fijo que fija el párroco o el contador, desde un mes entre 12 meses atrás y el siguiente.
+  Cada mes queda pendiente hasta pagarlo (también en partes) con un gasto *Estipendio a la arquidiócesis*. Un mes con
+  pagos no cambia de monto: el nuevo rige desde un mes posterior.
+- Reportes (párroco, secretaría y contador): estadística de sacramentos por mes (por año si el período pasa de un
+  año), listas de matrimonios, bautizados y confirmados, colectas especiales y estipendio. Mes, año o rango; sin
+  fechas futuras ni límite hacia atrás; PDF (las listas en horizontal) y Excel.
+- Un reinicio de la contabilidad deja las entregas como historial, sin poder anularlas.
