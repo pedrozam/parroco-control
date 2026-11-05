@@ -1,10 +1,10 @@
 <template>
   <div class="flex min-h-dvh flex-col print:block">
     <header class="sticky top-0 z-30 border-b border-borde bg-fondo/90 pt-[env(safe-area-inset-top)] backdrop-blur print:hidden">
-      <div class="mx-auto flex min-h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
+      <div class="mx-auto flex min-h-16 max-w-[96rem] items-center gap-3 px-4 sm:px-6">
         <RouterLink to="/inicio" class="shrink-0" aria-label="Ir al inicio"><PcLogo :letras="false" /></RouterLink>
         <AppMenu :menu="sesion.menu" class="hidden flex-1 xl:flex" />
-        <div class="min-w-0 flex-1 xl:max-w-56 xl:flex-none xl:text-right">
+        <div class="min-w-0 flex-1 xl:max-w-44 xl:flex-none xl:text-right">
           <button
             v-if="sesion.parroquias.length > 1 || sesion.esEmpresa"
             type="button"

@@ -468,6 +468,127 @@ describe('entrega de parroquia', () => {
   });
 });
 
+describe('inmuebles y activos', () => {
+  let admin, p, parroco, secretaria;
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const inmueble = (d) => llamar('bienes.p_gestion_inmueble', d);
+  const ambiente = (d) => llamar('bienes.p_gestion_ambiente', d);
+  const activo = (d) => llamar('bienes.p_gestion_activo', d);
+  const mejora = (d) => llamar('bienes.p_gestion_mejora', d);
+  const cotizacion = (d) => llamar('bienes.p_gestion_cotizacion', d);
+  const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+  const fila = async (sql, v) => { await comoDueno(); const [x] = await q(sql, v); await comoApp(parroco, p); return x; };
+  const conCotizacion = async (valor) => {
+    await comoDueno();
+    await q(`INSERT INTO parroquia.parroquia_parametros (id_parroquia, clave, valor) VALUES ($1, 'BIENES_MEJORAS_CON_COTIZACION', $2)
+             ON CONFLICT (id_parroquia, clave) DO UPDATE SET valor = EXCLUDED.valor`, [p, String(valor)]);
+    await comoApp(parroco, p);
+  };
+
+  beforeEach(async () => {
+    admin = await usuario('admin.bienes@prueba.bo', 'SUPERADMIN');
+    p = await crearParroquia(admin, 'Parroquia Bienes', 'parroco.bienes@prueba.bo');
+    parroco = await idPorCorreo('parroco.bienes@prueba.bo');
+    secretaria = await usuario('sec.bienes@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', p);
+    await comoApp(parroco, p);
+  });
+
+  it('un templo es un inmueble: se crea y se edita desde cualquiera de los dos lados', async () => {
+    const t = await llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo: await id('TIPO_TEMPLO', 'TEMPLO'), nombre: 'Templo San Pedro' });
+    assert.equal(t.correcto, true, t.notificacion);
+    const desdeTemplo = await fila('SELECT * FROM bienes.inmuebles WHERE id_templo = $1', [t.datoadicional]);
+    assert.equal(desdeTemplo.nombre, 'Templo San Pedro');
+
+    const c = await inmueble({ transaccion: 'CREAR_INMUEBLE', tipo: await id('TIPO_INMUEBLE', 'CAPILLA'), nombre: 'Capilla del Carmen', folio_real: '2.01.1.01.0001234',
+      titular: await id('TITULAR_INMUEBLE', 'ARQUIDIOCESIS'), situacion_legal: await id('SITUACION_LEGAL', 'SANEADO'), superficie_terreno: '350.5' });
+    assert.equal(c.correcto, true, c.notificacion);
+    const capilla = await fila('SELECT i.*, t.nombre templo, t.tipo tipo_templo FROM bienes.inmuebles i JOIN parroquia.templos t ON t.id_templo = i.id_templo WHERE i.id_inmueble = $1', [c.datoadicional]);
+    assert.deepEqual([capilla.templo, capilla.folio_real, Number(capilla.superficie_terreno)], ['Capilla del Carmen', '2.01.1.01.0001234', 350.5]);
+    assert.equal(capilla.tipo_templo, await id('TIPO_TEMPLO', 'CAPILLA'));
+
+    const e = await inmueble({ id: c.datoadicional, transaccion: 'EDITAR_INMUEBLE', tipo: await id('TIPO_INMUEBLE', 'CAPILLA'), nombre: 'Capilla Virgen del Carmen' });
+    assert.equal(e.correcto, true, e.notificacion);
+    assert.equal((await fila('SELECT nombre FROM parroquia.templos WHERE id_templo = $1', [capilla.id_templo])).nombre, 'Capilla Virgen del Carmen');
+    assert.match((await inmueble({ id: c.datoadicional, transaccion: 'EDITAR_INMUEBLE', tipo: await id('TIPO_INMUEBLE', 'SALON'), nombre: 'Salón' })).notificacion, /no puede cambiar/);
+    assert.equal((await inmueble({ id: c.datoadicional, transaccion: 'INHABILITAR_INMUEBLE' })).correcto, true);
+    assert.equal((await fila('SELECT estado FROM parroquia.templos WHERE id_templo = $1', [capilla.id_templo])).estado, 'INACTIVO');
+    assert.equal((await fila('SELECT estado FROM bienes.inmuebles WHERE id_inmueble = $1', [c.datoadicional])).estado, 'INACTIVO');
+  });
+
+  it('ambientes y activos con su ubicación, código y baja', async () => {
+    const casa = (await inmueble({ transaccion: 'CREAR_INMUEBLE', tipo: await id('TIPO_INMUEBLE', 'OFICINAS'), nombre: 'Oficinas parroquiales' })).datoadicional;
+    const otra = (await inmueble({ transaccion: 'CREAR_INMUEBLE', tipo: await id('TIPO_INMUEBLE', 'SALON'), nombre: 'Salón Juan Méndez' })).datoadicional;
+    const oficina = await ambiente({ transaccion: 'CREAR_AMBIENTE', id_inmueble: casa, nombre: 'Oficina del párroco', tipo: await id('TIPO_AMBIENTE', 'OFICINA') });
+    assert.equal(oficina.correcto, true, oficina.notificacion);
+    assert.match((await ambiente({ transaccion: 'CREAR_AMBIENTE', id_inmueble: casa, nombre: 'oficina del PÁRROCO', tipo: await id('TIPO_AMBIENTE', 'OFICINA') })).notificacion, /Ya hay un ambiente/);
+
+    const mueble = { transaccion: 'CREAR_ACTIVO', tipo: await id('TIPO_ACTIVO', 'MOBILIARIO'), nombre: 'Escritorio' };
+    assert.match((await activo({ ...mueble, id_inmueble: otra, id_ambiente: oficina.datoadicional })).notificacion, /ambiente debe ser del inmueble/);
+    assert.match((await activo({ ...mueble, fecha_adquisicion: '2999-01-01' })).notificacion, /no puede ser futura/);
+    const a1 = await activo({ ...mueble, id_inmueble: casa, id_ambiente: oficina.datoadicional, fecha_adquisicion: '1950-05-01', valor_estimado: '800' });
+    assert.match(a1.notificacion, /ACT-00001/);
+    const a2 = await activo({ ...mueble, tipo: await id('TIPO_ACTIVO', 'SIGNO'), nombre: 'Cáliz' });
+    assert.match(a2.notificacion, /ACT-00002/);
+    assert.match((await activo({ id: a2.datoadicional, transaccion: 'DAR_BAJA_ACTIVO' })).notificacion, /motivo/);
+    assert.equal((await activo({ id: a2.datoadicional, transaccion: 'DAR_BAJA_ACTIVO', motivo: 'Se donó a otra parroquia' })).correcto, true);
+    const lista = await q('SELECT * FROM bienes.f_listar_activos()');
+    assert.equal(lista.find((x) => x.id === a1.datoadicional).ubicacion, 'Oficinas parroquiales · Oficina del párroco');
+    const [{ d }] = await q('SELECT bienes.f_inmueble($1) d', [casa]);
+    assert.equal(d.ambientes[0].activos, 1);
+    await comoApp(secretaria, p);
+    assert.equal((await q('SELECT * FROM bienes.f_listar_inmuebles()')).length, 2, 'la secretaría consulta');
+    assert.equal((await activo(mueble)).correcto, false, 'pero no registra');
+  });
+
+  it('mejora como lista simple: sin cotizaciones, se empieza y se concluye', async () => {
+    const casa = (await inmueble({ transaccion: 'CREAR_INMUEBLE', tipo: await id('TIPO_INMUEBLE', 'CASA_PARROQUIAL'), nombre: 'Casa parroquial' })).datoadicional;
+    const base = { tipo: await id('TIPO_MEJORA', 'REPARACION'), titulo: 'Arreglar el techo', prioridad: 'ALTA', id_inmueble: casa };
+    assert.match((await mejora({ ...base, transaccion: 'CREAR_MEJORA', fecha_limite: '2000-01-01' })).notificacion, /entre hoy y 3 años/);
+    const m = await mejora({ ...base, transaccion: 'CREAR_MEJORA', costo_estimado: '1500', fecha_limite: hoy() });
+    assert.equal(m.correcto, true, m.notificacion);
+    assert.match((await cotizacion({ transaccion: 'REGISTRAR_COTIZACION', id_mejora: m.datoadicional, proveedor: 'Constructora', monto: '1400' })).notificacion, /lista simple/);
+    assert.equal((await mejora({ id: m.datoadicional, transaccion: 'INICIAR_MEJORA' })).correcto, true);
+    assert.equal((await mejora({ id: m.datoadicional, transaccion: 'CONCLUIR_MEJORA' })).correcto, true);
+  });
+
+  it('mejora con cotizaciones: el párroco aprueba una y el pago sale como gasto', async () => {
+    await conCotizacion(true);
+    const activo1 = (await activo({ transaccion: 'CREAR_ACTIVO', tipo: await id('TIPO_ACTIVO', 'IMAGEN'), nombre: 'Imagen de San Agustín' })).datoadicional;
+    const m = (await mejora({ transaccion: 'CREAR_MEJORA', tipo: await id('TIPO_MEJORA', 'RESTAURACION'), titulo: 'Restaurar la imagen', prioridad: 'MEDIA', id_activo: activo1 })).datoadicional;
+    assert.match((await mejora({ id: m, transaccion: 'INICIAR_MEJORA' })).notificacion, /Apruebe una cotización/);
+    const c1 = (await cotizacion({ transaccion: 'REGISTRAR_COTIZACION', id_mejora: m, proveedor: 'Taller Uno', monto: '3000' })).datoadicional;
+    const c2 = (await cotizacion({ transaccion: 'REGISTRAR_COTIZACION', id_mejora: m, proveedor: 'Taller Dos', monto: '2500' })).datoadicional;
+    await comoApp(secretaria, p);
+    assert.equal((await cotizacion({ id: c2, transaccion: 'APROBAR_COTIZACION' })).correcto, false, 'la secretaría no aprueba');
+    await comoApp(parroco, p);
+    assert.equal((await cotizacion({ id: c2, transaccion: 'APROBAR_COTIZACION' })).correcto, true);
+    const x = await fila('SELECT m.estado, m.costo_estimado, (SELECT estado FROM bienes.cotizaciones WHERE id_cotizacion = $2) otra FROM bienes.mejoras m WHERE m.id_mejora = $1', [m, c1]);
+    assert.deepEqual([x.estado, Number(x.costo_estimado), x.otra], ['APROBADA', 2500, 'DESCARTADA']);
+
+    const banco = await id('TIPO_CUENTA', 'BANCO');
+    const cuenta = (await llamar('contabilidad.p_gestion_cuenta', { transaccion: 'CREAR_CUENTA', tipo: banco, nombre: 'Cuenta', banco: 'BNB', numero: '1', fecha_saldo: `${hoy().slice(0, 7)}-01`, saldo_inicial: 5000 })).datoadicional;
+    const pago = await llamar('bienes.p_gestion_pago_mejora', { transaccion: 'REGISTRAR_PAGO_MEJORA', id_mejora: m, id_cuenta: cuenta, id_medio: await id('MEDIO_PAGO', 'EFECTIVO'), fecha: hoy(), monto: '1000' });
+    assert.equal(pago.correcto, true, pago.notificacion);
+    assert.match(pago.notificacion, /Pagado: Bs 1\.000,00 de Bs 2\.500,00/);
+    const mov = await fila(`SELECT m.tipo, m.monto, c.codigo FROM contabilidad.movimientos m JOIN contabilidad.categorias c ON c.id_categoria = m.id_categoria WHERE m.origen = 'MEJORA' AND m.id_origen = $1`, [pago.datoadicional]);
+    assert.deepEqual([mov.tipo, Number(mov.monto), mov.codigo], ['GASTO', 1000, 'MEJORAS_BIENES']);
+    assert.equal((await llamar('bienes.p_gestion_pago_mejora', { transaccion: 'ANULAR_PAGO_MEJORA', id: pago.datoadicional, motivo: 'Fue en otra cuenta' })).correcto, true);
+    assert.equal((await fila(`SELECT estado FROM contabilidad.movimientos WHERE origen = 'MEJORA' AND id_origen = $1`, [pago.datoadicional])).estado, 'ANULADO');
+  });
+
+  it('sin el módulo contratado no se ve ni se registra', async () => {
+    await comoDueno();
+    await q(`UPDATE empresa.suscripciones SET modulos = '{}' WHERE id_suscripcion = (SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1)`, [p]);
+    await comoApp(parroco, p);
+    assert.equal((await q('SELECT bienes.f_parametros() d'))[0].d, null);
+    assert.equal((await inmueble({ transaccion: 'CREAR_INMUEBLE', tipo: await id('TIPO_INMUEBLE', 'SALON'), nombre: 'Salón' })).correcto, false);
+    assert.equal((await q(`SELECT 1 FROM workflow.f_menu_usuario() WHERE ruta = '/bienes/inmuebles'`)).length, 0);
+    const t = await llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo: await id('TIPO_TEMPLO', 'TEMPLO'), nombre: 'Templo' });
+    assert.equal(t.correcto, true, 'los templos siguen en el plan base');
+  });
+});
+
 describe('datos iniciales', () => {
   it('replica el territorio y el combo único encuentra el municipio', async () => {
     const [{ n }] = await q('SELECT count(*)::int n FROM parametricas.par_territorial');

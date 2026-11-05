@@ -1,7 +1,8 @@
 <template>
   <!-- Barra superior: enlaces directos y grupos que se despliegan. -->
   <nav v-if="modo === 'barra'" class="flex min-w-0 items-center gap-0.5" aria-label="Menú principal">
-    <template v-for="g in arbol" :key="g.nro_menu">
+    <!-- Inicio no va en la barra: el logo ya lleva ahí y el espacio es justo. -->
+    <template v-for="g in arbol.filter((x) => x.ruta !== '/inicio')" :key="g.nro_menu">
       <RouterLink v-if="g.ruta" :to="g.ruta" :class="enlaceBarra" active-class="!bg-acento/15 !text-acento">{{ g.nombre }}</RouterLink>
       <DropdownMenuRoot v-else :modal="false">
         <DropdownMenuTrigger :class="[enlaceBarra, grupoActivo(g) && '!bg-acento/15 !text-acento']">

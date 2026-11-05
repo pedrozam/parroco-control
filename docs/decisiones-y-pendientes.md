@@ -406,3 +406,28 @@ se le devuelve.
 - El saliente conserva el tiempo pagado; su plan baja una parroquia desde su próximo período. Si queda sin parroquias,
   la empresa puede devolverle el saldo (por los días que faltan de cada pago confirmado; otro monto exige motivo) y la
   suscripción queda cancelada.
+
+## Fase 9: crecimiento
+
+Orden acordado: inmuebles y activos, después personal. Los dos son módulos adicionales: "Inmuebles y activos" (ya
+figuraba en el sitio) y "Personal".
+
+### Inmuebles, activos y mejoras (3.17 y 3.18)
+
+- Un templo es un inmueble. *Templos y capillas* sigue en el plan base (lo usan misas y sacramentos) y cada templo tiene
+  su inmueble, que guarda el estado legal, los ambientes, las fotos y las mejoras. Un inmueble de tipo templo o capilla
+  se crea y se edita a través del templo; no puede cambiar a otro tipo.
+- Estado legal: titular del derecho, situación (saneado, en trámite, sin documentos, comodato, alquilado), folio real,
+  código catastral, superficies y documentos escaneados. Ambientes dentro de cada inmueble (oficinas, salones, aulas).
+  La responsabilidad de un grupo sobre un ambiente queda para el módulo de grupos.
+- Activos con código correlativo por parroquia (ACT-00001), ubicación (inmueble y ambiente), marca, modelo, serie o
+  placa, fecha de adquisición (sin límite atrás, no futura), valor estimado sin depreciación, estado y hasta 6 fotos.
+  Se dan de baja con motivo.
+- Mejoras de un inmueble, un ambiente o un activo, con prioridad y fecha límite (de hoy a 3 años). El párroco elige en
+  *Parámetros* si se llevan como lista simple o con cotizaciones: el párroco aprueba una, las demás se descartan y los
+  pagos salen como gasto *Mantenimiento y mejoras de bienes* desde una caja o cuenta. Cada mejora guarda el modo con
+  que se creó.
+- Clasificadores nuevos: tipos de inmueble, titulares, situación legal, conservación, documentos, ambientes, activos y
+  mejoras.
+- Menú *Gestión* (Inmuebles, Activos fijos, Mejoras) que reunirá también Personal. Para que la barra entre desde 1280
+  px, *Caja y cobros* pasó a *Cobros*, Inicio salió de la barra (el logo lleva ahí) y la cabecera usa más ancho.
