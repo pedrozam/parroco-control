@@ -1,10 +1,13 @@
 <template>
-  <PcPageHeader titulo="Suscripción" descripcion="Lo contratado para sus parroquias, su vigencia y lo que paga">
-    <PcBoton v-if="puedeCambiar" icono="tune" @click="dialogo = true">Cambiar plan</PcBoton>
+  <PcPageHeader titulo="Suscripción" descripcion="Lo contratado para sus parroquias, su vigencia, el contrato y los pagos">
+    <PcBoton v-if="puedeCambiar" variante="secundario" icono="tune" @click="dialogo = true">Cambiar plan</PcBoton>
   </PcPageHeader>
 
   <PcSkeleton v-if="!datos" class="h-64" />
-  <PcSuscripcionResumen v-else :suscripcion="datos" />
+  <div v-else class="space-y-8">
+    <PcSuscripcionResumen :suscripcion="datos" />
+    <PcCobroSuscripcion v-if="cobro" :cobro="cobro" base="/parroquia/suscripcion" @cambio="consultar" />
+  </div>
 
   <PcCambioPlan v-if="datos" v-model="dialogo" :suscripcion="datos" ruta="/parroquia/suscripcion" @guardado="consultar" />
 </template>
@@ -18,11 +21,12 @@ import { useSesion } from '@/stores/sesion';
 const sesion = useSesion();
 const { ejecutar } = useCarga();
 const datos = ref(null);
+const cobro = ref(null);
 const dialogo = ref(false);
 const puedeCambiar = computed(() => datos.value?.acciones.some((a) => a.transaccion === 'CAMBIAR_PLAN'));
 
 const consultar = () => ejecutar(async () => {
-  datos.value = await api.get('/parroquia/suscripcion');
+  [datos.value, cobro.value] = await Promise.all([api.get('/parroquia/suscripcion'), api.get('/parroquia/suscripcion/cobro')]);
   sesion.cargarInicio().catch(() => {});
 });
 

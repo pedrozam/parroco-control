@@ -2,13 +2,15 @@
   <PcPageHeader titulo="Configuración" descripcion="Parámetros generales del sistema" />
 
   <PcTable :columnas="columnas" :filas="parametros" clave="clave" :cargando="cargando" icono-vacio="tune">
-    <template #valor="{ fila }">{{ fila.tipo === 'FECHA' ? fechaTexto(fila.valor) : fila.valor }}</template>
+    <template #valor="{ fila }">{{ fila.tipo === 'FECHA' ? fechaTexto(fila.valor) : fila.tipo === 'BOOLEANO' ? (fila.valor === 'true' ? 'Sí' : 'No') : fila.valor }}</template>
     <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="abrir(fila)" /></template>
   </PcTable>
 
   <PcDialog v-model="dialogo" :titulo="editando?.descripcion ?? ''">
     <form id="form-parametro" @submit.prevent="guardar">
       <PcFecha v-if="editando?.tipo === 'FECHA'" v-model="valor" etiqueta="Fecha" :maximo="hoy" ayuda="No puede ser una fecha futura" requerido />
+      <PcSelect v-else-if="editando?.tipo === 'BOOLEANO'" v-model="valor" etiqueta="Valor" :opciones="SI_NO" :buscable="false" requerido />
+      <PcInput v-else-if="editando?.tipo === 'ENTERO'" v-model="valor" etiqueta="Valor" modo-entrada="numeric" patron="^[0-9]{1,3}$" mensaje-patron="Un número entero de hasta 3 cifras" requerido />
       <PcInput v-else v-model="valor" etiqueta="Valor" requerido />
     </form>
     <template #pie>
@@ -25,6 +27,7 @@ import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
+const SI_NO = [{ id: 'true', nombre: 'Sí' }, { id: 'false', nombre: 'No' }];
 const columnas = [
   { campo: 'descripcion', titulo: 'Parámetro' },
   { campo: 'valor', titulo: 'Valor' },

@@ -366,3 +366,25 @@ se le devuelve.
   la migración.
 - La barra de menú completa se muestra desde 1280 px; por debajo, el menú de celular. Con todos los grupos entra justo:
   un grupo más en la barra pedirá agrupar o acortar nombres.
+
+### Cobro, facturas y contratos (8.2)
+
+- Cuentas para cobrar (*Administración > Pagos*): banco, titular, número y QR (PNG o JPG). El párroco las ve al pagar.
+- El párroco paga desde *Mi parroquia > Suscripción*: de 1 a 12 meses, un año (con los meses sin costo) o, si
+  `SUSCRIPCION_CUOTAS` está en Sí, el año en 3 cuotas sin recargo redondeadas a bolivianos (Bs 1000: 333, 333 y 334).
+  Cada cuota cubre 4 meses; deshabilitar las cuotas no corta un plan ya empezado. Sube el comprobante (PDF, JPG o PNG
+  de hasta 5 MB) y la empresa lo confirma o lo rechaza con motivo; el párroco recibe un correo en ambos casos y la
+  empresa uno al llegar cada comprobante. Sólo hay un comprobante por confirmar a la vez.
+- El período sigue sin cortes desde el vencimiento (también en días de gracia); si ya estaba en sólo consulta, corre
+  desde que se confirma. La empresa también registra pagos directos, con comprobante opcional.
+- Sin contrato firmado no se paga. La empresa redacta versiones en *Administración > Contratos* (títulos con `# `,
+  variables entre llaves dobles) y publica una; publicar retira la anterior y los contratos firmados siguen valiendo.
+  El párroco genera el suyo con sus datos, lo imprime, lo firma y sube el escaneo; la empresa puede anularlo.
+  La versión 1 es un borrador para revisar con un abogado: no se puede pagar hasta publicarla.
+- Los datos de la empresa para el contrato están en *Configuración* (`EMPRESA_RAZON_SOCIAL`, `EMPRESA_NIT`,
+  `EMPRESA_REPRESENTANTE`, `EMPRESA_DOMICILIO`); los tres últimos dicen "(completar)".
+- Factura: sobre un pago confirmado la empresa sube el PDF del SIAT con su número (y CUF opcional); se envía por correo
+  con el PDF adjunto y queda para descargar. El XML se sube después. Una factura anulada permite subir la correcta.
+- Recordatorios por correo al párroco: a los días de aviso, un día antes y al día siguiente de vencer. Corre en el
+  servidor cada 6 horas y marca cada aviso sólo si el correo salió.
+- Archivos en `ARCHIVOS_DIR/suscripciones/{pagos,facturas,contratos,qr}`.

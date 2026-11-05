@@ -28,12 +28,14 @@ const plantilla = (titulo, cuerpo) => `
     </div>
   </div>`;
 
-const enviarPorBrevo = async (destino, asunto, html, texto) => {
+const enviarPorBrevo = async (destino, asunto, html, texto, adjuntos = []) => {
   const { apiKey, remitenteEmail, remitenteNombre } = env.correo.brevo;
+  const cuerpo = { sender: { email: remitenteEmail, name: remitenteNombre }, to: [{ email: destino }], subject: asunto, htmlContent: html, textContent: texto };
+  if (adjuntos.length) cuerpo.attachment = adjuntos.map((a) => ({ name: a.nombre, content: Buffer.from(a.contenido).toString('base64') }));
   const respuesta = await fetch(URL_API_BREVO, {
     method: 'POST',
     headers: { 'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ sender: { email: remitenteEmail, name: remitenteNombre }, to: [{ email: destino }], subject: asunto, htmlContent: html, textContent: texto }),
+    body: JSON.stringify(cuerpo),
     signal: AbortSignal.timeout(15000),
   });
   if (!respuesta.ok) {
@@ -43,14 +45,19 @@ const enviarPorBrevo = async (destino, asunto, html, texto) => {
   }
 };
 
-const enviar = async (destino, asunto, html, texto) => {
+const enviar = async (destino, asunto, html, texto, adjuntos = []) => {
   if (env.correo.proveedor === 'consola') {
-    console.log(`[correo:consola] para ${destino}: ${asunto}\n${texto}`);
+    console.log(`[correo:consola] para ${destino}: ${asunto}\n${texto}${adjuntos.length ? `\nAdjuntos: ${adjuntos.map((a) => a.nombre).join(', ')}` : ''}`);
     return;
   }
   try {
-    if (env.correo.proveedor === 'brevo') await enviarPorBrevo(destino, asunto, html, texto);
-    else if (transporte) await transporte.sendMail({ from: `"Párroco Control" <${env.correo.usuario}>`, to: destino, subject: asunto, html, text: texto });
+    if (env.correo.proveedor === 'brevo') await enviarPorBrevo(destino, asunto, html, texto, adjuntos);
+    else if (transporte) {
+      await transporte.sendMail({
+        from: `"Párroco Control" <${env.correo.usuario}>`, to: destino, subject: asunto, html, text: texto,
+        attachments: adjuntos.map((a) => ({ filename: a.nombre, content: Buffer.from(a.contenido) })),
+      });
+    }
     else throw new Error('El correo no está configurado');
   } catch (e) {
     console.error(`Correo a ${destino}: ${e.message}`);
@@ -97,6 +104,54 @@ export const enviarBienvenida = (destino, nombre, password) =>
       <p><a style="color:#5fe0f5" href="${env.frontUrl}/login">Ingresar al sistema</a></p>`),
     `Usuario: ${destino}. Contraseña temporal: ${password}. Ingrese en ${env.frontUrl}/login`,
   );
+
+// ---------------------------------------------------------------- suscripción
+const bs = (v) => `Bs ${Number(v ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const dmy = (v) => (v ? String(v).slice(0, 10).split('-').reverse().join('/') : '');
+const enlace = (ruta, texto) => `<p><a style="color:#5fe0f5" href="${env.frontUrl}${ruta}">${escapar(texto)}</a></p>`;
+
+export const avisarComprobante = (a) =>
+  enviar(
+    env.correo.avisos,
+    `Comprobante de pago: ${String(a.titular).replace(/[\r\n]+/g, ' ')}`,
+    plantilla('Comprobante por confirmar', `<p><b>${escapar(a.titular)}</b> envió un comprobante por <b>${bs(a.monto)}</b>.</p>
+      <p>${escapar(a.parroquias ?? '')}</p>${enlace('/empresa/pagos', 'Revisar pagos')}`),
+    `${a.titular} envió un comprobante por ${bs(a.monto)}. ${a.parroquias ?? ''}. Revise en ${env.frontUrl}/empresa/pagos`,
+  );
+
+export const avisarResultadoPago = (a) => {
+  const confirmado = a.estado === 'CONFIRMADO';
+  return enviar(
+    a.correo,
+    confirmado ? 'Pago confirmado' : 'Su comprobante de pago fue observado',
+    plantilla(`Estimado P. ${a.nombre}`, confirmado
+      ? `<p>Confirmamos su pago de <b>${bs(a.monto)}</b>. Su suscripción queda vigente hasta el <b>${dmy(a.hasta)}</b>.</p><p>Le enviaremos la factura por este medio.</p>${enlace('/parroquia/suscripcion', 'Ver suscripción')}`
+      : `<p>No pudimos confirmar su pago de <b>${bs(a.monto)}</b>.</p><p>${escapar(a.motivo ?? '')}</p><p>Puede enviar el comprobante de nuevo desde su suscripción.</p>${enlace('/parroquia/suscripcion', 'Ver suscripción')}`),
+    confirmado ? `Confirmamos su pago de ${bs(a.monto)}. Vigente hasta el ${dmy(a.hasta)}.` : `No pudimos confirmar su pago de ${bs(a.monto)}: ${a.motivo ?? ''}`,
+  );
+};
+
+export const enviarFactura = (a, pdf) =>
+  enviar(
+    a.correo,
+    `Factura ${a.numero} de Párroco Control`,
+    plantilla(`Estimado P. ${a.nombre}`, `<p>Adjuntamos la factura <b>${escapar(a.numero)}</b> por <b>${bs(a.monto)}</b>, del período del ${dmy(a.desde)} al ${dmy(a.hasta)}.</p>
+      <p>También puede descargarla desde su suscripción.</p>${enlace('/parroquia/suscripcion', 'Ver suscripción')}`),
+    `Adjuntamos la factura ${a.numero} por ${bs(a.monto)}, del ${dmy(a.desde)} al ${dmy(a.hasta)}.`,
+    [{ nombre: `factura-${a.numero}.pdf`, contenido: pdf }],
+  );
+
+const RECORDATORIOS = {
+  AVISO: (r) => [`Su suscripción vence el ${dmy(r.vence)}`, `<p>Su suscripción a Párroco Control vence el <b>${dmy(r.vence)}</b>, en ${r.dias} días.</p><p>Para seguir sin interrupciones, renueve el pago desde su suscripción.</p>`],
+  ULTIMO_DIA: (r) => ['Su suscripción vence mañana', `<p>Su suscripción a Párroco Control vence mañana, <b>${dmy(r.vence)}</b>.</p><p>Renueve el pago desde su suscripción.</p>`],
+  VENCIDA: (r) => ['Su suscripción venció', `<p>Su suscripción venció el <b>${dmy(r.vence)}</b>. Puede seguir trabajando hasta el <b>${dmy(r.gracia_hasta)}</b>; después el sistema sólo permitirá consultar hasta que renueve el pago.</p>`],
+};
+
+export const recordarVencimiento = (r) => {
+  const [asunto, cuerpo] = RECORDATORIOS[r.tipo](r);
+  return enviar(r.correo, asunto, plantilla(`Estimado P. ${r.nombre}`, `${cuerpo}${enlace('/parroquia/suscripcion', 'Ver suscripción')}`),
+    `${asunto}. Renueve en ${env.frontUrl}/parroquia/suscripcion`);
+};
 
 export const avisarInvitacion = (destino, i) =>
   enviar(

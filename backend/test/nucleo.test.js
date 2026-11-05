@@ -207,6 +207,154 @@ describe('suscripciones', () => {
   });
 });
 
+describe('cobro de la suscripción', () => {
+  let admin, p, parroco, susc, cuenta;
+  const enEmpresa = () => comoApp(admin, null);
+  const enParroquia = () => comoApp(parroco, p);
+  const pago = (datos) => llamar('empresa.p_gestion_pago', datos);
+  const enviar = (modalidad, meses) => pago({ transaccion: 'ENVIAR_PAGO', modalidad, meses, id_cuenta_cobro: cuenta, comprobante_archivo: 'x.pdf', comprobante_tipo: 'application/pdf' });
+  const fila = async () => { await comoDueno(); return (await q('SELECT * FROM empresa.suscripciones WHERE id_suscripcion = $1', [susc]))[0]; };
+  const iso = (d) => d.toLocaleDateString('en-CA');
+  const fecha = async (sql, v = []) => { await comoDueno(); return (await q(`SELECT (${sql})::date::text f`, v))[0].f; };
+  const firmar = async () => {
+    await comoDueno();
+    const [{ id }] = await q(`SELECT id_version id FROM empresa.contrato_versiones WHERE version = 1`);
+    await q(`UPDATE empresa.contrato_versiones SET estado = 'RETIRADA' WHERE estado = 'PUBLICADA'`);
+    await enEmpresa();
+    assert.equal((await llamar('empresa.p_gestion_contrato_version', { transaccion: 'PUBLICAR_VERSION', id })).correcto, true);
+    await enParroquia();
+    const g = await llamar('empresa.p_gestion_contrato', { transaccion: 'GENERAR_CONTRATO' });
+    assert.equal(g.correcto, true, g.notificacion);
+    const s = await llamar('empresa.p_gestion_contrato', { transaccion: 'SUBIR_FIRMADO', id_contrato: g.datoadicional, firmado_archivo: 'f.pdf', firmado_tipo: 'application/pdf' });
+    assert.equal(s.correcto, true, s.notificacion);
+    return g.datoadicional;
+  };
+
+  beforeEach(async () => {
+    admin = await usuario('admin@prueba.bo', 'SUPERADMIN');
+    await enEmpresa();
+    const r = await llamar('parroquia.p_gestion_parroquia', {
+      transaccion: 'CREAR_PARROQUIA', nombre: 'Parroquia Cobro', correo: 'cobro@prueba.bo', nombres: 'Juan', apellidos: 'Pérez', password_hash: 'x', id_circunscripcion: 1, id_territorio: 157,
+    });
+    p = r.datoadicional;
+    parroco = await idPorCorreo('cobro@prueba.bo');
+    susc = (await q('SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1', [p]))[0].id_suscripcion;
+    await enEmpresa();
+    cuenta = (await llamar('empresa.p_gestion_cuenta_cobro', { transaccion: 'CREAR_CUENTA_COBRO', banco: 'Banco Unión', titular: 'Párroco Control', numero: '1-234567' })).datoadicional;
+  });
+
+  it('sin contrato firmado no se paga; el contrato lleva los datos de la suscripción', async () => {
+    await enParroquia();
+    assert.match((await enviar('MESES', 1)).notificacion, /Antes de pagar, suba el contrato firmado/);
+    assert.match((await llamar('empresa.p_gestion_contrato', { transaccion: 'GENERAR_CONTRATO' })).notificacion, /Todavía no hay un contrato publicado/);
+    const id = await firmar();
+    await enParroquia();
+    const [{ c }] = await q('SELECT empresa.f_contrato($1) c', [id]);
+    assert.match(c.texto, /Juan Pérez/);
+    assert.match(c.texto, /Parroquia Cobro/);
+    assert.doesNotMatch(c.texto, /\{\{/);
+    assert.equal((await llamar('empresa.p_gestion_contrato', { transaccion: 'GENERAR_CONTRATO' })).datoadicional, id, 'no duplica el contrato de la misma versión');
+    assert.equal((await enviar('MESES', 1)).correcto, true);
+  });
+
+  it('el pago sigue sin cortes desde el vencimiento; en sólo consulta corre desde que se confirma', async () => {
+    await firmar();
+    const antes = await fila();
+    await enParroquia();
+    const e = await enviar('MESES', 3);
+    assert.equal(e.correcto, true, e.notificacion);
+    assert.match((await enviar('MESES', 1)).notificacion, /Ya hay un comprobante por confirmar/);
+    await comoDueno();
+    assert.equal(Number((await q('SELECT monto FROM empresa.pagos WHERE id_pago = $1', [e.datoadicional]))[0].monto), Number(antes.monto_mensual) * 3);
+    await enEmpresa();
+    assert.equal((await pago({ transaccion: 'CONFIRMAR_PAGO', id_pago: e.datoadicional })).correcto, true);
+    assert.equal(iso((await fila()).pagado_hasta), await fecha(`$1::date + 1 + interval '3 months' - interval '1 day'`, [antes.fecha_fin_gratis]));
+
+    await comoDueno();
+    await q('UPDATE empresa.suscripciones SET fecha_fin_gratis = current_date - 20, pagado_hasta = current_date - 10 WHERE id_suscripcion = $1', [susc]);
+    await enParroquia();
+    assert.equal((await q(`SELECT empresa.f_bloqueo_escritura('empresa.p_gestion_pago') b`))[0].b, null, 'en sólo consulta se puede pagar');
+    const anual = await enviar('ANUAL');
+    assert.equal(anual.correcto, true, anual.notificacion);
+    await enEmpresa();
+    await pago({ transaccion: 'CONFIRMAR_PAGO', id_pago: anual.datoadicional });
+    assert.equal(iso((await fila()).pagado_hasta), await fecha(`current_date + interval '12 months' - interval '1 day'`));
+  });
+
+  it('el año en 3 cuotas redondeadas que suman el total, cada una de 4 meses', async () => {
+    await comoDueno();
+    assert.deepEqual((await q('SELECT empresa.f_cuotas_montos(1000) m'))[0].m.map(Number), [333, 333, 334]);
+    assert.deepEqual((await q('SELECT empresa.f_cuotas_montos(1300.50) m'))[0].m.map(Number), [433, 433, 434.5]);
+    await firmar();
+    const s = await fila();
+    const [{ anual }] = await q('SELECT $1::numeric * meses_pagados_anual anual FROM empresa.plan_base', [s.monto_mensual]);
+    await enParroquia();
+    const c1 = await enviar('CUOTA');
+    assert.equal(c1.correcto, true, c1.notificacion);
+    await enEmpresa();
+    await pago({ transaccion: 'CONFIRMAR_PAGO', id_pago: c1.datoadicional });
+    assert.equal(iso((await fila()).pagado_hasta), await fecha(`$1::date + 1 + interval '4 months' - interval '1 day'`, [s.fecha_fin_gratis]));
+    // Deshabilitar las cuotas no corta un plan ya empezado.
+    await comoDueno();
+    await q(`UPDATE parametricas.par_configuracion SET valor = 'false' WHERE clave = 'SUSCRIPCION_CUOTAS'`);
+    await enParroquia();
+    const [{ cot }] = await q(`SELECT empresa.f_cotizar_pago($1, 'CUOTA', NULL) cot`, [susc]);
+    assert.equal(cot.cuota_nro, 2);
+    assert.equal(cot.montos.reduce((t, m) => t + Number(m), 0), Number(anual));
+    const c2 = await enviar('CUOTA');
+    await enEmpresa();
+    await pago({ transaccion: 'CONFIRMAR_PAGO', id_pago: c2.datoadicional });
+    await enParroquia();
+    const c3 = await enviar('CUOTA');
+    await enEmpresa();
+    await pago({ transaccion: 'CONFIRMAR_PAGO', id_pago: c3.datoadicional });
+    await comoDueno();
+    assert.equal((await q('SELECT estado FROM empresa.planes_cuotas WHERE id_suscripcion = $1', [susc]))[0].estado, 'COMPLETO');
+    assert.equal(iso((await fila()).pagado_hasta), await fecha(`$1::date + 1 + interval '12 months' - interval '1 day'`, [s.fecha_fin_gratis]));
+    await enParroquia();
+    assert.match((await enviar('CUOTA')).notificacion, /no está habilitado/, 'sin plan empezado y deshabilitado, no se ofrece');
+  });
+
+  it('rechazo con motivo y factura sólo de un pago confirmado', async () => {
+    await firmar();
+    await enParroquia();
+    const e = await enviar('MESES', 1);
+    await enEmpresa();
+    assert.match((await pago({ transaccion: 'RECHAZAR_PAGO', id_pago: e.datoadicional, motivo: 'no' })).notificacion, /motivo/);
+    assert.equal((await pago({ transaccion: 'RECHAZAR_PAGO', id_pago: e.datoadicional, motivo: 'El monto no coincide' })).correcto, true);
+    const factura = (id_pago) => llamar('empresa.p_gestion_factura', { transaccion: 'SUBIR_FACTURA', id_pago, numero: '123', pdf_archivo: 'f.pdf' });
+    assert.match((await factura(e.datoadicional)).notificacion, /Sólo se factura un pago confirmado/);
+    const r = await pago({ transaccion: 'REGISTRAR_PAGO', id_suscripcion: susc, modalidad: 'MESES', meses: 2 });
+    assert.equal(r.correcto, true, r.notificacion);
+    const f = await factura(r.datoadicional);
+    assert.equal(f.correcto, true, f.notificacion);
+    assert.match((await factura(r.datoadicional)).notificacion, /ya tiene factura/);
+    assert.equal((await llamar('empresa.p_gestion_factura', { transaccion: 'ANULAR_FACTURA', id_factura: f.datoadicional, motivo: 'Número equivocado' })).correcto, true);
+    assert.equal((await factura(r.datoadicional)).correcto, true, 'anulada, se sube la correcta');
+    await enParroquia();
+    assert.equal((await q('SELECT * FROM empresa.f_archivo_factura($1, false)', [f.datoadicional])).length, 1, 'el párroco descarga su factura');
+    const otro = await usuario('otro@prueba.bo');
+    await asignar(otro, 'SECRETARIA', p);
+    await comoApp(otro, p);
+    assert.equal((await q('SELECT * FROM empresa.f_archivo_pago($1)', [e.datoadicional])).length, 0, 'la secretaría no ve los comprobantes');
+  });
+
+  it('las versiones del contrato sólo usan variables conocidas y publicar retira la anterior', async () => {
+    await enEmpresa();
+    const texto = 'Contrato entre {{empresa}} y {{parroco}}. '.repeat(3);
+    assert.match((await llamar('empresa.p_gestion_contrato_version', { transaccion: 'CREAR_VERSION', titulo: 'Contrato nuevo', texto: `${texto} {{inventada}}` })).notificacion, /variable que no existe/);
+    const v = await llamar('empresa.p_gestion_contrato_version', { transaccion: 'CREAR_VERSION', titulo: 'Contrato nuevo', texto });
+    assert.equal(v.correcto, true, v.notificacion);
+    await firmar();
+    await enEmpresa();
+    assert.equal((await llamar('empresa.p_gestion_contrato_version', { transaccion: 'PUBLICAR_VERSION', id: v.datoadicional })).correcto, true);
+    await comoDueno();
+    assert.deepEqual((await q(`SELECT version FROM empresa.contrato_versiones WHERE estado = 'PUBLICADA'`)).length, 1);
+    await enParroquia();
+    assert.equal((await enviar('MESES', 1)).correcto, true, 'el contrato firmado de la versión anterior sigue valiendo');
+  });
+});
+
 describe('datos iniciales', () => {
   it('replica el territorio y el combo único encuentra el municipio', async () => {
     const [{ n }] = await q('SELECT count(*)::int n FROM parametricas.par_territorial');

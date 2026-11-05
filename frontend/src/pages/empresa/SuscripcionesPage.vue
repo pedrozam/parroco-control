@@ -16,7 +16,10 @@
 
   <PcDialog v-model="dialogoVer" :titulo="detalle ? `Suscripción de ${detalle.titular.nombres} ${detalle.titular.apellidos}` : 'Suscripción'" ancho="completo">
     <PcSkeleton v-if="!detalle" class="h-64" />
-    <PcSuscripcionResumen v-else :suscripcion="detalle" />
+    <div v-else class="space-y-8">
+      <PcSuscripcionResumen :suscripcion="detalle" />
+      <PcCobroSuscripcion v-if="cobro" :cobro="cobro" base="/empresa/cobro" empresa @cambio="refrescar" />
+    </div>
     <template #pie><PcBoton variante="secundario" @click="dialogoVer = false">Cerrar</PcBoton></template>
   </PcDialog>
 
@@ -56,6 +59,7 @@ const { cargando, ejecutar } = useCarga();
 const { cargando: guardando, ejecutar: ejecutarGuardado } = useCarga();
 const filas = ref([]);
 const detalle = ref(null);
+const cobro = ref(null);
 const dialogoVer = ref(false);
 const dialogoPlan = ref(false);
 const dialogoDato = ref(false);
@@ -72,8 +76,14 @@ const cargar = () => ejecutar(async () => {
 
 const ver = (fila) => ejecutar(async () => {
   detalle.value = null;
+  cobro.value = null;
   dialogoVer.value = true;
-  detalle.value = await api.get(`/empresa/suscripciones/${fila.id}`);
+  [detalle.value, cobro.value] = await Promise.all([api.get(`/empresa/suscripciones/${fila.id}`), api.get(`/empresa/cobro/suscripciones/${fila.id}`)]);
+});
+
+const refrescar = () => ejecutar(async () => {
+  cobro.value = await api.get(`/empresa/cobro/suscripciones/${detalle.value.id}`);
+  await cargar();
 });
 
 const accion = (fila, a) => {
