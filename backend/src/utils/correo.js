@@ -153,6 +153,27 @@ export const recordarVencimiento = (r) => {
     `${asunto}. Renueve en ${env.frontUrl}/parroquia/suscripcion`);
 };
 
+// ---------------------------------------------------------------- entrega de parroquia
+export const invitarEntrega = (a) =>
+  enviar(
+    a.correo_entrante,
+    `Entrega de la ${String(a.parroquia).replace(/[\r\n]+/g, ' ')}`,
+    plantilla(`Estimado P. ${a.nombre_entrante}`, `<p>${a.iniciada_por_empresa ? 'Por disposición del arzobispado, se' : `El P. ${escapar(a.saliente)}`} le ${a.iniciada_por_empresa ? 'entrega' : 'entrega'} la <b>${escapar(a.parroquia)}</b> en Párroco Control, con todos sus libros, partidas y registros.</p>
+      ${a.observaciones ? `<p>${escapar(a.observaciones)}</p>` : ''}
+      <p>Revise el acta y acepte la entrega para empezar a administrarla.</p>${enlace('/entregas', 'Ver la entrega')}`),
+    `Se le entrega la ${a.parroquia} en Párroco Control. Revise y acepte en ${env.frontUrl}/entregas`,
+  );
+
+export const avisarRespuestaEntrega = (a) =>
+  enviar(
+    a.correo_saliente,
+    a.estado === 'ACEPTADA' ? `Entrega aceptada: ${a.parroquia}` : `Entrega rechazada: ${a.parroquia}`,
+    plantilla(`Estimado P. ${a.nombre_saliente}`, a.estado === 'ACEPTADA'
+      ? `<p>El P. ${escapar(a.entrante)} aceptó la entrega de la <b>${escapar(a.parroquia)}</b>. Desde ahora la administra él; usted ya no tiene acceso a ella.</p><p>El tiempo pagado de su suscripción sigue a su favor.</p>`
+      : `<p>El P. ${escapar(a.entrante)} no aceptó la entrega de la <b>${escapar(a.parroquia)}</b>.</p><p>${escapar(a.motivo ?? '')}</p>`),
+    a.estado === 'ACEPTADA' ? `${a.entrante} aceptó la entrega de la ${a.parroquia}.` : `${a.entrante} no aceptó la entrega de la ${a.parroquia}: ${a.motivo ?? ''}`,
+  );
+
 export const avisarInvitacion = (destino, i) =>
   enviar(
     destino,

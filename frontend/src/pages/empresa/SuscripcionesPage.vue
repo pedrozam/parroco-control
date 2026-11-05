@@ -38,10 +38,25 @@
       <PcBoton tipo="submit" form="form-dato-suscripcion" :variante="pendiente?.a.transaccion === 'SUSPENDER_SUSCRIPCION' ? 'peligro' : 'primario'" :cargando="guardando">Confirmar</PcBoton>
     </template>
   </PcDialog>
+
+  <PcDialog v-model="dialogoDevolver" titulo="Devolver saldo y cancelar">
+    <form id="form-devolucion" class="space-y-4" @submit.prevent="devolver">
+      <p class="text-sm">Saldo a favor calculado por los días que faltan: <b>Bs {{ bs(devolucion.propuesto) }}</b>.</p>
+      <PcInput v-model="devolucion.monto" etiqueta="Monto que se devuelve (Bs)" modo-entrada="decimal" patron="^[0-9]{1,7}([.][0-9]{1,2})?$" mensaje-patron="Un monto válido" requerido />
+      <PcInput v-model="devolucion.referencia" etiqueta="Referencia de la transferencia" ayuda="Opcional" />
+      <PcTextarea v-model="devolucion.motivo" etiqueta="Motivo" :requerido="Number(devolucion.monto) !== Number(devolucion.propuesto)" />
+      <p class="text-sm text-suave">La suscripción queda cancelada. Si el párroco vuelve a tener una parroquia, se le crea otra.</p>
+    </form>
+    <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(devolucion, { monto: String(devolucion.propuesto), referencia: '', motivo: '' })" />
+      <PcBoton variante="secundario" @click="dialogoDevolver = false">Volver</PcBoton>
+      <PcBoton variante="peligro" tipo="submit" form="form-devolucion" :cargando="guardando">Registrar y cancelar</PcBoton>
+    </template>
+  </PcDialog>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue';
+import { onMounted, reactive, ref } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
@@ -59,6 +74,8 @@ const { cargando, ejecutar } = useCarga();
 const { cargando: guardando, ejecutar: ejecutarGuardado } = useCarga();
 const filas = ref([]);
 const detalle = ref(null);
+const dialogoDevolver = ref(false);
+const devolucion = reactive({ id: null, propuesto: 0, monto: '', referencia: '', motivo: '' });
 const cobro = ref(null);
 const dialogoVer = ref(false);
 const dialogoPlan = ref(false);
@@ -92,6 +109,12 @@ const accion = (fila, a) => {
       detalle.value = await api.get(`/empresa/suscripciones/${fila.id}`);
       dialogoPlan.value = true;
     });
+  } else if (a.transaccion === 'DEVOLVER_SALDO') {
+    ejecutar(async () => {
+      const d = await api.get(`/empresa/suscripciones/${fila.id}`);
+      Object.assign(devolucion, { id: fila.id, propuesto: Number(d.saldo_a_favor), monto: String(Number(d.saldo_a_favor)), referencia: '', motivo: '' });
+      dialogoDevolver.value = true;
+    });
   } else if (a.transaccion === 'REACTIVAR_SUSCRIPCION') {
     pendiente.value = { fila, a };
     enviar();
@@ -110,6 +133,14 @@ const enviar = () => ejecutarGuardado(async () => {
   const { mensaje } = await api.post('/empresa/suscripciones', datos);
   toasts.exito(mensaje);
   dialogoDato.value = false;
+  await cargar();
+});
+
+const devolver = () => ejecutarGuardado(async () => {
+  const { id, monto, referencia, motivo } = devolucion;
+  const { mensaje } = await api.post('/empresa/suscripciones', { id, transaccion: 'DEVOLVER_SALDO', monto, referencia, motivo });
+  toasts.exito(mensaje);
+  dialogoDevolver.value = false;
   await cargar();
 });
 

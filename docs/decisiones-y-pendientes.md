@@ -388,3 +388,21 @@ se le devuelve.
 - Recordatorios por correo al párroco: a los días de aviso, un día antes y al día siguiente de vencer. Corre en el
   servidor cada 6 horas y marca cada aviso sólo si el correo salió.
 - Archivos en `ARCHIVOS_DIR/suscripciones/{pagos,facturas,contratos,qr}`.
+
+### Entrega de parroquia (3.8)
+
+- La inicia el párroco en *Mi parroquia > Entrega de parroquia* con correo y nombre de su sucesor. Si no puede, la
+  empresa la inicia en *Administración > Entregas de parroquia* adjuntando el documento del arzobispado.
+- El sucesor recibe un correo (y su contraseña temporal si no tenía cuenta). Al entrar ve "Le entregan una parroquia"
+  y acepta o rechaza con motivo. El párroco o la empresa pueden cancelarla mientras no se responda.
+- Al aceptar: la parroquia pasa a la suscripción del sucesor (o a una nueva con el uso gratis de la promoción de su
+  diócesis) con todos sus datos; su plan se amplía con lo que trae la parroquia, incluidos los módulos, y el monto rige
+  desde su próximo período. El saliente pierde el acceso a esa parroquia; los demás usuarios siguen.
+- Personas compartidas entre la parroquia que sale y las que quedan: se copian del lado que las usa, cifradas con la
+  clave de esa parroquia, y sus partidas, certificados, intenciones, inscripciones y visitas pasan a la copia. Las
+  alertas de duplicado entre ambos lados se borran.
+- Acta en PDF con libros y partidas, pendientes, cajas y cuentas con su saldo, colectas por entregar, templos y
+  usuarios, para la firma de ambos párrocos. Antes de aceptar sale como borrador; al aceptar se guarda el inventario.
+- El saliente conserva el tiempo pagado; su plan baja una parroquia desde su próximo período. Si queda sin parroquias,
+  la empresa puede devolverle el saldo (por los días que faltan de cada pago confirmado; otro monto exige motivo) y la
+  suscripción queda cancelada.

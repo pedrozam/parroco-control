@@ -21,6 +21,7 @@ import { rutas as cobros } from './modulos/cobros.rutas.js';
 import { rutas as contabilidad } from './modulos/contabilidad.rutas.js';
 import { rutas as arquidiocesis } from './modulos/arquidiocesis.rutas.js';
 import { rutasEmpresa as cobroEmpresa, rutasParroco as cobroParroco } from './modulos/cobroSuscripcion.rutas.js';
+import { rutasEmpresa as entregaEmpresa, rutasParroquia as entregaParroquia, rutasSucesor as entregaSucesor } from './modulos/entregas.rutas.js';
 
 export const app = express();
 
@@ -36,6 +37,9 @@ app.use('/api/auth', auth);
 app.use('/api/inicio', inicio);
 app.use('/api/parametricas', parametricas);
 app.use('/api/parroquia/suscripcion', cobroParroco);
+app.use('/api/parroquia/entrega', entregaParroquia);
+app.use('/api/entregas', entregaSucesor);
+app.use('/api/empresa/entregas', entregaEmpresa);
 app.use('/api/parroquia', parroquia);
 app.use('/api/empresa/cobro', cobroEmpresa);
 app.use('/api/empresa', empresa);

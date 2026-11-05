@@ -25,18 +25,26 @@
           </button>
         </li>
       </ul>
-      <PcEmptyState v-if="!sesion.parroquias.length && !sesion.esEmpresa" class="mt-6" icono="church" titulo="Su usuario no tiene parroquias asignadas" />
+      <RouterLink v-if="sesion.entregasRecibidas" to="/entregas" class="mt-3 flex min-h-16 items-center gap-3 rounded-2xl border border-acento/40 bg-acento/10 p-4">
+        <PcIcono nombre="move_down" :tamano="24" class="text-acento" />
+        <span class="min-w-0 flex-1 font-semibold">{{ sesion.entregasRecibidas === 1 ? 'Le entregan una parroquia' : `Le entregan ${sesion.entregasRecibidas} parroquias` }}</span>
+        <PcIcono nombre="chevron_right" class="text-suave" />
+      </RouterLink>
+      <PcEmptyState v-else-if="!sesion.parroquias.length && !sesion.esEmpresa" class="mt-6" icono="church" titulo="Su usuario no tiene parroquias asignadas" />
       <PcBoton variante="fantasma" bloque class="mt-4" icono="logout" @click="salir">Cerrar sesión</PcBoton>
     </div>
   </main>
 </template>
 
 <script setup>
+import { onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useSesion } from '@/stores/sesion';
 
 const sesion = useSesion();
 const router = useRouter();
+
+onMounted(() => sesion.cargarInicio().catch(() => {}));
 
 const elegir = (id) => {
   sesion.elegirParroquia(id);

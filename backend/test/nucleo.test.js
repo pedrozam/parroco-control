@@ -355,6 +355,119 @@ describe('cobro de la suscripción', () => {
   });
 });
 
+describe('entrega de parroquia', () => {
+  let admin, p1, p2, saliente, bautismo;
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const entrega = (d) => llamar('empresa.p_gestion_entrega', d);
+  const iniciar = (extra = {}) => entrega({ transaccion: 'INICIAR_ENTREGA', correo: 'nuevo.parroco@prueba.bo', nombres: 'Pedro', apellidos: 'Nuevo', password_hash: 'x', ...extra });
+  const susDe = async (p) => { await comoDueno(); return (await q('SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1', [p]))[0].id_suscripcion; };
+  const persona = async (nombre) => (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: nombre, primer_apellido: 'Quispe' })).datoadicional;
+  const bautizar = async (idPersona) => (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: idPersona })).datoadicional;
+  const duenaDe = async (tabla, col, idFila, colId) => { await comoDueno(); return (await q(`SELECT p.id_parroquia, p.id_persona FROM ${tabla} t JOIN comun.personas p ON p.id_persona = t.${col} WHERE t.${colId} = $1`, [idFila]))[0]; };
+
+  beforeEach(async () => {
+    admin = await usuario('admin@prueba.bo', 'SUPERADMIN');
+    p1 = await crearParroquia(admin, 'Parroquia Uno', 'saliente@prueba.bo');
+    p2 = await crearParroquia(admin, 'Parroquia Dos', 'saliente@prueba.bo');
+    saliente = await idPorCorreo('saliente@prueba.bo');
+    bautismo = await id('TIPO_SACRAMENTO', 'BAUTISMO');
+  });
+
+  it('el sucesor acepta: la parroquia pasa a su suscripción y cada lado conserva sus personas', async () => {
+    await comoApp(saliente, p2);
+    const deDos = await persona('Rosa');
+    await comoApp(saliente, p1);
+    const deUno = await persona('Juana');
+    const sacUno = await bautizar(deDos);
+    await comoApp(saliente, p2);
+    const sacDos = await bautizar(deUno);
+    const origen = await susDe(p1);
+
+    await comoApp(saliente, p1);
+    const r = await iniciar({ observaciones: 'Traslado a otra parroquia' });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.match((await iniciar()).notificacion, /Ya hay una entrega/);
+    const entrante = await idPorCorreo('nuevo.parroco@prueba.bo');
+
+    await comoApp(saliente, null);
+    assert.equal((await entrega({ transaccion: 'ACEPTAR_ENTREGA', id_entrega: r.datoadicional })).correcto, false, 'el saliente no puede aceptar');
+    await comoApp(entrante, null);
+    const [{ n }] = await q('SELECT empresa.f_contar_entregas_recibidas() n');
+    assert.equal(n, 1);
+    const a = await entrega({ transaccion: 'ACEPTAR_ENTREGA', id_entrega: r.datoadicional });
+    assert.equal(a.correcto, true, a.notificacion);
+
+    const destino = await susDe(p1);
+    assert.notEqual(destino, origen);
+    assert.equal(await susDe(p2), origen);
+    await comoDueno();
+    const [x] = await q('SELECT id_titular, fecha_fin_gratis IS NOT NULL gratis FROM empresa.suscripciones WHERE id_suscripcion = $1', [destino]);
+    assert.equal(x.id_titular, entrante);
+    const [e] = await q('SELECT acta, personas_copiadas FROM empresa.entregas_parroquia WHERE id_entrega = $1', [r.datoadicional]);
+    assert.equal(e.personas_copiadas, 2);
+    assert.equal(e.acta.parroquia, 'Parroquia Uno');
+    // Cada sacramento apunta ahora a una persona de su propia parroquia.
+    assert.equal((await duenaDe('sacramentos.sacramentos', 'id_persona', sacUno, 'id_sacramento')).id_parroquia, p1);
+    assert.equal((await duenaDe('sacramentos.sacramentos', 'id_persona', sacDos, 'id_sacramento')).id_parroquia, p2);
+    // Accesos: el saliente sale de la parroquia entregada y conserva la otra; el sucesor es párroco.
+    assert.equal(await comoApp(saliente, p1), false);
+    assert.equal(await comoApp(saliente, p2), true);
+    assert.equal(await comoApp(entrante, p1), true);
+    assert.ok(await q(`SELECT 1 FROM workflow.f_menu_usuario() WHERE ruta = '/parroquia/suscripcion'`).then((f) => f.length === 1));
+    // El sucesor ve el nombre de la persona copiada, descifrado con la clave de su parroquia.
+    const [{ d }] = await q('SELECT sacramentos.f_detalle($1) d', [sacUno]);
+    assert.match(JSON.stringify(d), /Rosa/);
+  });
+
+  it('el sucesor rechaza con motivo y el párroco puede cancelar', async () => {
+    await comoApp(saliente, p1);
+    const r = await iniciar();
+    const entrante = await idPorCorreo('nuevo.parroco@prueba.bo');
+    await comoApp(entrante, null);
+    assert.match((await entrega({ transaccion: 'RECHAZAR_ENTREGA', id_entrega: r.datoadicional, motivo: 'no' })).notificacion, /motivo/);
+    assert.equal((await entrega({ transaccion: 'RECHAZAR_ENTREGA', id_entrega: r.datoadicional, motivo: 'Todavía no fui nombrado' })).correcto, true);
+    assert.match((await entrega({ transaccion: 'ACEPTAR_ENTREGA', id_entrega: r.datoadicional })).notificacion, /ya fue respondida/);
+    await comoApp(saliente, p1);
+    const r2 = await iniciar();
+    assert.equal(r2.correcto, true, 'rechazada, se puede iniciar otra');
+    assert.equal((await entrega({ transaccion: 'CANCELAR_ENTREGA', id_entrega: r2.datoadicional, motivo: 'Se suspendió el traslado' })).correcto, true);
+    assert.match((await iniciar({ correo: 'saliente@prueba.bo' })).notificacion, /otra persona/);
+  });
+
+  it('la empresa la inicia sólo con respaldo; la secretaría no puede entregar', async () => {
+    const sec = await usuario('sec@prueba.bo');
+    await asignar(sec, 'SECRETARIA', p1);
+    await comoApp(sec, p1);
+    assert.equal((await iniciar()).correcto, false);
+    await comoApp(admin, null);
+    assert.match((await iniciar({ id_parroquia: p1 })).notificacion, /documento del arzobispado/);
+    const r = await iniciar({ id_parroquia: p1, respaldo_archivo: 'r.pdf' });
+    assert.equal(r.correcto, true, r.notificacion);
+  });
+
+  it('el saliente conserva lo pagado y, sin parroquias, se le devuelve por los días que faltan', async () => {
+    const origen = await susDe(p1);
+    await comoDueno();
+    await q(`INSERT INTO empresa.pagos (id_suscripcion, modalidad, meses, monto, desde, hasta, estado) VALUES ($1, 'MESES', 1, 300, current_date - 10, current_date + 19, 'CONFIRMADO')`, [origen]);
+    for (const p of [p1, p2]) {
+      await comoApp(saliente, p);
+      const r = await iniciar({ correo: `sucesor${p}@prueba.bo` });
+      await comoApp(await idPorCorreo(`sucesor${p}@prueba.bo`), null);
+      assert.equal((await entrega({ transaccion: 'ACEPTAR_ENTREGA', id_entrega: r.datoadicional })).correcto, true);
+    }
+    await comoApp(admin, null);
+    const [{ s }] = await q('SELECT empresa.f_suscripcion($1) s', [origen]);
+    assert.equal(s.parroquias.length, 0);
+    assert.equal(Number(s.saldo_a_favor), 200, '20 de 30 días de Bs 300');
+    const dev = (d) => llamar('empresa.p_gestion_suscripcion', { id: origen, transaccion: 'DEVOLVER_SALDO', ...d });
+    assert.match((await dev({ monto: 150 })).notificacion, /indique el motivo/);
+    const r = await dev({ monto: 200, referencia: 'TRF-1' });
+    assert.equal(r.correcto, true, r.notificacion);
+    await comoDueno();
+    assert.equal((await q('SELECT estado FROM empresa.suscripciones WHERE id_suscripcion = $1', [origen]))[0].estado, 'CANCELADA');
+  });
+});
+
 describe('datos iniciales', () => {
   it('replica el territorio y el combo único encuentra el municipio', async () => {
     const [{ n }] = await q('SELECT count(*)::int n FROM parametricas.par_territorial');

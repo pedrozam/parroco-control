@@ -69,6 +69,9 @@ const routes = [
       { path: 'empresa/solicitudes', component: () => import('@/pages/empresa/SolicitudesPage.vue') },
       { path: 'empresa/suscripciones', component: () => import('@/pages/empresa/SuscripcionesPage.vue') },
       { path: 'empresa/pagos', component: () => import('@/pages/empresa/PagosPage.vue') },
+      { path: 'empresa/entregas', component: () => import('@/pages/empresa/EntregasPage.vue') },
+      { path: 'parroquia/entrega', component: () => import('@/pages/parroquia/EntregaPage.vue'), meta: { parroquia: true } },
+      { path: 'entregas', component: () => import('@/pages/EntregasRecibidasPage.vue') },
       { path: 'empresa/contratos', component: () => import('@/pages/empresa/ContratosPage.vue') },
       { path: 'parroquia/suscripcion', component: () => import('@/pages/parroquia/SuscripcionPage.vue'), meta: { parroquia: true } },
     ],
@@ -89,7 +92,8 @@ router.beforeEach(async (to) => {
   if (to.meta.publica) return to.path === '/login' && sesion.usuario ? '/inicio' : true;
   if (!sesion.usuario) return { path: '/login', query: { volver: to.fullPath } };
   if (sesion.debeCambiarPassword) return to.path === '/cambiar-password' ? true : '/cambiar-password';
-  if (to.path === '/cambiar-password' || to.path === '/elegir-parroquia') return true;
+  // Un sucesor sin parroquias todavía entra a responder la entrega.
+  if (to.path === '/cambiar-password' || to.path === '/elegir-parroquia' || to.path === '/entregas') return true;
   if (!sesion.idParroquia && !sesion.esEmpresa) return '/elegir-parroquia';
   if (to.meta.parroquia && !sesion.idParroquia) return '/inicio';
   // Las páginas de empresa listan datos de todas las parroquias: se ven fuera de la parroquia activa.
