@@ -3,12 +3,12 @@
     <header class="sticky top-0 z-30 border-b border-borde bg-fondo/90 pt-[env(safe-area-inset-top)] backdrop-blur print:hidden">
       <div class="mx-auto flex min-h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
         <RouterLink to="/inicio" class="shrink-0" aria-label="Ir al inicio"><PcLogo :letras="false" /></RouterLink>
-        <AppMenu :menu="sesion.menu" class="hidden flex-1 lg:flex" />
-        <div class="min-w-0 flex-1 lg:max-w-56 lg:flex-none lg:text-right">
+        <AppMenu :menu="sesion.menu" class="hidden flex-1 xl:flex" />
+        <div class="min-w-0 flex-1 xl:max-w-56 xl:flex-none xl:text-right">
           <button
             v-if="sesion.parroquias.length > 1 || sesion.esEmpresa"
             type="button"
-            class="flex max-w-full items-center gap-1 rounded-lg py-1 text-left hover:text-acento lg:ml-auto"
+            class="flex max-w-full items-center gap-1 rounded-lg py-1 text-left hover:text-acento xl:ml-auto"
             @click="cambiarParroquia"
           >
             <span class="truncate text-sm font-semibold">{{ tituloAmbito }}</span>
@@ -24,12 +24,20 @@
       </div>
     </header>
 
-    <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-28 sm:px-6 lg:py-8 lg:pb-8">
+    <div v-if="aviso" class="border-b print:hidden" :class="aviso.tono === 'peligro' ? 'border-peligro/30 bg-peligro/10' : 'border-alerta/30 bg-alerta/10'" role="status">
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm sm:px-6">
+        <PcIcono :nombre="aviso.tono === 'peligro' ? 'lock' : 'schedule'" :tamano="18" :class="aviso.tono === 'peligro' ? 'text-peligro' : 'text-alerta'" />
+        <span class="min-w-0 flex-1">{{ textoAviso }}</span>
+        <RouterLink v-if="aviso.titular && route.path !== '/parroquia/suscripcion'" to="/parroquia/suscripcion" class="font-semibold text-acento hover:underline">Ver suscripción</RouterLink>
+      </div>
+    </div>
+
+    <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-28 sm:px-6 lg:py-8 xl:pb-8">
       <RouterView :key="sesion.idParroquia ?? 'empresa'" />
     </main>
 
     <!-- En el celular, los accesos más usados y el menú completo quedan al alcance del pulgar. -->
-    <nav class="fixed inset-x-0 bottom-0 z-30 flex border-t border-borde bg-superficie/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden print:hidden" aria-label="Navegación principal">
+    <nav class="fixed inset-x-0 bottom-0 z-30 flex border-t border-borde bg-superficie/95 pb-[env(safe-area-inset-bottom)] backdrop-blur xl:hidden print:hidden" aria-label="Navegación principal">
       <RouterLink
         v-for="m in rapidos"
         :key="m.nro_menu"
@@ -47,7 +55,7 @@
     </nav>
 
     <!-- Menú a pantalla completa -->
-    <div v-if="menuAbierto" class="animate-fade-in animate-duration-150 fixed inset-0 z-40 overflow-y-auto bg-fondo pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:hidden" role="dialog" aria-modal="true" aria-label="Menú" @keydown.esc="menuAbierto = false">
+    <div v-if="menuAbierto" class="animate-fade-in animate-duration-150 fixed inset-0 z-40 overflow-y-auto bg-fondo pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] xl:hidden" role="dialog" aria-modal="true" aria-label="Menú" @keydown.esc="menuAbierto = false">
       <div class="sticky top-0 z-10 flex min-h-16 items-center justify-between border-b border-borde bg-fondo px-4">
         <PcLogo />
         <button ref="botonCerrar" type="button" class="flex size-11 items-center justify-center rounded-xl hover:bg-hover" aria-label="Cerrar menú" @click="menuAbierto = false">
@@ -63,7 +71,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useSesion } from '@/stores/sesion';
 import { useToasts } from '@/stores/toasts';
 import AppMenu from './AppMenu.vue';
@@ -71,6 +79,7 @@ import AppMenu from './AppMenu.vue';
 const sesion = useSesion();
 const toasts = useToasts();
 const router = useRouter();
+const route = useRoute();
 const menuAbierto = ref(false);
 const botonCerrar = ref(null);
 
@@ -79,6 +88,18 @@ const MAXIMO_RAPIDOS = 3;
 const rapidos = computed(() => {
   const conRuta = sesion.menu.filter((m) => m.ruta);
   return [...conRuta.filter((m) => !m.nro_menu_padre), ...conRuta.filter((m) => m.nro_menu_padre)].slice(0, MAXIMO_RAPIDOS);
+});
+
+// Aviso de la suscripción de la parroquia: por vencer, en días de gracia, sólo consulta o suspendida.
+const aviso = computed(() => sesion.avisoSuscripcion);
+const textoAviso = computed(() => {
+  const a = aviso.value;
+  const fecha = (v) => String(v).slice(0, 10).split('-').reverse().join('/');
+  if (a.estado === 'SUSPENDIDA') return 'La suscripción está suspendida: puede consultar, pero no registrar ni cambiar datos.';
+  if (a.estado === 'SOLO_CONSULTA') return `La suscripción venció el ${fecha(a.vence)}: puede consultar, pero no registrar ni cambiar datos hasta renovarla.`;
+  if (a.estado === 'EN_GRACIA') return `La suscripción venció el ${fecha(a.vence)}. Puede seguir trabajando hasta el ${fecha(a.gracia_hasta)}; después quedará en sólo consulta.`;
+  const cuando = a.dias === 0 ? 'hoy' : a.dias === 1 ? 'mañana' : `en ${a.dias} días, el ${fecha(a.vence)}`;
+  return `${a.prueba ? 'El uso gratis' : 'La suscripción'} vence ${cuando}.`;
 });
 
 const tituloAmbito = computed(() => sesion.parroquia?.nombre ?? (sesion.esEmpresa ? 'Administración del sistema' : 'Párroco Control'));

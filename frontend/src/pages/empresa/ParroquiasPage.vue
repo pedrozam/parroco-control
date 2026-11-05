@@ -8,8 +8,12 @@
     <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones.filter((a) => a.transaccion !== 'EDITAR_PARROQUIA')" @accion="(a) => accion(fila, a)" /></template>
   </PcTable>
 
-  <PcDialog v-model="dialogo" titulo="Nueva parroquia">
+  <PcDialog v-model="dialogo" :titulo="solicitud ? 'Dar de alta desde la solicitud' : 'Nueva parroquia'">
     <form id="form-parroquia" class="space-y-4" @submit.prevent="guardar">
+      <p v-if="solicitud" class="rounded-xl bg-hover p-3 text-sm">
+        Solicitud de {{ solicitud.nombre }}<span v-if="solicitud.plan">: {{ solicitud.plan }}</span>.
+        La primera parroquia crea la suscripción con lo pedido y el uso gratis de la promoción; las demás se suman a ella.
+      </p>
       <PcSelect v-model="form.id_sede" etiqueta="Buscar en el directorio" :buscar="buscarSede" ayuda="Escriba el nombre o la zona" @elegir="autocompletar" />
       <PcInput v-model="form.nombre" etiqueta="Nombre de la parroquia" requerido />
       <PcSelectCircunscripcion v-model="form.id_circunscripcion" requerido />
@@ -33,6 +37,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
@@ -49,6 +54,9 @@ const columnas = [
 const VACIO = { id_sede: null, nombre: '', id_circunscripcion: null, id_territorio: null, direccion: '', telefono_parroquia: '', correo_parroquia: '', correo: '', nombres: '', apellidos: '' };
 
 const toasts = useToasts();
+const route = useRoute();
+const router = useRouter();
+const solicitud = ref(null);
 const claveTemporal = ref(null);
 const { cargando, ejecutar } = useCarga();
 const { cargando: guardando, ejecutar: ejecutarGuardado } = useCarga();
@@ -75,15 +83,39 @@ const autocompletar = (sede) => {
 const limpiar = () => Object.assign(form, VACIO);
 
 const abrir = () => {
+  solicitud.value = null;
   limpiar();
   dialogo.value = true;
 };
 
+// Alta desde una solicitud del sitio: el formulario llega completo con lo que la persona escribió.
+const abrirDesdeSolicitud = async (id, indice) => {
+  const s = (await api.get('/empresa/solicitudes')).datos.find((x) => x.id_solicitud === id);
+  const p = s?.parroquias?.[indice];
+  if (!p || p.id_parroquia || s.estado !== 'NUEVA') {
+    toasts.error('Esa parroquia de la solicitud ya fue dada de alta');
+    return;
+  }
+  limpiar();
+  const palabras = String(s.nombre).trim().split(/\s+/);
+  const corte = palabras.length > 2 ? palabras.length - 2 : 1;
+  Object.assign(form, {
+    nombre: p.nombre, id_sede: p.id_sede ?? null, id_circunscripcion: s.id_circunscripcion, correo: s.correo,
+    nombres: palabras.slice(0, corte).join(' '), apellidos: palabras.slice(corte).join(' '),
+  });
+  solicitud.value = { ...s, indice };
+  dialogo.value = true;
+};
+
 const guardar = () => ejecutarGuardado(async () => {
-  const { mensaje, clave_temporal: clave } = await api.post('/empresa/parroquias', { ...form, transaccion: 'CREAR_PARROQUIA' });
+  const datos = { ...form, transaccion: 'CREAR_PARROQUIA' };
+  if (solicitud.value) Object.assign(datos, { id_solicitud: solicitud.value.id_solicitud, solicitud_indice: solicitud.value.indice });
+  const { mensaje, clave_temporal: clave } = await api.post('/empresa/parroquias', datos);
   toasts.exito(mensaje);
   claveTemporal.value = clave ?? null;
   dialogo.value = false;
+  if (solicitud.value) router.replace('/empresa/parroquias');
+  solicitud.value = null;
   await cargar();
 });
 
@@ -93,5 +125,9 @@ const accion = (fila, a) => ejecutarGuardado(async () => {
   await cargar();
 });
 
-onMounted(cargar);
+onMounted(async () => {
+  await cargar();
+  const id = Number(route.query.solicitud);
+  if (id) ejecutar(() => abrirDesdeSolicitud(id, Number(route.query.indice) || 0));
+});
 </script>

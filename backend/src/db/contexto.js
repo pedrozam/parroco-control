@@ -32,6 +32,9 @@ const CODIGOS_RECHAZO = { '-2': 422, '-3': 409 };
 // Llama a un procedimiento de gestión. Un rechazo del procedimiento no escribió datos de negocio,
 // así que se confirma: de ese modo cuenta, por ejemplo, el intento fallido de un código.
 export const gestionar = async (cliente, procedimiento, datos) => {
+  // Con la suscripción vencida o suspendida la parroquia sólo consulta; la base dice el motivo.
+  const [{ bloqueo }] = (await cliente.query('SELECT empresa.f_bloqueo_escritura($1) AS bloqueo', [procedimiento])).rows;
+  if (bloqueo) throw new ErrorApi(403, bloqueo);
   const { rows } = await cliente.query(`CALL ${procedimiento}($1)`, [JSON.stringify(datos)]);
   const r = rows[0];
   if (!r.correcto) throw new ErrorApi(CODIGOS_RECHAZO[r.codigoresultado] ?? 400, r.notificacion, { confirmar: true });

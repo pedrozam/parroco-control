@@ -41,6 +41,11 @@ const crearParroquia = async (admin, nombre, correo) => {
     transaccion: 'CREAR_PARROQUIA', nombre, correo, nombres: 'Juan', apellidos: 'Pérez', password_hash: 'x', id_circunscripcion: 1, id_territorio: 157,
   });
   assert.equal(r.correcto, true, r.notificacion);
+  // Las pruebas de cada módulo no deben chocar con los límites del plan: se prueban aparte.
+  await comoDueno();
+  await q(`UPDATE empresa.suscripciones SET cantidad_templos = 50, cantidad_usuarios = 50, fecha_fin_gratis = current_date + 30,
+             modulos = (SELECT array_agg(id_portal_modulo) FROM empresa.portal_modulos WHERE NOT incluido_base)
+           WHERE id_suscripcion = (SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1)`, [r.datoadicional]);
   return r.datoadicional;
 };
 
@@ -56,6 +61,151 @@ before(async () => {
 after(() => c.end());
 beforeEach(() => c.query('BEGIN'));
 afterEach(() => c.query('ROLLBACK'));
+
+describe('suscripciones', () => {
+  let admin;
+  const sus = async (p) => (await q('SELECT s.* FROM empresa.suscripciones s JOIN parroquia.parroquias p ON p.id_suscripcion = s.id_suscripcion WHERE p.id_parroquia = $1', [p]))[0];
+  const tipoTemplo = async () => (await q(`SELECT id FROM parametricas.f_clasificador('TIPO_TEMPLO') LIMIT 1`))[0].id;
+  // Una parroquia con el plan base, sin las ampliaciones que el ayudante general da a las demás pruebas.
+  const parroquiaBase = async (correo = 'titular@prueba.bo') => {
+    await comoApp(admin, null);
+    const r = await llamar('parroquia.p_gestion_parroquia', {
+      transaccion: 'CREAR_PARROQUIA', nombre: 'Parroquia Base', correo, nombres: 'Juan', apellidos: 'Pérez', password_hash: 'x', id_circunscripcion: 1, id_territorio: 157,
+    });
+    assert.equal(r.correcto, true, r.notificacion);
+    return { p: r.datoadicional, parroco: await idPorCorreo(correo) };
+  };
+  const plan = (datos) => llamar('empresa.p_gestion_suscripcion', { transaccion: 'CAMBIAR_PLAN', ...datos });
+  const vencer = async (p, dias) => { await comoDueno(); await q('UPDATE empresa.suscripciones SET fecha_fin_gratis = current_date - $2::int, pagado_hasta = NULL WHERE id_suscripcion = (SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1)', [p, dias]); };
+
+  beforeEach(async () => { admin = await usuario('admin@prueba.bo', 'SUPERADMIN'); });
+
+  it('el alta desde una solicitud usa lo pedido y la promoción que tenía', async () => {
+    await comoDueno();
+    const [cat] = await q(`SELECT id_portal_modulo id FROM empresa.portal_modulos WHERE codigo = 'CATEQUESIS'`);
+    const [promo] = await q(`SELECT cantidad, unidad FROM empresa.promociones WHERE id_promocion = (empresa.f_promocion_vigente(1) ->> 'id')::int`);
+    const s = await llamar('empresa.p_registrar_solicitud', {
+      nombre: 'Juan Pérez', correo: 'nuevo@prueba.bo', id_circunscripcion: 1, parroquias: [{ nombre: 'San Uno' }, { nombre: 'San Dos' }], templos: 2, usuarios: 4, modulos: [cat.id],
+    });
+    assert.equal(s.correcto, true, s.notificacion);
+    await comoApp(admin, null);
+    const alta = (indice, nombre) => llamar('parroquia.p_gestion_parroquia', {
+      transaccion: 'CREAR_PARROQUIA', nombre, correo: 'nuevo@prueba.bo', nombres: 'Juan', apellidos: 'Pérez', password_hash: 'x', id_circunscripcion: 1, id_territorio: 157,
+      id_solicitud: s.datoadicional, solicitud_indice: indice,
+    });
+    const r = await alta(0, 'San Uno');
+    assert.equal(r.correcto, true, r.notificacion);
+    await comoDueno();
+    const x = await sus(r.datoadicional);
+    assert.deepEqual([x.cantidad_parroquias, x.cantidad_templos, x.cantidad_usuarios, x.modulos], [2, 2, 4, [cat.id]]);
+    const [{ fin }] = await q(`SELECT (current_date + CASE $2 WHEN 'MESES' THEN make_interval(months => $1) ELSE make_interval(days => $1) END)::date::text fin`, [promo.cantidad, promo.unidad]);
+    assert.equal(x.fecha_fin_gratis.toLocaleDateString('en-CA'), fin);
+    const [{ precio }] = await q(`SELECT (empresa.f_cotizar_plan(2, 2, 4, ARRAY[$1::int]) ->> 'mensual')::numeric precio`, [cat.id]);
+    assert.equal(Number(x.monto_mensual), Number(precio));
+    assert.equal((await q('SELECT estado FROM empresa.solicitudes_contacto WHERE id_solicitud = $1', [s.datoadicional]))[0].estado, 'NUEVA', 'falta la segunda parroquia');
+    await comoApp(admin, null);
+    assert.match((await alta(0, 'San Uno otra vez')).notificacion, /ya fue dada de alta/);
+    const r2 = await alta(1, 'San Dos');
+    assert.equal(r2.correcto, true, r2.notificacion);
+    await comoDueno();
+    assert.equal((await sus(r2.datoadicional)).id_suscripcion, x.id_suscripcion, 'la segunda entra en la misma suscripción');
+    assert.equal((await q('SELECT estado FROM empresa.solicitudes_contacto WHERE id_solicitud = $1', [s.datoadicional]))[0].estado, 'ATENDIDA');
+  });
+
+  it('una parroquia más del mismo párroco amplía el plan', async () => {
+    const { p } = await parroquiaBase();
+    const { p: p2 } = await parroquiaBase();
+    await comoDueno();
+    const x = await sus(p2);
+    assert.equal((await sus(p)).id_suscripcion, x.id_suscripcion);
+    assert.equal(x.cantidad_parroquias, 2);
+    const [{ precio }] = await q(`SELECT (empresa.f_cotizar_plan(2, 1, 3, '{}') ->> 'mensual')::numeric precio`);
+    assert.equal(Number(x.monto_mensual), Number(precio));
+  });
+
+  it('hace cumplir los templos y usuarios contratados, y el párroco amplía el plan', async () => {
+    const { p, parroco } = await parroquiaBase();
+    const tipo = await tipoTemplo();
+    await comoApp(parroco, p);
+    const templo = (nombre) => llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo, nombre });
+    assert.equal((await templo('Templo uno')).correcto, true);
+    assert.match((await templo('Templo dos')).notificacion, /Su plan permite 1 templo o capilla/);
+    const sumar = (correo) => llamar('workflow.p_gestion_usuario_parroquia', { transaccion: 'ASIGNAR_USUARIO', correo, nombres: 'Ana', apellidos: 'Ríos', perfil: 'SECRETARIA', password_hash: 'x' });
+    assert.equal((await sumar('u1@prueba.bo')).correcto, true);
+    assert.equal((await sumar('u2@prueba.bo')).correcto, true);
+    const tope = await sumar('u3@prueba.bo');
+    assert.match(tope.notificacion, /Su plan permite 3 usuarios/);
+    await comoDueno();
+    assert.equal((await q(`SELECT count(*)::int n FROM workflow.wf_usuario WHERE correo = 'u3@prueba.bo'`))[0].n, 0, 'el rechazo no crea el usuario');
+
+    await comoApp(parroco, p);
+    const r = await plan({ templos: 2, usuarios: 3, modulos: [] });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.match(r.notificacion, /Desde el próximo período pagará Bs 130,00 al mes|Desde el próximo período pagará Bs/);
+    assert.equal((await templo('Templo dos')).correcto, true);
+    assert.match((await plan({ templos: 1, usuarios: 3, modulos: [] })).notificacion, /Tiene 2 templos o capillas habilitados/);
+    assert.match((await plan({ templos: 2, usuarios: 2, modulos: [] })).notificacion, /Tiene 3 usuarios con acceso/);
+    assert.equal((await plan({ templos: 2, usuarios: 3, modulos: [], parroquias: 9 })).correcto, true);
+    await comoDueno();
+    assert.equal((await sus(p)).cantidad_parroquias, 1, 'el párroco no cambia las parroquias');
+  });
+
+  it('un módulo no contratado no aparece en el menú ni permite sus acciones', async () => {
+    const { p, parroco } = await parroquiaBase();
+    await comoDueno();
+    const [cat] = await q(`SELECT id_portal_modulo id FROM empresa.portal_modulos WHERE codigo = 'CATEQUESIS'`);
+    await comoApp(parroco, p);
+    const ver = async () => ({
+      menu: (await q('SELECT ruta FROM workflow.f_menu_usuario()')).some((m) => m.ruta === '/catequesis'),
+      accion: (await q(`SELECT workflow.f_obtener_siguiente_estado('INICIAL', 'CREAR_CURSO', 'CURSOS') e`))[0].e !== null,
+    });
+    assert.deepEqual(await ver(), { menu: false, accion: false });
+    assert.ok((await q('SELECT ruta FROM workflow.f_menu_usuario()')).some((m) => m.ruta === '/parroquia/suscripcion'));
+    assert.equal((await plan({ templos: 1, usuarios: 3, modulos: [cat.id] })).correcto, true);
+    assert.deepEqual(await ver(), { menu: true, accion: true });
+  });
+
+  it('vencida pasa por los días de gracia y después a sólo consulta', async () => {
+    const { p, parroco } = await parroquiaBase();
+    const bloqueo = async (proc) => (await q('SELECT empresa.f_bloqueo_escritura($1) b', [proc]))[0].b;
+    await vencer(p, 3);
+    await comoApp(parroco, p);
+    assert.equal((await q('SELECT empresa.f_aviso_suscripcion() a'))[0].a.estado, 'EN_GRACIA');
+    assert.equal(await bloqueo('misas.p_gestion_templo'), null);
+    await vencer(p, 6);
+    await comoApp(parroco, p);
+    const aviso = (await q('SELECT empresa.f_aviso_suscripcion() a'))[0].a;
+    assert.deepEqual([aviso.estado, aviso.escribe, aviso.titular], ['SOLO_CONSULTA', false, true]);
+    assert.match(await bloqueo('misas.p_gestion_templo'), /venció el .* puede consultar/);
+    assert.equal(await bloqueo('empresa.p_gestion_suscripcion'), null, 'puede cambiar el plan para renovar');
+    await comoApp(admin, null);
+    assert.equal(await bloqueo('misas.p_gestion_templo'), null, 'la empresa no queda bloqueada');
+  });
+
+  it('la empresa suspende, reactiva y extiende el uso gratis', async () => {
+    const { p, parroco } = await parroquiaBase();
+    await comoDueno();
+    const id = (await sus(p)).id_suscripcion;
+    await comoApp(admin, null);
+    const accion = (datos) => llamar('empresa.p_gestion_suscripcion', { id, ...datos });
+    assert.match((await accion({ transaccion: 'SUSPENDER_SUSCRIPCION', motivo: 'no' })).notificacion, /motivo/);
+    assert.equal((await accion({ transaccion: 'SUSPENDER_SUSCRIPCION', motivo: 'Falta de pago' })).correcto, true);
+    await comoApp(parroco, p);
+    assert.match((await q(`SELECT empresa.f_bloqueo_escritura('misas.p_gestion_templo') b`))[0].b, /suspendida/);
+    assert.equal((await q('SELECT empresa.f_suscripcion() s'))[0].s.situacion.estado, 'SUSPENDIDA');
+    await comoApp(admin, null);
+    assert.equal((await accion({ transaccion: 'REACTIVAR_SUSCRIPCION' })).correcto, true);
+    await vencer(p, 30);
+    await comoApp(admin, null);
+    assert.match((await accion({ transaccion: 'EXTENDER_PRUEBA', dias: 400 })).notificacion, /entre 1 y 365/);
+    assert.equal((await accion({ transaccion: 'EXTENDER_PRUEBA', dias: 10 })).correcto, true);
+    await comoDueno();
+    const [{ ok }] = await q('SELECT fecha_fin_gratis = current_date + 10 ok FROM empresa.suscripciones WHERE id_suscripcion = $1', [id]);
+    assert.ok(ok, 'extiende desde hoy si ya estaba vencida');
+    await comoApp(parroco, p);
+    assert.equal((await llamar('empresa.p_gestion_suscripcion', { transaccion: 'SUSPENDER_SUSCRIPCION', motivo: 'Por mi cuenta' })).correcto, false, 'el párroco no suspende');
+  });
+});
 
 describe('datos iniciales', () => {
   it('replica el territorio y el combo único encuentra el municipio', async () => {

@@ -53,7 +53,7 @@ defineEmits(['elegir']);
 
 const route = useRoute();
 
-const enlaceBarra = 'inline-flex min-h-10 items-center gap-1 whitespace-nowrap rounded-lg px-3 text-sm font-medium text-suave outline-none transition hover:bg-hover hover:text-texto focus-visible:ring-2 focus-visible:ring-acento';
+const enlaceBarra = 'inline-flex min-h-10 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-sm font-medium text-suave outline-none transition hover:bg-hover hover:text-texto focus-visible:ring-2 focus-visible:ring-acento';
 const mosaico = 'flex min-h-24 flex-col items-start justify-between gap-2 rounded-2xl border border-borde bg-superficie p-3 text-sm font-semibold transition hover:bg-hover';
 
 const arbol = computed(() => props.menu

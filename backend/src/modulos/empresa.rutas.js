@@ -27,6 +27,20 @@ rutas.post('/solicitudes', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_solicitud', req.body)));
 });
 
+rutas.get('/suscripciones', async (req, res) => {
+  res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM empresa.f_listar_suscripciones()')) });
+});
+
+rutas.get('/suscripciones/:id', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_suscripcion($1) AS datos', [Number(req.params.id) || 0]));
+  if (!fila.datos) throw new ErrorApi(404, 'La suscripción no existe');
+  res.json(fila.datos);
+});
+
+rutas.post('/suscripciones', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_suscripcion', req.body)));
+});
+
 rutas.get('/escalas', async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM empresa.f_listar_escala($1)', [Number(req.query.jurisdiccion) || 0])) });
 });

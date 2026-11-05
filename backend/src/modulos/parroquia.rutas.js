@@ -27,6 +27,17 @@ rutas.post('/usuarios', async (req, res) => {
   res.json(r.codigo === 201 ? await entregarBienvenida(r, datos.correo, datos.nombres, temporal) : r);
 });
 
+// ---------------------------------------------------------------- suscripción del párroco
+rutas.get('/suscripcion', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_suscripcion() AS datos'));
+  if (!fila.datos) throw new ErrorApi(403, 'Sólo el párroco titular ve la suscripción');
+  res.json(fila.datos);
+});
+
+rutas.post('/suscripcion', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_suscripcion', req.body)));
+});
+
 // ---------------------------------------------------------------- clero y parámetros
 rutas.get('/clero', async (req, res) => {
   const ministros = String(req.query.ministros ?? '').split(',').filter(Boolean);

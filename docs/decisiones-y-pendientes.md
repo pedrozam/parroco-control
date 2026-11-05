@@ -333,3 +333,36 @@ recifrado, y esta última debe recalcular los índices ciegos con la clave nueva
   año), listas de matrimonios, bautizados y confirmados, colectas especiales y estipendio. Mes, año o rango; sin
   fechas futuras ni límite hacia atrás; PDF (las listas en horizontal) y Excel.
 - Un reinicio de la contabilidad deja las entregas como historial, sin poder anularlas.
+
+## Fase 8: panel de empresa
+
+Acordado: la empresa aprueba cada alta; cobro con QR fijo de la empresa y comprobante que la empresa confirma; 5 días de
+gracia configurables; la parroquia funciona en prueba y el contrato firmado se pide para pasar a suscripción pagada;
+la factura del SIAT se sube después de confirmar el pago; cambios de plan desde el próximo período. En un traslado la
+parroquia pasa al nuevo párroco si acepta, y el tiempo pagado queda con el saliente para otra parroquia o, si lo pide,
+se le devuelve.
+
+### Suscripciones (8.1)
+
+- La suscripción es del párroco titular: lo contratado (parroquias, templos o capillas, usuarios y módulos adicionales),
+  el monto mensual que resulta del plan y la periodicidad (mensual o anual).
+- Vence en el mayor entre el fin del uso gratis y lo pagado. Avisa desde `SUSCRIPCION_DIAS_AVISO` (7) días antes; al
+  vencer quedan `SUSCRIPCION_DIAS_GRACIA` (5) días y después sólo consulta. Ambos se cambian en *Configuración*.
+- Sólo consulta: el backend pregunta a `empresa.f_bloqueo_escritura` antes de cada escritura. Quedan libres la propia
+  suscripción, la clave de cifrado y el trabajo de los transcriptores de la empresa. Una suscripción suspendida por la
+  empresa queda igual.
+- Límites: templos y usuarios se controlan al crearlos o habilitarlos (quien ya tiene acceso en otra parroquia del
+  mismo párroco no cuenta dos veces; los transcriptores no cuentan). Un módulo adicional no contratado no aparece en el
+  menú ni en los accesos, y sus acciones se niegan (`modulo_comercial` en `wf_tablas`, `wf_menus` y
+  `wf_accesos_directos`). Hoy sólo Catequesis se vende aparte.
+- El párroco cambia templos, usuarios, módulos y periodicidad en *Mi parroquia > Suscripción*; no puede bajar de lo
+  que usa. Las parroquias las cambia la empresa: una parroquia más del mismo párroco amplía el plan sola.
+- Alta: en *Solicitudes* cada parroquia pedida tiene *Dar de alta*, que abre el formulario de parroquia completo con lo
+  escrito. La primera crea la suscripción con lo pedido y el uso gratis de la promoción que tenía la solicitud; las
+  demás se suman. La solicitud queda atendida cuando están todas.
+- La empresa ve todas en *Administración > Suscripciones*: cambia el plan, extiende el uso gratis por días (de 1 a
+  365, desde el fin actual o desde hoy si ya venció), suspende con motivo y reactiva.
+- Las suscripciones que ya existían conservan lo que usan, con los módulos disponibles y dos meses de uso gratis desde
+  la migración.
+- La barra de menú completa se muestra desde 1280 px; por debajo, el menú de celular. Con todos los grupos entra justo:
+  un grupo más en la barra pedirá agrupar o acortar nombres.

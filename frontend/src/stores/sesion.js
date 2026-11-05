@@ -30,6 +30,7 @@ export const useSesion = defineStore('sesion', () => {
   const cargada = ref(false);
   const menu = ref([]);
   const accesos = ref([]);
+  const avisoSuscripcion = ref(null);
 
   const parroquia = computed(() => parroquias.value.find((p) => p.id_parroquia === idParroquia.value) ?? null);
 
@@ -63,6 +64,7 @@ export const useSesion = defineStore('sesion', () => {
     esEmpresa.value = false;
     menu.value = [];
     accesos.value = [];
+    avisoSuscripcion.value = null;
     elegirParroquia(null);
   };
 
@@ -85,10 +87,11 @@ export const useSesion = defineStore('sesion', () => {
     const datos = await api.get('/inicio');
     menu.value = datos.menu;
     accesos.value = datos.accesos;
+    avisoSuscripcion.value = datos.suscripcion ?? null;
   };
 
   return {
-    usuario, parroquias, esEmpresa, debeCambiarPassword, idParroquia, parroquia, cargada, menu, accesos,
+    usuario, parroquias, esEmpresa, debeCambiarPassword, idParroquia, parroquia, cargada, menu, accesos, avisoSuscripcion,
     cargar, recargar, ingresar, salir, expirar, elegirParroquia, cargarInicio,
   };
 });

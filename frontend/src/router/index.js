@@ -67,6 +67,8 @@ const routes = [
       { path: 'empresa/colaboradores', component: () => import('@/pages/empresa/ColaboradoresPage.vue') },
       { path: 'empresa/configuracion', component: () => import('@/pages/empresa/ConfiguracionPage.vue') },
       { path: 'empresa/solicitudes', component: () => import('@/pages/empresa/SolicitudesPage.vue') },
+      { path: 'empresa/suscripciones', component: () => import('@/pages/empresa/SuscripcionesPage.vue') },
+      { path: 'parroquia/suscripcion', component: () => import('@/pages/parroquia/SuscripcionPage.vue'), meta: { parroquia: true } },
     ],
   },
   { path: '/:ruta(.*)*', component: () => import('@/pages/NoEncontradaPage.vue'), meta: { publica: true } },
