@@ -157,3 +157,42 @@ Para probar, cree un usuario o pida un código. Si el correo no llega, `docker l
 | `401 ... unrecognised IP address` | Brevo tiene activa la lista de IP autorizadas: agregue la del servidor en https://app.brevo.com/security/authorised_ips. |
 
 En *Transactional > Logs* de Brevo se ve cada correo enviado y si fue entregado.
+
+## Google Calendar
+
+Cada usuario puede conectar su cuenta de Google desde *Calendario › Ver en mi celular*. Para que aparezca la opción,
+la API necesita un cliente OAuth de Google Cloud:
+
+1. En [console.cloud.google.com](https://console.cloud.google.com) cree un proyecto (por ejemplo, *Párroco Control*) y
+   habilite la **Google Calendar API** (*APIs y servicios › Biblioteca*).
+2. En *Google Auth Platform › Branding* (pantalla de consentimiento) ponga el nombre de la aplicación, el correo de
+   soporte, el logo y los enlaces a la página de inicio (`https://parrocontrol.pymsystems.com`) y a la política de
+   privacidad (`https://parrocontrol.pymsystems.com/privacidad`). Tipo de usuario: *Externo*. Antes, complete en
+   *Configuración* la razón social, el domicilio y el correo de la empresa: la política los muestra y, sin ellos,
+   aparecen líneas en blanco.
+3. En *Data Access* agregue los permisos `openid`, `.../auth/userinfo.email` y
+   `https://www.googleapis.com/auth/calendar.app.created` (crear calendarios propios y manejar sus eventos; no da
+   acceso a los demás calendarios de la persona).
+4. En *Clients* cree un **ID de cliente de OAuth** de tipo *Aplicación web* con:
+   - Orígenes autorizados de JavaScript: `https://parrocontrol.pymsystems.com`
+   - URI de redireccionamiento autorizado: `https://parrocontrol.pymsystems.com/calendario` (es `FRONT_URL` +
+     `/calendario`; debe coincidir exactamente).
+5. Copie el ID y el secreto al `.env` del servidor y reinicie la API:
+
+```bash
+GOOGLE_CLIENT_ID=<termina en .apps.googleusercontent.com>
+GOOGLE_CLIENT_SECRET=<el secreto del cliente>
+```
+
+```bash
+docker compose up -d api
+```
+
+Mientras la app esté en modo *Prueba* (*Audience › Testing*), sólo pueden conectar las cuentas agregadas como
+usuarios de prueba (hasta 100) y Google retira el permiso a los 7 días: el sistema avisa "vuelva a conectar". Para el
+uso real, publique la app (*Audience › Publish app*) y pida la verificación de Google: el permiso de calendario se
+considera sensible y la revisión suele tardar unos días. Hasta que se verifique, Google muestra a los usuarios la
+advertencia de app no verificada.
+
+El secreto del cliente es una credencial: no lo suba al repositorio. Si se filtra, en *Clients* genere uno nuevo y
+borre el anterior; los usuarios ya conectados siguen funcionando.

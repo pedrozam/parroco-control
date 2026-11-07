@@ -462,7 +462,8 @@ figuraba en el sitio) y "Personal".
 - Miembros elegidos de los feligreses, con rol (coordinador, subcoordinador, secretario, tesorero, miembro), aptitudes
   y un usuario opcional. El coordinador o subcoordinador con usuario es responsable: maneja los miembros y los
   servicios de su grupo. El párroco, el administrador y la secretaría crean grupos y manejan todos. El perfil
-  *Responsable de grupo* no registra feligreses nuevos: elige los que ya existen.
+  *Responsable de grupo* registra y edita feligreses (como la secretaría) para sumar a su grupo a quien todavía no
+  está en el registro; no los elimina.
 - Servicios: a una misa programada de los próximos 90 días se le asigna qué grupo hace cada servicio; el grupo se
   organiza por su cuenta. Un responsable no reemplaza lo asignado a otro grupo; quien maneja todos sí. Se ve en la
   misa y los miembros con usuario ven sus servicios de la semana en el Inicio.
@@ -472,3 +473,51 @@ figuraba en el sitio) y "Personal".
   grupo de catequistas. Los grupos de curso siguen aparte.
 - Publicar actividades de los grupos en la página pública queda para el módulo de página parroquial.
 - Para desarrollar junto a otros proyectos: `PORT` (backend), `VITE_PORT` y `VITE_API_PROXY` (frontend).
+
+### Calendario y plan pastoral (3.9)
+
+- *Calendario* es parte del plan base (menú Misas): reúne misas, sacramentos sin misa, sesiones de catequesis y
+  actividades del plan pastoral, en vista de semana, mes o año, con filtros por tipo, por sacerdote y *Sólo lo mío*.
+  Lo ven todos los perfiles de la parroquia salvo el transcriptor.
+- *Ver en mi celular* da un enlace iCal personal (`/api/calendario/<token>.ics`) para suscribirse desde Google
+  Calendar, Apple o Outlook. Cubre del mes pasado a seis meses adelante, no lleva nombres de feligreses y se puede
+  renovar: el enlace anterior deja de funcionar. La sincronización directa con Google Calendar queda para después.
+- *Plan pastoral* es módulo adicional (Bs 30). Objetivos por gestión (la actual o la siguiente) y actividades que
+  siempre apuntan a un objetivo, con fecha dentro de la gestión del objetivo, hora, duración, lugar (templo, ambiente
+  o texto libre), grupo y responsable opcionales. Se marcan realizadas o se cancelan con motivo; el objetivo muestra
+  su avance.
+- Choques: mismo templo o ambiente, mismo responsable o mismo sacerdote a la misma hora (misas, actividades, catequesis
+  y servicios del grupo). El sistema avisa y deja guardar igual; el choque queda anotado en la actividad.
+- Registran el párroco, el administrador y la secretaría; el responsable de un grupo registra las actividades de su
+  grupo.
+
+### Google Calendar (3.9)
+
+- Plan base, junto al calendario. Cada usuario conecta su propia cuenta desde *Calendario › Ver en mi celular*; el
+  sistema crea en esa cuenta el calendario "<parroquia> (Párroco Control)" y escribe ahí lo mismo que el usuario ve
+  en el calendario (todo o sólo lo suyo), de un mes atrás a seis adelante.
+- Sólo hacia Google: lo que se cambie o borre en Google no vuelve al sistema y se corrige en la siguiente pasada.
+- Con nombres: los sacramentos llevan el nombre de la persona (el enlace iCal sigue sin nombres).
+- Se pide sólo el permiso `calendar.app.created`: el sistema no ve ni toca los otros calendarios de la persona. El
+  permiso de Google se guarda cifrado con la clave maestra.
+- Cada cambio en misas, sacramentos, catequesis o actividades marca las conexiones de la parroquia y llegan a Google
+  en un minuto; además se repasan completas cada `GOOGLE_CAL_MINUTOS` (15, en *Configuración*). Sólo se escribe lo
+  que cambió.
+- Si Google retira el permiso o se borra el calendario, la conexión queda en error y pide volver a conectar. Al
+  desconectar se borra el calendario de la parroquia en Google y se devuelve el permiso.
+- Configuración del cliente de Google Cloud en `docs/despliegue.md` (sección Google Calendar).
+- La política de privacidad que pide Google está en `/privacidad` (ver abajo).
+
+## Política de privacidad
+
+- Página pública `/privacidad`, enlazada desde el pie del portal y desde la conexión con Google Calendar.
+- El texto vive en la base con versiones, como el contrato: la empresa escribe un borrador en *Administración ›
+  Política de privacidad*, lo publica y la versión anterior se retira. Variables: `{{empresa}}`,
+  `{{empresa_domicilio}}`, `{{empresa_correo}}`, `{{fecha}}` y `{{version}}`; un dato sin completar sale como línea
+  en blanco.
+- La versión 1 queda publicada con la migración. Explica qué datos se guardan, que los de los feligreses pertenecen a
+  la parroquia, cómo se cuidan, la sección de Google Calendar con la declaración de uso limitado que exige Google,
+  proveedores, conservación y cookies.
+- Nuevo parámetro `EMPRESA_CORREO` (tipo CORREO, se valida al guardarlo en *Configuración*).
+- Pendiente: completar en *Configuración* la razón social (hoy dice "Párroco Control", mientras el pie del portal
+  dice PyM Systems), el domicilio y el correo; y, si se quiere, una página de condiciones de uso.

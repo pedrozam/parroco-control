@@ -90,6 +90,15 @@ rutas.post('/configuracion', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parametricas.p_gestion_configuracion', req.body)));
 });
 
+rutas.get('/privacidad', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_privacidad_admin() AS datos'));
+  res.json(f.datos);
+});
+
+rutas.post('/privacidad', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_privacidad_version', req.body)));
+});
+
 rutas.get('/sedes', async (req, res) => {
   const datos = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM parametricas.f_buscar_sede($1, NULL)', [String(req.query.buscar ?? '')]));
   res.json({ datos });

@@ -275,6 +275,7 @@
         <div>
           <PcLogo />
           <p class="mt-2">© {{ anio }} PyM Systems. La Paz, Bolivia.</p>
+          <RouterLink to="/privacidad" class="mt-1 inline-flex min-h-11 items-center font-medium text-acento underline-offset-2 hover:underline">Política de privacidad</RouterLink>
         </div>
         <button type="button" class="flex items-center gap-3 rounded-xl p-2 text-left transition hover:bg-hover" @click="proyecto = true">
           <span class="flex h-8 w-12 shrink-0 flex-col overflow-hidden rounded shadow" aria-hidden="true">

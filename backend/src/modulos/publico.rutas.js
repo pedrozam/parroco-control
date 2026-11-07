@@ -45,6 +45,13 @@ rutas.get('/portal', async (_req, res) => {
   });
 });
 
+rutas.get('/privacidad', async (_req, res) => {
+  const { rows } = await pool.query('SELECT empresa.f_privacidad_publica() AS datos');
+  if (!rows[0].datos) throw new ErrorApi(404, 'La política de privacidad todavía no está publicada');
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json(rows[0].datos);
+});
+
 rutas.get('/diocesis', async (req, res) => {
   const { rows } = await pool.query('SELECT * FROM empresa.f_portal_diocesis($1)', [Number(req.query.pais) || 0]);
   res.json({ datos: rows });

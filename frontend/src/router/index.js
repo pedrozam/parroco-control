@@ -4,6 +4,7 @@ import { useSesion } from '@/stores/sesion';
 const routes = [
   { path: '/', component: () => import('@/pages/PortalPage.vue'), meta: { publica: true } },
   { path: '/login', component: () => import('@/pages/LoginPage.vue'), meta: { publica: true } },
+  { path: '/privacidad', component: () => import('@/pages/PrivacidadPage.vue'), meta: { publica: true } },
   { path: '/cambiar-password', component: () => import('@/pages/CambiarPasswordPage.vue') },
   { path: '/elegir-parroquia', component: () => import('@/pages/ElegirParroquiaPage.vue') },
   {
@@ -74,12 +75,15 @@ const routes = [
       { path: 'bienes/mejoras', component: () => import('@/pages/bienes/MejorasPage.vue'), meta: { parroquia: true } },
       { path: 'personal', component: () => import('@/pages/personal/PersonalPage.vue'), meta: { parroquia: true } },
       { path: 'grupos', component: () => import('@/pages/grupos/GruposPage.vue'), meta: { parroquia: true } },
+      { path: 'calendario', component: () => import('@/pages/CalendarioPage.vue'), meta: { parroquia: true } },
+      { path: 'pastoral', component: () => import('@/pages/pastoral/PlanPastoralPage.vue'), meta: { parroquia: true } },
       { path: 'personal/planillas', component: () => import('@/pages/personal/PlanillasPage.vue'), meta: { parroquia: true } },
       { path: 'personal/turnos', component: () => import('@/pages/personal/TurnosPage.vue'), meta: { parroquia: true } },
       { path: 'empresa/entregas', component: () => import('@/pages/empresa/EntregasPage.vue') },
       { path: 'parroquia/entrega', component: () => import('@/pages/parroquia/EntregaPage.vue'), meta: { parroquia: true } },
       { path: 'entregas', component: () => import('@/pages/EntregasRecibidasPage.vue') },
       { path: 'empresa/contratos', component: () => import('@/pages/empresa/ContratosPage.vue') },
+      { path: 'empresa/privacidad', component: () => import('@/pages/empresa/PrivacidadPage.vue') },
       { path: 'parroquia/suscripcion', component: () => import('@/pages/parroquia/SuscripcionPage.vue'), meta: { parroquia: true } },
     ],
   },

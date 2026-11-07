@@ -11,6 +11,7 @@
       <PcFecha v-if="editando?.tipo === 'FECHA'" v-model="valor" etiqueta="Fecha" :maximo="hoy" ayuda="No puede ser una fecha futura" requerido />
       <PcSelect v-else-if="editando?.tipo === 'BOOLEANO'" v-model="valor" etiqueta="Valor" :opciones="SI_NO" :buscable="false" requerido />
       <PcInput v-else-if="editando?.tipo === 'ENTERO'" v-model="valor" etiqueta="Valor" modo-entrada="numeric" patron="^[0-9]{1,3}$" mensaje-patron="Un número entero de hasta 3 cifras" requerido />
+      <PcInput v-else-if="editando?.tipo === 'CORREO'" v-model="valor" etiqueta="Correo" tipo="email" autocompletar="email" :patron="PATRON_CORREO" :mensaje-patron="MENSAJE_CORREO" requerido />
       <PcInput v-else v-model="valor" etiqueta="Valor" requerido />
     </form>
     <template #pie>
@@ -26,6 +27,7 @@ import { onMounted, ref } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
+import { MENSAJE_CORREO, PATRON_CORREO } from '@/utils/validaciones';
 
 const SI_NO = [{ id: 'true', nombre: 'Sí' }, { id: 'false', nombre: 'No' }];
 const columnas = [

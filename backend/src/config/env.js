@@ -14,6 +14,8 @@ export const env = {
   jwtSecreto: requerida('JWT_SECRET', 32),
   codigoSecreto: requerida('CODIGO_SECRETO', 32),
   archivosDir: process.env.ARCHIVOS_DIR ?? '../datos/archivos',
+  // Cliente OAuth de Google Cloud para conectar Google Calendar. Sin ellos el botón no aparece.
+  google: { clienteId: process.env.GOOGLE_CLIENT_ID || '', secreto: process.env.GOOGLE_CLIENT_SECRET || '' },
   db: {
     host: requerida('PGHOST'),
     port: Number(process.env.PGPORT ?? 5432),

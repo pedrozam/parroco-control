@@ -355,6 +355,34 @@ describe('cobro de la suscripción', () => {
   });
 });
 
+describe('política de privacidad', () => {
+  it('la página pública muestra la versión publicada con los datos de la empresa', async () => {
+    const admin = await usuario('admin@prueba.bo', 'SUPERADMIN');
+    await q(`UPDATE parametricas.par_configuracion SET valor = 'privacidad@empresa.bo' WHERE clave = 'EMPRESA_CORREO'`);
+    await c.query('SET LOCAL ROLE pc_app');
+    const publica = async () => (await q('SELECT empresa.f_privacidad_publica() d'))[0].d;
+    const antes = await publica();
+    assert.ok(antes.texto.includes('privacidad@empresa.bo') && !antes.texto.includes('{{'), 'reemplaza las variables');
+    assert.equal(await (async () => (await q('SELECT empresa.f_privacidad_admin() d'))[0].d)(), null, 'sin sesión no ve la administración');
+
+    await comoApp(admin, null);
+    const texto = 'Cuidamos los datos. Escriba a {{empresa_correo}} para cualquier consulta sobre privacidad.';
+    assert.match((await llamar('empresa.p_gestion_privacidad_version', { transaccion: 'CREAR_VERSION', titulo: 'Privacidad', texto: `${texto} {{parroco}}` })).notificacion, /variable que no existe/);
+    const v = await llamar('empresa.p_gestion_privacidad_version', { transaccion: 'CREAR_VERSION', titulo: 'Política nueva', texto });
+    assert.equal(v.correcto, true, v.notificacion);
+    assert.equal((await publica()).version, antes.version, 'el borrador no se publica solo');
+    assert.equal((await llamar('empresa.p_gestion_privacidad_version', { transaccion: 'PUBLICAR_VERSION', id: v.datoadicional })).correcto, true);
+    const nueva = await publica();
+    assert.equal(nueva.version, antes.version + 1);
+    assert.equal(nueva.texto, 'Cuidamos los datos. Escriba a privacidad@empresa.bo para cualquier consulta sobre privacidad.');
+    assert.equal((await llamar('empresa.p_gestion_privacidad_version', { transaccion: 'EDITAR_VERSION', id: v.datoadicional, titulo: 'Otra', texto })).correcto, false, 'lo publicado no se edita');
+
+    const config = (valor) => llamar('parametricas.p_gestion_configuracion', { transaccion: 'EDITAR_CONFIGURACION', clave: 'EMPRESA_CORREO', valor });
+    assert.match((await config('no-es-correo')).notificacion, /correo válido/);
+    assert.equal((await config('contacto@empresa.bo')).correcto, true);
+  });
+});
+
 describe('entrega de parroquia', () => {
   let admin, p1, p2, saliente, bautismo;
   const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
@@ -759,9 +787,8 @@ describe('grupos parroquiales', () => {
     await comoApp(coordinador, p);
     const lista = await q('SELECT * FROM grupos.f_listar_grupos()');
     assert.deepEqual(lista.map((g) => [g.nombre, g.gestiona]).sort(), [['Coro parroquial', true], ['Lectores', false]]);
-    await comoApp(parroco, p);
-    const luis = await persona('Luis');
-    await comoApp(coordinador, p);
+    const luis = await persona('Luis'); // el responsable registra feligreses nuevos
+    assert.ok(luis);
     assert.equal((await miembro({ transaccion: 'AGREGAR_MIEMBRO', id_grupo: coro, id_persona: luis, rol: await id('ROL_GRUPO', 'MIEMBRO'), id_usuario: miembroU })).correcto, true);
     assert.equal((await miembro({ transaccion: 'AGREGAR_MIEMBRO', id_grupo: lectores, id_persona: luis, rol: await id('ROL_GRUPO', 'MIEMBRO') })).correcto, false, 'no maneja otro grupo');
     assert.equal((await grupo({ transaccion: 'CREAR_GRUPO', nombre: 'Otro', tipo: await id('TIPO_GRUPO', 'OTRO') })).correcto, false, 'no crea grupos');
@@ -810,6 +837,145 @@ describe('grupos parroquiales', () => {
     assert.equal((await grupo({ id: catequistas, transaccion: 'INHABILITAR_GRUPO' })).correcto, true);
     await comoDueno();
     assert.equal((await q('SELECT id_grupo FROM bienes.ambientes WHERE id_ambiente = $1', [amb.datoadicional]))[0].id_grupo, null, 'al inhabilitar el grupo deja el ambiente');
+  });
+});
+
+describe('calendario y plan pastoral', () => {
+  let admin, p, parroco, coordinador, otro, templo, clero, objetivo, coro;
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const actividad = (d) => llamar('pastoral.p_gestion_actividad', d);
+  const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  const anio = new Date().getFullYear();
+  const enEsteAnio = () => (dia(5).startsWith(String(anio)) ? dia(5) : dia(-5));
+
+  beforeEach(async () => {
+    admin = await usuario('admin.pastoral@prueba.bo', 'SUPERADMIN');
+    p = await crearParroquia(admin, 'Parroquia Pastoral', 'parroco.pastoral@prueba.bo');
+    parroco = await idPorCorreo('parroco.pastoral@prueba.bo');
+    coordinador = await usuario('coord.pastoral@prueba.bo');
+    otro = await usuario('otro.pastoral@prueba.bo');
+    await asignar(coordinador, 'RESPONSABLE_GRUPO', p);
+    await asignar(otro, 'COLABORADOR', p);
+    await comoApp(parroco, p);
+    templo = (await llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo: await id('TIPO_TEMPLO', 'TEMPLO'), nombre: 'Templo' })).datoadicional;
+    clero = (await llamar('parroquia.p_gestion_clero', { transaccion: 'CREAR_CLERO', tipo: await id('TIPO_CLERO', 'SACERDOTE'), nombres: 'Juan', apellidos: 'Pérez', celular: '70000001' })).datoadicional;
+    objetivo = (await llamar('pastoral.p_gestion_objetivo', { transaccion: 'CREAR_OBJETIVO', gestion: anio, titulo: 'Fortalecer la vida comunitaria' })).datoadicional;
+    coro = (await llamar('grupos.p_gestion_grupo', { transaccion: 'CREAR_GRUPO', nombre: 'Coro', tipo: await id('TIPO_GRUPO', 'CORO') })).datoadicional;
+    await llamar('grupos.p_gestion_miembro', { transaccion: 'AGREGAR_MIEMBRO', id_grupo: coro,
+      id_persona: (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Marta', primer_apellido: 'Coro' })).datoadicional,
+      rol: await id('ROL_GRUPO', 'COORDINADOR'), id_usuario: coordinador });
+  });
+
+  it('avisa los choques con misas y otras actividades, y guarda si se confirma', async () => {
+    const f = enEsteAnio();
+    const m = await llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: await id('TIPO_MISA', 'COMUNITARIA'), fecha: f, hora: '10:00', duracion_min: 60, id_templo: templo, id_clero: clero });
+    assert.equal(m.correcto, true, m.notificacion);
+    const base = { transaccion: 'CREAR_ACTIVIDAD', id_objetivo: objetivo, titulo: 'Retiro de jóvenes', fecha: f, hora: '10:30', duracion_min: 120 };
+    assert.match((await actividad({ ...base, id_templo: templo, lugar: 'Patio' })).notificacion, /templo, un ambiente u otro lugar/);
+    assert.match((await actividad({ ...base, fecha: `${anio + 1}-01-15`, lugar: 'Patio' })).notificacion, new RegExp(`gestión ${anio}`));
+    const r = await actividad({ ...base, id_templo: templo, id_clero: clero });
+    assert.equal(r.codigoresultado, -3);
+    assert.match(r.notificacion, /Choca con: El celebrante ya tiene una misa a las 10:00/);
+    const ok = await actividad({ ...base, id_templo: templo, id_clero: clero, confirmar: true });
+    assert.equal(ok.correcto, true, ok.notificacion);
+    const sinChoque = await actividad({ ...base, titulo: 'Kermesse', hora: '15:00', lugar: 'Cancha', id_grupo: coro });
+    assert.equal(sinChoque.correcto, true, sinChoque.notificacion);
+    assert.match((await actividad({ ...base, titulo: 'Ensayo', hora: '15:30', lugar: 'Salón', id_grupo: coro })).notificacion, /El grupo tiene otra actividad a las 15:00: Kermesse/);
+
+    const [{ c }] = await q('SELECT pastoral.f_calendario($1, $2, NULL, false) c', [f, f]);
+    assert.deepEqual(c.eventos.map((e) => e.tipo).sort(), ['ACTIVIDAD', 'ACTIVIDAD', 'MISA']);
+    const [{ plan }] = await q('SELECT pastoral.f_plan($1) plan', [anio]);
+    assert.equal(plan.objetivos[0].total, 2);
+    assert.match(plan.objetivos[0].actividades.find((a) => a.titulo === 'Retiro de jóvenes').choques, /celebrante/);
+  });
+
+  it('el responsable registra sólo actividades de su grupo', async () => {
+    await comoApp(coordinador, p);
+    const base = { transaccion: 'CREAR_ACTIVIDAD', id_objetivo: objetivo, titulo: 'Ensayo general', fecha: enEsteAnio(), hora: '18:00', duracion_min: 90, lugar: 'Salón' };
+    assert.equal((await actividad(base)).correcto, false, 'sin grupo no puede');
+    const r = await actividad({ ...base, id_grupo: coro });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal((await llamar('pastoral.p_gestion_objetivo', { transaccion: 'CREAR_OBJETIVO', gestion: anio, titulo: 'Otro objetivo' })).correcto, false, 'no crea objetivos');
+    await comoApp(otro, p);
+    assert.equal((await actividad({ id: r.datoadicional, transaccion: 'CANCELAR_ACTIVIDAD', motivo: 'Por lluvia' })).correcto, false);
+    const [{ c }] = await q('SELECT pastoral.f_calendario($1, $2, NULL, true) c', [dia(-10), dia(10)]);
+    assert.equal(c.eventos.length, 0, 'sólo lo suyo: nada');
+    await comoApp(coordinador, p);
+    const [{ c: mio }] = await q('SELECT pastoral.f_calendario($1, $2, NULL, true) c', [dia(-10), dia(10)]);
+    assert.equal(mio.eventos.length, 1, 'la coordinadora ve la actividad de su grupo');
+  });
+
+  it('el enlace iCal se renueva y deja de valer el anterior', async () => {
+    await comoApp(otro, p);
+    const [{ e }] = await q('SELECT pastoral.f_enlace_ical(false, true) e');
+    assert.match(e.token, /^[0-9a-f]{48}$/);
+    assert.equal(e.solo_mio, true);
+    await comoDueno();
+    assert.equal((await q('SELECT * FROM pastoral.f_dueno_ical($1)', [e.token]))[0].id_usuario, otro);
+    await comoApp(otro, p);
+    const [{ e: nuevo }] = await q('SELECT pastoral.f_enlace_ical(true, NULL) e');
+    assert.notEqual(nuevo.token, e.token);
+    assert.equal(nuevo.solo_mio, true, 'renovar conserva el alcance');
+    await comoDueno();
+    assert.equal((await q('SELECT * FROM pastoral.f_dueno_ical($1)', [e.token])).length, 0);
+  });
+
+  it('Google Calendar: guarda la conexión, arma lo que va a Google y marca los cambios', async () => {
+    const f = enEsteAnio();
+    const misa = async (hora) => (await llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: await id('TIPO_MISA', 'COMUNITARIA'), fecha: f, hora, duracion_min: 60, id_templo: templo })).datoadicional;
+    const m = await misa('08:00');
+    await comoApp(otro, p);
+    const estado = async () => (await q('SELECT pastoral.f_google_estado() e'))[0].e;
+    assert.equal((await estado()).conexion, null);
+    assert.equal((await estado()).parroquia, 'Parroquia Pastoral');
+    const [{ id: con }] = await q(`SELECT pastoral.f_google_guardar('Otro@Gmail.com', 'cal1', 'v1.cifrado') id`);
+    assert.ok(con);
+    assert.equal((await estado()).conexion.correo, 'otro@gmail.com');
+    assert.equal((await estado()).conexion.pendiente, true);
+    const plan = async () => (await q('SELECT pastoral.f_google_plan() p'))[0].p;
+    const p1 = await plan();
+    assert.equal(p1.id_calendario, 'cal1');
+    assert.deepEqual(p1.eventos.map((e) => e.clave), [`misa-${m}`]);
+    await q(`SELECT pastoral.f_google_resultado($1, now(), NULL, false)`,
+      [JSON.stringify({ escritos: [{ clave: `misa-${m}`, id_google: 'g1', huella: 'a'.repeat(32), inicio: `${f}T08:00:00` }] })]);
+    assert.equal((await plan()).escritos[0].id_google, 'g1');
+    assert.equal((await estado()).conexion.pendiente, false);
+
+    // Un cambio en las misas de la parroquia la deja pendiente.
+    await comoDueno();
+    await q(`UPDATE pastoral.google_conexiones SET marcado_en = now() - interval '1 hour', sincronizado_en = now() - interval '30 minutes' WHERE id_conexion = $1`, [con]);
+    const pendientes = async () => (await q('SELECT id_conexion FROM pastoral.f_google_pendientes()')).map((x) => x.id_conexion);
+    await q(`UPDATE parametricas.par_configuracion SET valor = '60' WHERE clave = 'GOOGLE_CAL_MINUTOS'`);
+    assert.ok(!(await pendientes()).includes(con));
+    await comoApp(parroco, p);
+    await misa('18:00');
+    await comoDueno();
+    assert.ok((await pendientes()).includes(con), 'la misa nueva marca la conexión');
+
+    // Sólo lo mío: un colaborador sin clero ni grupos no recibe nada; el borrado lo decide la API.
+    await comoApp(otro, p);
+    await q('SELECT pastoral.f_google_alcance(true)');
+    assert.equal((await plan()).eventos.length, 0);
+    assert.equal((await plan()).escritos.length, 1);
+    await q(`SELECT pastoral.f_google_resultado($1, now(), NULL, false)`, [JSON.stringify({ borrados: [`misa-${m}`] })]);
+    assert.equal((await plan()).escritos.length, 0);
+
+    // Un error grave detiene la conexión hasta que el usuario pida otra pasada o vuelva a conectar.
+    await q(`SELECT pastoral.f_google_resultado('{}', now(), 'Google retiró el permiso', true)`);
+    assert.equal((await estado()).conexion.estado, 'ERROR');
+    await comoDueno();
+    assert.ok(!(await pendientes()).includes(con));
+    await comoApp(otro, p);
+    await q('SELECT pastoral.f_google_pedir()');
+    assert.equal((await estado()).conexion.estado, 'ACTIVA');
+
+    // Otro usuario no ve ni toca esta conexión.
+    await comoApp(coordinador, p);
+    assert.equal((await estado()).conexion, null);
+    assert.equal((await q('SELECT * FROM pastoral.f_google_quitar()')).length, 0);
+    await comoApp(otro, p);
+    assert.equal((await q('SELECT * FROM pastoral.f_google_quitar()'))[0].id_calendario, 'cal1');
+    assert.equal((await estado()).conexion, null);
   });
 });
 
