@@ -73,6 +73,7 @@ const routes = [
       { path: 'bienes/activos', component: () => import('@/pages/bienes/ActivosPage.vue'), meta: { parroquia: true } },
       { path: 'bienes/mejoras', component: () => import('@/pages/bienes/MejorasPage.vue'), meta: { parroquia: true } },
       { path: 'personal', component: () => import('@/pages/personal/PersonalPage.vue'), meta: { parroquia: true } },
+      { path: 'grupos', component: () => import('@/pages/grupos/GruposPage.vue'), meta: { parroquia: true } },
       { path: 'personal/planillas', component: () => import('@/pages/personal/PlanillasPage.vue'), meta: { parroquia: true } },
       { path: 'personal/turnos', component: () => import('@/pages/personal/TurnosPage.vue'), meta: { parroquia: true } },
       { path: 'empresa/entregas', component: () => import('@/pages/empresa/EntregasPage.vue') },

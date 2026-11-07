@@ -16,13 +16,22 @@
       </li>
     </ul>
   </section>
+  <section v-if="sesion.servicios.length" class="mb-6 rounded-2xl border border-borde bg-superficie p-4">
+    <h2 class="mb-2 flex items-center gap-2 font-semibold"><PcIcono nombre="groups" class="text-acento" />Sus próximos servicios</h2>
+    <ul class="divide-y divide-borde">
+      <li v-for="(s, i) in sesion.servicios" :key="i" class="py-2 text-sm">
+        <span class="font-medium">{{ s.servicio }}</span> con {{ s.grupo }}
+        <span class="block text-suave">{{ new Date(`${String(s.fecha).slice(0, 10)}T12:00:00`).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long' }) }} a las {{ s.hora }} · {{ s.templo }}</span>
+      </li>
+    </ul>
+  </section>
   <div v-if="!sesion.accesos.length && cargando" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
     <PcSkeleton v-for="n in 3" :key="n" class="h-36" />
   </div>
   <div v-else-if="sesion.accesos.length" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
     <PcAccesoDirecto v-for="(a, i) in sesion.accesos" :key="a.id_acceso" :acceso="a" :indice="i" />
   </div>
-  <PcEmptyState v-else-if="!sesion.entregasRecibidas && !sesion.tareas.length" icono="dashboard" titulo="Aún no hay accesos directos para su perfil" />
+  <PcEmptyState v-else-if="!sesion.entregasRecibidas && !sesion.tareas.length && !sesion.servicios.length" icono="dashboard" titulo="Aún no hay accesos directos para su perfil" />
 </template>
 
 <script setup>

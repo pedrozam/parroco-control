@@ -453,3 +453,22 @@ figuraba en el sitio) y "Personal".
   cumplido y lo que no se marcó. Al retirarse una persona se inhabilitan sus turnos.
 - Permisos: registran el párroco y el administrador parroquial; el contador consulta; pagan quienes administran la
   contabilidad. La secretaría no ve sueldos.
+
+### Grupos parroquiales (3.11)
+
+- Módulo adicional *Grupos parroquiales* (ya figuraba en el sitio). Grupos de tipo configurable (coro, lectores,
+  monitores, catequistas, ministros, acólitos, jóvenes, oración, pastoral social) con horario y los servicios
+  litúrgicos que pueden hacer (cantos, lecturas, monitoreo, acólitos, comunión, acogida).
+- Miembros elegidos de los feligreses, con rol (coordinador, subcoordinador, secretario, tesorero, miembro), aptitudes
+  y un usuario opcional. El coordinador o subcoordinador con usuario es responsable: maneja los miembros y los
+  servicios de su grupo. El párroco, el administrador y la secretaría crean grupos y manejan todos. El perfil
+  *Responsable de grupo* no registra feligreses nuevos: elige los que ya existen.
+- Servicios: a una misa programada de los próximos 90 días se le asigna qué grupo hace cada servicio; el grupo se
+  organiza por su cuenta. Un responsable no reemplaza lo asignado a otro grupo; quien maneja todos sí. Se ve en la
+  misa y los miembros con usuario ven sus servicios de la semana en el Inicio.
+- Un grupo puede estar a cargo de ambientes (módulo de inmuebles). Al inhabilitar un grupo se quitan sus servicios
+  futuros y deja los ambientes.
+- Catequesis: al elegir responsables de un grupo de curso aparecen primero, marcados, los miembros con usuario de un
+  grupo de catequistas. Los grupos de curso siguen aparte.
+- Publicar actividades de los grupos en la página pública queda para el módulo de página parroquial.
+- Para desarrollar junto a otros proyectos: `PORT` (backend), `VITE_PORT` y `VITE_API_PROXY` (frontend).

@@ -713,6 +713,106 @@ describe('personal', () => {
   });
 });
 
+describe('grupos parroquiales', () => {
+  let admin, p, parroco, secretaria, coordinador, miembroU;
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const grupo = (d) => llamar('grupos.p_gestion_grupo', d);
+  const miembro = (d) => llamar('grupos.p_gestion_miembro', d);
+  const servicio = (d) => llamar('grupos.p_gestion_servicio', d);
+  const persona = async (nombre) => (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: nombre, primer_apellido: 'Quispe' })).datoadicional;
+  const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  const crearGrupo = async (nombre, tipo, servicios) => {
+    const r = await grupo({ transaccion: 'CREAR_GRUPO', nombre, tipo: await id('TIPO_GRUPO', tipo), horario: 'Sábados 16:00', servicios: await Promise.all(servicios.map((s) => id('SERVICIO_LITURGICO', s))) });
+    assert.equal(r.correcto, true, r.notificacion);
+    return r.datoadicional;
+  };
+  const misa = async () => {
+    const t = (await llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo: await id('TIPO_TEMPLO', 'TEMPLO'), nombre: `Templo ${Math.random()}` })).datoadicional;
+    const r = await llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: await id('TIPO_MISA', 'COMUNITARIA'), fecha: dia(3), hora: '19:00', duracion_min: 60, id_templo: t });
+    assert.equal(r.correcto, true, r.notificacion);
+    return r.datoadicional;
+  };
+
+  beforeEach(async () => {
+    admin = await usuario('admin.grupos@prueba.bo', 'SUPERADMIN');
+    p = await crearParroquia(admin, 'Parroquia Grupos', 'parroco.grupos@prueba.bo');
+    parroco = await idPorCorreo('parroco.grupos@prueba.bo');
+    secretaria = await usuario('sec.grupos@prueba.bo');
+    coordinador = await usuario('coord.grupos@prueba.bo');
+    miembroU = await usuario('miembro.grupos@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', p);
+    await asignar(coordinador, 'RESPONSABLE_GRUPO', p);
+    await asignar(miembroU, 'COLABORADOR', p);
+    await comoApp(parroco, p);
+  });
+
+  it('el responsable maneja sólo su grupo; la secretaría maneja todos', async () => {
+    const coro = await crearGrupo('Coro parroquial', 'CORO', ['CANTOS']);
+    const lectores = await crearGrupo('Lectores', 'LECTORES', ['LECTURAS', 'MONITOREO']);
+    assert.match((await grupo({ transaccion: 'CREAR_GRUPO', nombre: 'coro PARROQUIAL', tipo: await id('TIPO_GRUPO', 'CORO') })).notificacion, /Ya hay un grupo/);
+    const coordinadora = await persona('Marta');
+    const r = await miembro({ transaccion: 'AGREGAR_MIEMBRO', id_grupo: coro, id_persona: coordinadora, rol: await id('ROL_GRUPO', 'COORDINADOR'),
+      aptitudes: [await id('APTITUD_MIEMBRO', 'CANTO')], id_usuario: coordinador });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.match((await miembro({ transaccion: 'AGREGAR_MIEMBRO', id_grupo: coro, id_persona: coordinadora, rol: await id('ROL_GRUPO', 'MIEMBRO') })).notificacion, /ya es del grupo/);
+
+    await comoApp(coordinador, p);
+    const lista = await q('SELECT * FROM grupos.f_listar_grupos()');
+    assert.deepEqual(lista.map((g) => [g.nombre, g.gestiona]).sort(), [['Coro parroquial', true], ['Lectores', false]]);
+    await comoApp(parroco, p);
+    const luis = await persona('Luis');
+    await comoApp(coordinador, p);
+    assert.equal((await miembro({ transaccion: 'AGREGAR_MIEMBRO', id_grupo: coro, id_persona: luis, rol: await id('ROL_GRUPO', 'MIEMBRO'), id_usuario: miembroU })).correcto, true);
+    assert.equal((await miembro({ transaccion: 'AGREGAR_MIEMBRO', id_grupo: lectores, id_persona: luis, rol: await id('ROL_GRUPO', 'MIEMBRO') })).correcto, false, 'no maneja otro grupo');
+    assert.equal((await grupo({ transaccion: 'CREAR_GRUPO', nombre: 'Otro', tipo: await id('TIPO_GRUPO', 'OTRO') })).correcto, false, 'no crea grupos');
+
+    await comoApp(secretaria, p);
+    assert.equal((await miembro({ transaccion: 'AGREGAR_MIEMBRO', id_grupo: lectores, id_persona: await persona('Ana'), rol: await id('ROL_GRUPO', 'COORDINADOR') })).correcto, true);
+  });
+
+  it('servicios de una misa: el grupo sólo hace los suyos y un responsable no reemplaza a otro', async () => {
+    const coro = await crearGrupo('Coro', 'CORO', ['CANTOS']);
+    const juvenil = await crearGrupo('Coro juvenil', 'JOVENES', ['CANTOS']);
+    await miembro({ transaccion: 'AGREGAR_MIEMBRO', id_grupo: coro, id_persona: await persona('Marta'), rol: await id('ROL_GRUPO', 'COORDINADOR'), id_usuario: coordinador });
+    await miembro({ transaccion: 'AGREGAR_MIEMBRO', id_grupo: juvenil, id_persona: await persona('Luis'), rol: await id('ROL_GRUPO', 'MIEMBRO'), id_usuario: miembroU });
+    const m = await misa();
+    const cantos = await id('SERVICIO_LITURGICO', 'CANTOS');
+
+    await comoApp(coordinador, p);
+    assert.match((await servicio({ transaccion: 'ASIGNAR_SERVICIO', id_grupo: coro, id_misa: m, servicio: await id('SERVICIO_LITURGICO', 'LECTURAS') })).notificacion, /no es de los que hace/);
+    const a = await servicio({ transaccion: 'ASIGNAR_SERVICIO', id_grupo: coro, id_misa: m, servicio: cantos });
+    assert.equal(a.correcto, true, a.notificacion);
+    assert.equal((await q('SELECT grupos.f_misas($1) d', [coro]))[0].d.find((x) => x.id === m).asignados.length, 1);
+
+    await comoApp(parroco, p);
+    const [{ d }] = await q('SELECT misas.f_detalle($1) d', [m]);
+    assert.deepEqual(d.servicios, [{ servicio: 'Cantos', grupo: 'Coro' }]);
+    assert.equal((await servicio({ transaccion: 'ASIGNAR_SERVICIO', id_grupo: juvenil, id_misa: m, servicio: cantos })).correcto, true, 'quien maneja todos sí reemplaza');
+    await comoApp(miembroU, p);
+    const [{ s }] = await q('SELECT grupos.f_mis_servicios() s');
+    assert.deepEqual(s.map((x) => [x.servicio, x.grupo]), [['Cantos', 'Coro juvenil']]);
+    await comoApp(coordinador, p);
+    assert.match((await servicio({ transaccion: 'ASIGNAR_SERVICIO', id_grupo: coro, id_misa: m, servicio: cantos })).notificacion, /ya lo tiene Coro juvenil/);
+  });
+
+  it('un grupo a cargo de un ambiente y los catequistas primero en catequesis', async () => {
+    const catequistas = await crearGrupo('Catequistas', 'CATEQUISTAS', []);
+    await miembro({ transaccion: 'AGREGAR_MIEMBRO', id_grupo: catequistas, id_persona: await persona('Rosa'), rol: await id('ROL_GRUPO', 'MIEMBRO'), id_usuario: miembroU });
+    const [{ d }] = await q('SELECT catequesis.f_parametros() d');
+    assert.deepEqual([d.usuarios[0].id, d.usuarios[0].descripcion], [miembroU, 'Catequista']);
+
+    const casa = (await llamar('bienes.p_gestion_inmueble', { transaccion: 'CREAR_INMUEBLE', tipo: await id('TIPO_INMUEBLE', 'SALON'), nombre: 'Centro pastoral' })).datoadicional;
+    const amb = await llamar('bienes.p_gestion_ambiente', { transaccion: 'CREAR_AMBIENTE', id_inmueble: casa, nombre: 'Aula 1', tipo: await id('TIPO_AMBIENTE', 'AULA'), id_grupo: catequistas });
+    assert.equal(amb.correcto, true, amb.notificacion);
+    const [{ i }] = await q('SELECT bienes.f_inmueble($1) i', [casa]);
+    assert.equal(i.ambientes[0].grupo, 'Catequistas');
+    assert.equal((await q('SELECT grupos.f_grupo($1) g', [catequistas]))[0].g.ambientes[0], 'Aula 1 · Centro pastoral');
+    assert.equal((await grupo({ id: catequistas, transaccion: 'INHABILITAR_GRUPO' })).correcto, true);
+    await comoDueno();
+    assert.equal((await q('SELECT id_grupo FROM bienes.ambientes WHERE id_ambiente = $1', [amb.datoadicional]))[0].id_grupo, null, 'al inhabilitar el grupo deja el ambiente');
+  });
+});
+
 describe('datos iniciales', () => {
   it('replica el territorio y el combo único encuentra el municipio', async () => {
     const [{ n }] = await q('SELECT count(*)::int n FROM parametricas.par_territorial');

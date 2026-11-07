@@ -55,6 +55,13 @@
       <p v-else class="text-sm text-suave">Si los celebrantes propios están ocupados, pida a un sacerdote externo que la celebre.</p>
     </section>
 
+    <section v-if="misa?.servicios?.length" class="space-y-3 print:hidden">
+      <h2 class="text-lg font-semibold">Servicios litúrgicos</h2>
+      <ul class="divide-y divide-borde rounded-2xl border border-borde bg-superficie">
+        <li v-for="s in misa.servicios" :key="s.servicio" class="flex flex-wrap items-center gap-3 px-4 py-2 text-sm"><span class="flex-1 font-medium">{{ s.servicio }}</span><span class="text-suave">{{ s.grupo }}</span></li>
+      </ul>
+    </section>
+
     <section v-if="misa?.sacramentos?.length" class="space-y-3 print:hidden">
       <h2 class="text-lg font-semibold">Sacramentos dentro de la misa ({{ misa.sacramentos.length }})</h2>
       <ul class="divide-y divide-borde rounded-2xl border border-borde bg-superficie">

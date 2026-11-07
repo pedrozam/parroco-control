@@ -11,6 +11,7 @@ rutas.get('/', autenticar, async (req, res) => {
     suscripcion: (await filas(c, 'SELECT empresa.f_aviso_suscripcion() AS aviso'))[0].aviso,
     entregas: (await filas(c, 'SELECT empresa.f_contar_entregas_recibidas() AS n'))[0].n,
     tareas: req.ctx.idParroquia ? (await filas(c, 'SELECT personal.f_mis_tareas() AS t'))[0].t : [],
+    servicios: req.ctx.idParroquia ? (await filas(c, 'SELECT grupos.f_mis_servicios() AS s'))[0].s : [],
   }));
   res.json(datos);
 });

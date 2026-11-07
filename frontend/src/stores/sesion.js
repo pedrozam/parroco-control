@@ -33,6 +33,7 @@ export const useSesion = defineStore('sesion', () => {
   const avisoSuscripcion = ref(null);
   const entregasRecibidas = ref(0);
   const tareas = ref([]);
+  const servicios = ref([]);
 
   const parroquia = computed(() => parroquias.value.find((p) => p.id_parroquia === idParroquia.value) ?? null);
 
@@ -69,6 +70,7 @@ export const useSesion = defineStore('sesion', () => {
     avisoSuscripcion.value = null;
     entregasRecibidas.value = 0;
     tareas.value = [];
+    servicios.value = [];
     elegirParroquia(null);
   };
 
@@ -94,10 +96,11 @@ export const useSesion = defineStore('sesion', () => {
     avisoSuscripcion.value = datos.suscripcion ?? null;
     entregasRecibidas.value = datos.entregas ?? 0;
     tareas.value = datos.tareas ?? [];
+    servicios.value = datos.servicios ?? [];
   };
 
   return {
-    usuario, parroquias, esEmpresa, debeCambiarPassword, idParroquia, parroquia, cargada, menu, accesos, avisoSuscripcion, entregasRecibidas, tareas,
+    usuario, parroquias, esEmpresa, debeCambiarPassword, idParroquia, parroquia, cargada, menu, accesos, avisoSuscripcion, entregasRecibidas, tareas, servicios,
     cargar, recargar, ingresar, salir, expirar, elegirParroquia, cargarInicio,
   };
 });

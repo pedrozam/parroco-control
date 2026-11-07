@@ -40,7 +40,7 @@
         <ul v-if="detalle.ambientes.length" class="divide-y divide-borde rounded-2xl border border-borde">
           <li v-for="a in detalle.ambientes" :key="a.id_ambiente" class="flex flex-wrap items-center gap-3 px-4 py-2 text-sm">
             <span class="min-w-0 flex-1"><span class="font-medium">{{ a.nombre }}</span> · {{ a.tipo_nombre }}<template v-if="a.capacidad"> · {{ a.capacidad }} personas</template>
-              <span class="block text-xs text-suave">{{ a.activos }} activos{{ a.conservacion_nombre ? ` · estado ${a.conservacion_nombre.toLowerCase()}` : '' }}</span></span>
+              <span class="block text-xs text-suave">{{ a.activos }} activos{{ a.conservacion_nombre ? ` · estado ${a.conservacion_nombre.toLowerCase()}` : '' }}{{ a.grupo ? ` · a cargo de ${a.grupo}` : '' }}</span></span>
             <PcEstadoBadge :texto="a.estado_descripcion" :tono="a.estado_tono" />
             <PcBoton v-if="puede(a.acciones, 'EDITAR_AMBIENTE')" variante="secundario" icono="edit" @click="abrirAmbiente(a)">Editar</PcBoton>
             <PcAccionesWorkflow :acciones="a.acciones.filter((x) => x.transaccion !== 'EDITAR_AMBIENTE')" @accion="(x) => estadoAmbiente(a, x)" />
@@ -120,10 +120,11 @@
         <PcInput v-model="formAmbiente.capacidad" etiqueta="Capacidad (personas)" modo-entrada="numeric" patron="^[0-9]{1,5}$" mensaje-patron="Un número" />
       </div>
       <PcSelect v-model="formAmbiente.conservacion" etiqueta="Estado de conservación" :opciones="clas('ESTADO_CONSERVACION')" :buscable="false" />
+      <PcSelect v-if="parametros.grupos?.length" v-model="formAmbiente.id_grupo" etiqueta="Grupo a cargo" :opciones="parametros.grupos" ayuda="Opcional" />
       <PcTextarea v-model="formAmbiente.observaciones" etiqueta="Observaciones" :largo="500" />
     </form>
     <template #pie>
-      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(formAmbiente, { nombre: '', tipo: null, capacidad: '', conservacion: null, observaciones: '' })" />
+      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(formAmbiente, { nombre: '', tipo: null, capacidad: '', conservacion: null, observaciones: '', id_grupo: null })" />
       <PcBoton variante="secundario" @click="dialogoAmbiente = false">Cancelar</PcBoton>
       <PcBoton tipo="submit" form="form-ambiente" :cargando="guardando">Guardar</PcBoton>
     </template>
@@ -174,7 +175,7 @@ const dialogoForm = ref(false);
 const dialogoAmbiente = ref(false);
 const dialogoDocumento = ref(false);
 const form = reactive({ ...VACIO });
-const formAmbiente = reactive({ id: null, nombre: '', tipo: null, capacidad: '', conservacion: null, observaciones: '' });
+const formAmbiente = reactive({ id: null, nombre: '', tipo: null, capacidad: '', conservacion: null, observaciones: '', id_grupo: null });
 const formDocumento = reactive({ tipo: null, descripcion: '' });
 const archivoDocumento = ref(null);
 
@@ -228,8 +229,8 @@ const estadoInmueble = (a) => ejecutarGuardado(async () => {
 });
 
 const abrirAmbiente = (a) => {
-  Object.assign(formAmbiente, a ? { id: a.id_ambiente, nombre: a.nombre, tipo: a.tipo, capacidad: a.capacidad ?? '', conservacion: a.conservacion, observaciones: a.observaciones ?? '' }
-    : { id: null, nombre: '', tipo: null, capacidad: '', conservacion: null, observaciones: '' });
+  Object.assign(formAmbiente, a ? { id: a.id_ambiente, nombre: a.nombre, tipo: a.tipo, capacidad: a.capacidad ?? '', conservacion: a.conservacion, observaciones: a.observaciones ?? '', id_grupo: a.id_grupo ?? null }
+    : { id: null, nombre: '', tipo: null, capacidad: '', conservacion: null, observaciones: '', id_grupo: null });
   dialogoAmbiente.value = true;
 };
 const guardarAmbiente = () => ejecutarGuardado(async () => {

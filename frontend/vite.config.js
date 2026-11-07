@@ -33,8 +33,9 @@ export default defineConfig({
     }),
   ],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  // Se pueden cambiar para correr junto a otros proyectos que ocupan los mismos puertos.
   server: {
-    port: 5173,
-    proxy: { '/api': 'http://localhost:5000' },
+    port: Number(process.env.VITE_PORT ?? 5173),
+    proxy: { '/api': process.env.VITE_API_PROXY ?? 'http://localhost:5000' },
   },
 });
