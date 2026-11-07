@@ -840,6 +840,107 @@ describe('grupos parroquiales', () => {
   });
 });
 
+describe('página parroquial', () => {
+  let admin, p, parroco, secretaria, cuenta;
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  const anonimo = async () => { await c.query('RESET ROLE'); await c.query('SET LOCAL ROLE pc_app'); };
+  const publica = async (slug) => { await anonimo(); return (await q('SELECT web.f_pagina_publica($1) d', [slug]))[0].d; };
+  const pagina = async () => (await q('SELECT web.f_pagina() d'))[0].d;
+  const guardar = (d) => llamar('web.p_gestion_pagina', { transaccion: 'EDITAR_PAGINA', slug: 'san-jose-web', id_paleta: null, sol_dias_min: 7, sol_dias_max: 365, ...d });
+  const enviar = async (slug, d) => { await anonimo(); return (await q('SELECT web.f_enviar_solicitud($1, $2, null) r', [slug, d]))[0].r; };
+
+  beforeEach(async () => {
+    admin = await usuario('admin.web@prueba.bo', 'SUPERADMIN');
+    p = await crearParroquia(admin, 'Parroquia San José', 'parroco.web@prueba.bo');
+    parroco = await idPorCorreo('parroco.web@prueba.bo');
+    secretaria = await usuario('secre.web@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', p);
+    await comoDueno();
+    [{ id_cuenta: cuenta }] = await q(`INSERT INTO contabilidad.cuentas (id_parroquia, tipo, nombre, banco, numero, saldo_inicial, fecha_saldo, estado, transaccion)
+      VALUES ($1, (SELECT id FROM parametricas.f_clasificador('TIPO_CUENTA') WHERE codigo = 'BANCO'), 'Cuenta parroquial', 'Banco Unión', '100200', 0, date_trunc('month', current_date), 'ACTIVA', 'CREAR_CUENTA')
+      RETURNING id_cuenta`, [p]);
+  });
+
+  it('propone la dirección, guarda la página y muestra la ficha completa con el módulo', async () => {
+    await comoDueno();
+    const [{ slug }] = await q('SELECT slug FROM web.paginas WHERE id_parroquia = $1', [p]);
+    assert.match(slug, /^san-jose(-\d+)?$/, 'propone el nombre corto sin "parroquia" ni tildes');
+    await comoApp(parroco, p);
+    const paleta = (await pagina()).paletas[1].id;
+    const fb = await id('RED_SOCIAL', 'FACEBOOK');
+    assert.match((await guardar({ slug: 'San José' })).notificacion, /minúsculas/);
+    assert.match((await guardar({ id_paleta: paleta, redes: [{ tipo: fb, url: 'https://instagram.com/x' }] })).notificacion, /debe ser de facebook\.com/);
+    assert.match((await guardar({ id_paleta: paleta, sol_dias_min: 30, sol_dias_max: 10 })).notificacion, /mayor que el mínimo/);
+    assert.match((await guardar({ id_paleta: paleta, donaciones: [cuenta] })).notificacion, /no tiene QR/);
+    await q(`SELECT contabilidad.f_asociar_qr($1, 'qr.png', 'image/png')`, [cuenta]);
+    const r = await guardar({ id_paleta: paleta, presentacion: 'Bienvenidos', solicitudes: true, sol_dias_min: 10, sol_dias_max: 60, donaciones: [cuenta],
+      redes: [{ tipo: fb, url: 'https://www.facebook.com/sanjose' }], oficina: [{ dia: await id('DIA_SEMANA', 'LUNES'), desde: '09:00', hasta: '12:00' }] });
+    assert.equal(r.correcto, true, r.notificacion);
+
+    const w = await publica('san-jose-web');
+    assert.equal(w.completa, true);
+    assert.equal(w.presentacion, 'Bienvenidos');
+    assert.ok(w.paleta.oscuro.acento && w.paleta.claro.acento, 'trae la paleta');
+    assert.deepEqual(w.donaciones.map((x) => x.banco), ['Banco Unión']);
+    assert.equal(w.redes[0].url, 'https://www.facebook.com/sanjose');
+    assert.equal(w.oficina[0].desde, '09:00');
+    assert.equal(w.solicitudes.desde, dia(10));
+    assert.equal((await q('SELECT count(*)::int n FROM web.f_qr_publico($1, $2)', ['san-jose-web', cuenta]))[0].n, 1, 'el QR de la donación es público');
+
+    await comoApp(secretaria, p);
+    assert.equal((await guardar({ id_paleta: paleta })).correcto, false, 'la secretaría no edita la página');
+
+    // Sin el módulo queda la ficha básica.
+    await comoDueno();
+    await q(`UPDATE empresa.suscripciones SET modulos = '{}' WHERE id_suscripcion = (SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1)`, [p]);
+    const basica = await publica('san-jose-web');
+    assert.equal(basica.completa, false);
+    assert.equal(basica.presentacion, null);
+    assert.deepEqual([basica.donaciones, basica.redes, basica.solicitudes], [[], [], null]);
+    assert.equal(basica.templos.length >= 0, true);
+    assert.equal((await enviar('san-jose-web', { nombre: 'Ana Pérez' })).correcto, false, 'sin el módulo no recibe solicitudes');
+  });
+
+  it('publica avisos entre sus fechas y recibe solicitudes con el nombre cifrado', async () => {
+    await comoApp(parroco, p);
+    assert.equal((await guardar({ id_paleta: (await pagina()).paletas[0].id, solicitudes: true, sol_dias_min: 7, sol_dias_max: 30 })).correcto, true);
+    await comoApp(secretaria, p);
+    const aviso = (d) => llamar('web.p_gestion_aviso', { transaccion: 'CREAR_AVISO', titulo: 'Misa de fiesta', texto: 'Los esperamos', ...d });
+    assert.match((await aviso({ desde: dia(0) })).notificacion, /desde y hasta/, 'las dos fechas son obligatorias');
+    assert.match((await aviso({ desde: dia(-1), hasta: dia(3) })).notificacion, /fecha pasada/);
+    assert.match((await aviso({ desde: dia(5), hasta: dia(2) })).notificacion, /anterior a la de inicio/);
+    const hoy = await aviso({ desde: dia(0), hasta: dia(7) });
+    assert.equal(hoy.correcto, true, hoy.notificacion);
+    assert.match((await aviso({ desde: dia(3), hasta: dia(9), titulo: 'Retiro' })).notificacion, /se muestra desde/);
+    assert.deepEqual((await publica('san-jose-web')).avisos.map((a) => a.titulo), ['Misa de fiesta'], 'el aviso futuro todavía no se ve');
+    await comoApp(secretaria, p);
+    assert.equal((await llamar('web.p_gestion_aviso', { transaccion: 'RETIRAR_AVISO', id: hoy.datoadicional })).correcto, true);
+    assert.deepEqual((await publica('san-jose-web')).avisos, []);
+
+    const bautismo = await id('TIPO_SACRAMENTO', 'BAUTISMO');
+    const base = { nombre: 'Ana  Pérez', telefono: '71234567', correo: 'ana@correo.bo', sacramento: bautismo, fecha_deseada: dia(10) };
+    assert.match((await enviar('san-jose-web', { ...base, fecha_deseada: dia(3) })).mensaje, /entre el/);
+    assert.match((await enviar('san-jose-web', { ...base, telefono: '0123' })).mensaje, /teléfono/);
+    assert.match((await enviar('san-jose-web', { ...base, sacramento: await id('TIPO_SACRAMENTO', 'UNCION_ENFERMOS') })).mensaje, /sacramento/);
+    await c.query(`SELECT set_config('pc.clave_maestra', $1, true)`, [MAESTRA]);
+    const ok = await enviar('san-jose-web', base);
+    assert.equal(ok.correcto, true, ok.mensaje);
+    assert.equal(ok.aviso.sacramento, 'Bautismo');
+    await comoDueno();
+    const [{ cif }] = await q('SELECT nombre_cif::text cif FROM web.solicitudes WHERE id_solicitud = $1', [ok.aviso.id]);
+    assert.ok(!cif.includes('Ana'), 'el nombre se guarda cifrado');
+
+    await comoApp(secretaria, p);
+    const [s] = (await pagina()).solicitudes;
+    assert.equal(s.nombre, 'Ana Pérez');
+    assert.equal((await q('SELECT web.f_contar_solicitudes() n'))[0].n, 1);
+    assert.match((await llamar('web.p_gestion_solicitud', { transaccion: 'DESCARTAR_SOLICITUD', id: s.id })).notificacion, /motivo/);
+    assert.equal((await llamar('web.p_gestion_solicitud', { transaccion: 'ATENDER_SOLICITUD', id: s.id, nota: 'Se la llamó' })).correcto, true);
+    assert.equal((await llamar('web.p_gestion_solicitud', { transaccion: 'ATENDER_SOLICITUD', id: s.id })).correcto, false, 'ya fue atendida');
+  });
+});
+
 describe('calendario y plan pastoral', () => {
   let admin, p, parroco, coordinador, otro, templo, clero, objetivo, coro;
   const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;

@@ -81,6 +81,7 @@
       </div>
       <PcPersonaPicker v-model="form.id_persona" etiqueta="Persona responsable (opcional)" :nombre-inicial="form.persona || null" />
       <PcTextarea v-model="form.descripcion" etiqueta="Descripción" :largo="1000" />
+      <label v-if="parametros.web" class="flex min-h-11 items-center gap-3 text-sm"><input v-model="form.publica" type="checkbox" class="size-5 accent-acento" />Publicar en la página web de la parroquia</label>
     </form>
     <template #pie>
       <PcBotonLimpiar class="sm:mr-auto" @click="limpiarActividad" />
@@ -117,7 +118,7 @@ import { useToasts } from '@/stores/toasts';
 
 const ESTADOS = { PLANIFICADA: { texto: 'Planificada', tono: 'alerta' }, REALIZADA: { texto: 'Realizada', tono: 'exito' }, CANCELADA: { texto: 'Cancelada', tono: 'neutro' } };
 const VACIO = { id: null, id_objetivo: null, titulo: '', fecha: '', hora: '', duracion_min: '60', donde: 'TEMPLO', id_templo: null, id_ambiente: null, lugar: '',
-  id_grupo: null, id_clero: null, id_persona: null, persona: '', descripcion: '' };
+  id_grupo: null, id_clero: null, id_persona: null, persona: '', descripcion: '', publica: false };
 
 const route = useRoute();
 const toasts = useToasts();
@@ -168,7 +169,7 @@ const abrirActividad = (a, o) => {
   Object.assign(form, VACIO, a ? {
     id: a.id, id_objetivo: o.id, titulo: a.titulo, fecha: String(a.fecha).slice(0, 10), hora: a.hora, duracion_min: String(a.duracion_min),
     donde: a.id_templo ? 'TEMPLO' : a.id_ambiente ? 'AMBIENTE' : 'OTRO', id_templo: a.id_templo, id_ambiente: a.id_ambiente, lugar: a.lugar ?? '',
-    id_grupo: a.id_grupo, id_clero: a.id_clero, id_persona: a.id_persona, persona: a.persona ?? '', descripcion: a.descripcion ?? '',
+    id_grupo: a.id_grupo, id_clero: a.id_clero, id_persona: a.id_persona, persona: a.persona ?? '', descripcion: a.descripcion ?? '', publica: Boolean(a.publica),
   } : { id_objetivo: objetivosActivos.value.length === 1 ? objetivosActivos.value[0].id : null });
   dialogoActividad.value = true;
 };

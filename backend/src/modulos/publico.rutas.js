@@ -5,7 +5,8 @@ import express, { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
-import { avisarSolicitud } from '../utils/correo.js';
+import { leerArchivo } from '../utils/archivos.js';
+import { avisarSolicitud, avisarSolicitudSacramento } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 
 export const rutas = Router();
@@ -50,6 +51,46 @@ rutas.get('/privacidad', async (_req, res) => {
   if (!rows[0].datos) throw new ErrorApi(404, 'La política de privacidad todavía no está publicada');
   res.set('Cache-Control', 'public, max-age=300');
   res.json(rows[0].datos);
+});
+
+// ---------------------------------------------------------------- página de cada parroquia
+const slug = (v) => String(v ?? '').toLowerCase().slice(0, 60);
+
+rutas.get('/p/:slug', async (req, res) => {
+  const { rows } = await pool.query('SELECT web.f_pagina_publica($1) AS datos', [slug(req.params.slug)]);
+  if (!rows[0].datos) throw new ErrorApi(404, 'No encontramos la página de esta parroquia');
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json(rows[0].datos);
+});
+
+rutas.get('/p/:slug/qr/:id', async (req, res) => {
+  const { rows: [f] } = await pool.query('SELECT * FROM web.f_qr_publico($1, $2)', [slug(req.params.slug), Number(req.params.id) || 0]);
+  if (!f) throw new ErrorApi(404, 'No encontramos el QR');
+  const bytes = await leerArchivo(['contabilidad', f.id_parroquia, 'qr'], f.archivo);
+  res.set({ 'Content-Type': f.tipo, 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' });
+  res.send(bytes);
+});
+
+const limiteSacramento = limite(5, 'Recibimos varias solicitudes desde esta conexión. Intente más tarde.');
+rutas.post('/p/:slug/solicitud', limiteSacramento, async (req, res) => {
+  if (req.body?.sitio_web) return res.json({ mensaje: 'Recibimos su solicitud. La parroquia se comunicará con usted.' });
+  // El nombre se cifra con la clave de la parroquia: la clave maestra se fija sólo para esta transacción.
+  const cliente = await pool.connect();
+  let r;
+  try {
+    await cliente.query('BEGIN');
+    await cliente.query(`SELECT set_config('pc.clave_maestra', $1, true)`, [env.claveMaestra]);
+    ({ rows: [{ r }] } = await cliente.query('SELECT web.f_enviar_solicitud($1, $2, $3) AS r', [slug(req.params.slug), req.body ?? {}, req.ip ?? null]));
+    await cliente.query('COMMIT');
+  } catch (e) {
+    await cliente.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    cliente.release();
+  }
+  if (!r.correcto) throw new ErrorApi(400, r.mensaje);
+  if (r.aviso.correo_parroquia) avisarSolicitudSacramento(r.aviso).catch((e) => console.error('Aviso de solicitud de sacramento:', e.message));
+  res.json({ mensaje: r.mensaje });
 });
 
 rutas.get('/diocesis', async (req, res) => {

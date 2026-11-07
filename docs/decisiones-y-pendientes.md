@@ -471,7 +471,7 @@ figuraba en el sitio) y "Personal".
   futuros y deja los ambientes.
 - Catequesis: al elegir responsables de un grupo de curso aparecen primero, marcados, los miembros con usuario de un
   grupo de catequistas. Los grupos de curso siguen aparte.
-- Publicar actividades de los grupos en la página pública queda para el módulo de página parroquial.
+- Las actividades de los grupos se publican en la página parroquial marcando la actividad del plan pastoral como pública.
 - Para desarrollar junto a otros proyectos: `PORT` (backend), `VITE_PORT` y `VITE_API_PROXY` (frontend).
 
 ### Calendario y plan pastoral (3.9)
@@ -521,3 +521,32 @@ figuraba en el sitio) y "Personal".
 - Nuevo parámetro `EMPRESA_CORREO` (tipo CORREO, se valida al guardarlo en *Configuración*).
 - Pendiente: completar en *Configuración* la razón social (hoy dice "Párroco Control", mientras el pie del portal
   dice PyM Systems), el domicilio y el correo; y, si se quiere, una página de condiciones de uso.
+
+## Página web parroquial (Fase 9, 3.10)
+
+- Cada parroquia tiene su página en el portal: `/p/<nombre-corto>`. El sistema propone el nombre corto a partir del
+  nombre de la parroquia (sin "Parroquia", sin tildes) y la parroquia lo cambia si está libre. El dominio propio queda
+  para más adelante (cada uno exige configurar nginx y el certificado en el servidor).
+- Ficha básica gratis para todas: nombre, arquidiócesis, dirección, teléfono, correo, templos y horarios de misa,
+  tomados de lo que ya está en el sistema. Con el módulo adicional *Página web parroquial* (ya figuraba en el sitio,
+  ahora disponible) se agregan:
+  - Colores: la parroquia elige una paleta del clasificador `PALETA_WEB`, que trae los colores para el modo oscuro y
+    el claro; la empresa puede agregar paletas.
+  - Presentación, redes sociales (clasificador `RED_SOCIAL`; la dirección debe ser del sitio de esa red) y horario de
+    oficina.
+  - Avisos: quien los crea fija siempre la fecha de inicio y la de fin. El inicio no puede ser pasado y el fin no
+    puede ser anterior al inicio; se muestran sólo entre esas fechas y se pueden retirar.
+  - Donaciones: se eligen hasta 5 cuentas de banco de Contabilidad que tengan QR. Toda cuenta de banco de Contabilidad
+    puede tener ahora su imagen de QR (*Contabilidad › Cuentas*).
+  - Actividades del plan pastoral marcadas como públicas, de hoy a 60 días.
+  - Solicitudes de bautismo, primera comunión, confirmación y matrimonio (atributo `solicitud_web` del tipo de
+    sacramento). Cada parroquia configura el rango de la fecha deseada en días desde hoy (por defecto de 7 a 365; el
+    mínimo puede ser de 0 a 365 y el máximo hasta 730). El nombre se guarda cifrado con la clave de la parroquia y
+    entra en la rotación de claves; se pide celular válido y correo opcional válido. Llega un correo a la parroquia
+    si tiene correo cargado. La secretaría las atiende (con nota) o las descarta (con motivo).
+- Permisos: el párroco y el administrador editan la página (rol `WEB_GESTION`); la secretaría, junto con ellos,
+  publica avisos y atiende solicitudes (rol `WEB_AVISOS`). Menú *Mi parroquia › Página web* y acceso directo con las
+  solicitudes por atender.
+- El enlace *Ingresar* de la página lleva al sistema.
+- Pendiente: publicar una versión nueva de la política de privacidad que mencione las solicitudes de sacramento
+  enviadas desde las páginas parroquiales.

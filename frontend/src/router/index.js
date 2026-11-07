@@ -5,6 +5,7 @@ const routes = [
   { path: '/', component: () => import('@/pages/PortalPage.vue'), meta: { publica: true } },
   { path: '/login', component: () => import('@/pages/LoginPage.vue'), meta: { publica: true } },
   { path: '/privacidad', component: () => import('@/pages/PrivacidadPage.vue'), meta: { publica: true } },
+  { path: '/p/:slug', component: () => import('@/pages/ParroquiaPublicaPage.vue'), meta: { publica: true } },
   { path: '/cambiar-password', component: () => import('@/pages/CambiarPasswordPage.vue') },
   { path: '/elegir-parroquia', component: () => import('@/pages/ElegirParroquiaPage.vue') },
   {
@@ -30,6 +31,7 @@ const routes = [
       { path: 'misas/horarios', component: () => import('@/pages/misas/HorariosPage.vue'), meta: { parroquia: true } },
       { path: 'agenda', component: () => import('@/pages/misas/AgendaPage.vue'), meta: { parroquia: true } },
       { path: 'parroquia/templos', component: () => import('@/pages/parroquia/TemplosPage.vue'), meta: { parroquia: true } },
+      { path: 'parroquia/pagina', component: () => import('@/pages/parroquia/PaginaWebPage.vue'), meta: { parroquia: true } },
       { path: 'cobros', component: () => import('@/pages/cobros/CobrosPage.vue'), meta: { parroquia: true } },
       { path: 'cobros/ajustes', component: () => import('@/pages/cobros/AjustesPage.vue'), meta: { parroquia: true } },
       { path: 'cobros/talonarios', component: () => import('@/pages/cobros/TalonariosPage.vue'), meta: { parroquia: true } },

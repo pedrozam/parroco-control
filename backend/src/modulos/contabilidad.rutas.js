@@ -6,6 +6,7 @@ import { env } from '../config/env.js';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
 import { arqueoPdf } from '../utils/arqueoPdf.js';
+import { borrarArchivo, carpeta, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
 import { comprobantePdf } from '../utils/comprobantePdf.js';
 import { enviarCodigo } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
@@ -42,6 +43,25 @@ rutas.get('/parametros', async (req, res) => {
 
 listar('/cuentas', 'SELECT * FROM contabilidad.f_cuentas_visibles()');
 gestion('/cuentas', 'contabilidad.p_gestion_cuenta');
+
+// QR de una cuenta de banco (lo usa también la página web para las donaciones).
+rutas.get('/cuentas/:id/qr', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM contabilidad.f_qr_cuenta($1)', [Number(req.params.id) || 0]));
+  if (!f) throw new ErrorApi(404, 'La cuenta no tiene QR');
+  enviarArchivo(res, await leerArchivo(['contabilidad', req.ctx.idParroquia, 'qr'], f.archivo), f.tipo, `qr.${f.archivo.split('.').pop()}`);
+});
+
+rutas.post('/cuentas/:id/qr', express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
+  const a = await guardarArchivo(req.body, ['png', 'jpg'], ['contabilidad', req.ctx.idParroquia, 'qr']);
+  try {
+    const [{ antes }] = await enContexto(req.ctx, (c) => filas(c, 'SELECT contabilidad.f_asociar_qr($1, $2, $3) AS antes', [Number(req.params.id) || 0, a.nombre, a.tipo]));
+    if (antes) await borrarArchivo(carpeta('contabilidad', req.ctx.idParroquia, 'qr', antes));
+  } catch (e) {
+    await borrarArchivo(a.ruta);
+    throw e.code === 'P0001' ? new ErrorApi(400, e.message) : e;
+  }
+  res.json({ mensaje: 'QR guardado' });
+});
 listar('/responsables', 'SELECT * FROM contabilidad.f_responsables()');
 listar('/categorias', 'SELECT * FROM contabilidad.f_categorias()');
 listar('/centros', 'SELECT * FROM contabilidad.f_centros()');

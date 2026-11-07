@@ -11,8 +11,17 @@
     <template #inicial="{ fila }">Bs {{ bs(fila.saldo_inicial) }}<span class="block text-xs text-suave">al {{ dmy(fila.fecha_saldo) }}</span></template>
     <template #saldo="{ fila }"><span class="font-semibold">Bs {{ bs(fila.saldo) }}</span></template>
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
-    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" /></template>
+    <template #acciones="{ fila }">
+      <div class="flex flex-wrap justify-end gap-2">
+        <template v-if="fila.tipo_codigo === 'BANCO'">
+          <PcBoton v-if="fila.tiene_qr" variante="secundario" icono="qr_code_2" @click="verQr(fila)">Ver QR</PcBoton>
+          <PcBoton variante="secundario" icono="upload" @click="elegirQr(fila)">{{ fila.tiene_qr ? 'Cambiar QR' : 'Subir QR' }}</PcBoton>
+        </template>
+        <PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" />
+      </div>
+    </template>
   </PcTable>
+  <input ref="entradaQr" type="file" accept=".png,.jpg,.jpeg" class="sr-only" aria-label="Imagen del QR" @change="subirQr" />
 
   <PcDialog v-model="dialogo" :titulo="form.id_cuenta ? 'Editar cuenta' : 'Nueva cuenta'" ancho="amplio" formulario>
     <form id="form-cuenta" class="space-y-4" @submit.prevent="guardar">
@@ -38,7 +47,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
-import { api } from '@/services/api';
+import { abrirArchivo, api, subirArchivo } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
@@ -59,6 +68,8 @@ const responsables = ref([]);
 const parametros = ref({});
 const dialogo = ref(false);
 const codigo = ref(null);
+const entradaQr = ref(null);
+const conQr = ref(null);
 const form = reactive({});
 
 const bs = (v) => Number(v ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -99,6 +110,19 @@ const enviar = (datos) => ejecutarGuardado(async () => {
   const { mensaje } = await api.post('/contabilidad/cuentas', datos);
   toasts.exito(mensaje);
   dialogo.value = false;
+  await consultar();
+});
+
+// QR de las cuentas de banco: lo muestra la página web de la parroquia para las donaciones.
+const verQr = (f) => ejecutar(() => abrirArchivo(`/contabilidad/cuentas/${f.id}/qr`));
+const elegirQr = (f) => { conQr.value = f; entradaQr.value.click(); };
+const subirQr = (e) => ejecutarGuardado(async () => {
+  const a = e.target.files?.[0];
+  e.target.value = '';
+  if (!a) return;
+  if (a.size > 5 * 1024 * 1024) { toasts.error('La imagen no puede pasar de 5 MB'); return; }
+  const { mensaje } = await subirArchivo(`/contabilidad/cuentas/${conQr.value.id}/qr`, a, { tipo: 'application/octet-stream' });
+  toasts.exito(mensaje);
   await consultar();
 });
 

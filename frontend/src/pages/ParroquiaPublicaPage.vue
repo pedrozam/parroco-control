@@ -1,0 +1,216 @@
+<template>
+  <div class="min-h-dvh overflow-x-clip" :style="colores">
+    <header class="sticky top-0 z-30 border-b border-borde bg-fondo/85 pt-[env(safe-area-inset-top)] backdrop-blur">
+      <div class="mx-auto flex min-h-16 max-w-5xl items-center gap-2 px-4 sm:px-6">
+        <a href="#inicio" class="mr-auto min-w-0 truncate font-titulo text-lg font-semibold">{{ p?.nombre ?? 'Parroquia' }}</a>
+        <PcThemeToggle />
+        <RouterLink to="/login" class="inline-flex min-h-11 items-center rounded-xl border border-borde px-3 text-sm font-semibold transition hover:bg-hover">Ingresar</RouterLink>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-5xl px-4 pb-16 sm:px-6">
+      <PcSkeleton v-if="cargando" class="mt-8 h-96" />
+      <PcEmptyState v-else-if="!p" icono="church" titulo="No encontramos esta parroquia" class="mt-16">
+        <RouterLink to="/" class="font-semibold text-acento">Ir a Párroco Control</RouterLink>
+      </PcEmptyState>
+
+      <template v-else>
+        <section id="inicio" class="py-10 sm:py-14">
+          <p v-if="p.diocesis" class="text-sm font-semibold tracking-wide text-acento uppercase">{{ p.diocesis }}</p>
+          <h1 class="mt-2 font-titulo text-4xl leading-tight font-semibold sm:text-5xl">{{ p.nombre }}</h1>
+          <p v-if="p.presentacion" class="mt-4 max-w-2xl text-lg whitespace-pre-line text-suave">{{ p.presentacion }}</p>
+          <div class="mt-6 flex flex-wrap gap-2">
+            <a v-if="p.misas.length" href="#misas" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-acento px-4 text-sm font-semibold text-sobre-acento transition hover:bg-acento-fuerte">
+              <PcIcono nombre="schedule" :tamano="18" />Horarios de misa</a>
+            <PcBoton v-if="p.solicitudes" variante="secundario" icono="edit_calendar" @click="abrirSolicitud">Pedir un sacramento</PcBoton>
+            <a v-if="p.donaciones.length" href="#donar" class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde px-4 text-sm font-semibold transition hover:bg-hover">
+              <PcIcono nombre="volunteer_activism" :tamano="18" />Donar</a>
+          </div>
+        </section>
+
+        <section v-if="p.avisos.length" class="mb-10" aria-labelledby="t-avisos">
+          <h2 id="t-avisos" class="mb-4 font-titulo text-2xl font-semibold">Avisos parroquiales</h2>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <article v-for="a in p.avisos" :key="a.id" class="rounded-2xl border border-borde bg-superficie p-4">
+              <h3 class="font-semibold">{{ a.titulo }}</h3>
+              <p class="mt-2 text-sm whitespace-pre-line text-suave">{{ a.texto }}</p>
+            </article>
+          </div>
+        </section>
+
+        <div class="grid gap-10 lg:grid-cols-2">
+          <section id="misas" aria-labelledby="t-misas">
+            <h2 id="t-misas" class="mb-4 font-titulo text-2xl font-semibold">Horarios de misa</h2>
+            <p v-if="!p.misas.length" class="text-suave">La parroquia todavía no publicó sus horarios.</p>
+            <dl v-else class="divide-y divide-borde rounded-2xl border border-borde bg-superficie">
+              <div v-for="d in misasPorDia" :key="d.dia" class="grid grid-cols-[6.5rem_1fr] gap-3 px-4 py-3 text-sm">
+                <dt class="font-semibold">{{ d.dia }}</dt>
+                <dd class="space-y-1">
+                  <p v-for="(m, i) in d.misas" :key="i"><span class="font-medium tabular-nums">{{ m.hora }}</span>
+                    <span class="text-suave"> · {{ m.templo }}{{ m.descripcion ? ` · ${m.descripcion}` : '' }}</span></p>
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <section aria-labelledby="t-contacto">
+            <h2 id="t-contacto" class="mb-4 font-titulo text-2xl font-semibold">Dónde estamos</h2>
+            <p v-if="!p.templos.length && !p.direccion && !p.telefono && !p.correo" class="text-suave">La parroquia todavía no publicó su dirección.</p>
+            <ul class="space-y-3">
+              <li v-for="t in p.templos" :key="t.id" class="rounded-2xl border border-borde bg-superficie p-4 text-sm">
+                <p class="font-semibold">{{ t.nombre }}</p>
+                <p v-if="t.direccion" class="text-suave">{{ t.direccion }}</p>
+                <a v-if="t.mapa_url" :href="t.mapa_url" target="_blank" rel="noopener noreferrer" class="mt-1 inline-flex min-h-11 items-center gap-1 text-acento">
+                  <PcIcono nombre="map" :tamano="18" />Ver en el mapa</a>
+              </li>
+            </ul>
+            <div class="mt-4 space-y-2 text-sm">
+              <p v-if="p.direccion" class="flex gap-2"><PcIcono nombre="location_on" :tamano="20" class="text-suave" />{{ p.direccion }}</p>
+              <p v-if="p.telefono" class="flex gap-2"><PcIcono nombre="call" :tamano="20" class="text-suave" /><a :href="`tel:${p.telefono}`" class="text-acento">{{ p.telefono }}</a></p>
+              <p v-if="p.correo" class="flex gap-2"><PcIcono nombre="mail" :tamano="20" class="text-suave" /><a :href="`mailto:${p.correo}`" class="break-all text-acento">{{ p.correo }}</a></p>
+            </div>
+            <template v-if="p.oficina.length">
+              <h3 class="mt-5 mb-2 font-semibold">Horario de oficina</h3>
+              <ul class="space-y-1 text-sm text-suave">
+                <li v-for="(o, i) in p.oficina" :key="i"><span class="text-texto">{{ o.dia }}</span> · {{ o.desde }} a {{ o.hasta }}</li>
+              </ul>
+            </template>
+            <div v-if="p.redes.length" class="mt-5 flex flex-wrap gap-2">
+              <a v-for="r in p.redes" :key="r.codigo" :href="r.url" target="_blank" rel="noopener noreferrer"
+                 class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde px-3 text-sm font-medium transition hover:bg-hover">
+                <PcIcono :nombre="ICONOS_RED[r.codigo] ?? 'link'" :tamano="18" />{{ r.nombre }}</a>
+            </div>
+          </section>
+        </div>
+
+        <section v-if="p.actividades.length" class="mt-12" aria-labelledby="t-actividades">
+          <h2 id="t-actividades" class="mb-4 font-titulo text-2xl font-semibold">Próximas actividades</h2>
+          <ul class="grid gap-3 sm:grid-cols-2">
+            <li v-for="a in p.actividades" :key="a.id" class="flex gap-4 rounded-2xl border border-borde bg-superficie p-4">
+              <span class="flex size-14 shrink-0 flex-col items-center justify-center rounded-xl bg-acento/15 text-acento">
+                <span class="text-xl leading-none font-semibold">{{ Number(String(a.fecha).slice(8, 10)) }}</span>
+                <span class="text-xs uppercase">{{ mes(a.fecha) }}</span>
+              </span>
+              <div class="min-w-0 text-sm">
+                <p class="font-semibold">{{ a.titulo }}</p>
+                <p class="text-suave">{{ a.hora }} · {{ a.donde }}{{ a.grupo ? ` · ${a.grupo}` : '' }}</p>
+                <p v-if="a.descripcion" class="mt-1 text-suave">{{ a.descripcion }}</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <section v-if="p.donaciones.length" id="donar" class="mt-12" aria-labelledby="t-donar">
+          <h2 id="t-donar" class="mb-1 font-titulo text-2xl font-semibold">Donaciones</h2>
+          <p class="mb-4 text-suave">Su aporte voluntario sostiene la vida de la parroquia. Escanee el QR desde la aplicación de su banco.</p>
+          <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <li v-for="c in p.donaciones" :key="c.id" class="rounded-2xl border border-borde bg-superficie p-4 text-center">
+              <img :src="`/api/publico/p/${p.slug}/qr/${c.id}`" :alt="`QR de la cuenta ${c.nombre}`" loading="lazy" class="mx-auto aspect-square w-full max-w-60 rounded-xl bg-white object-contain p-2" />
+              <p class="mt-3 font-semibold">{{ c.nombre }}</p>
+              <p class="text-sm text-suave">{{ c.banco }}<template v-if="c.numero"> · {{ c.numero }}</template></p>
+            </li>
+          </ul>
+        </section>
+
+        <section v-if="p.solicitudes" class="mt-12 rounded-2xl border border-borde bg-superficie p-5" aria-labelledby="t-sacramento">
+          <h2 id="t-sacramento" class="font-titulo text-2xl font-semibold">¿Quiere pedir un sacramento?</h2>
+          <p class="mt-1 text-suave">Déjenos sus datos y la parroquia se comunicará con usted para coordinar la fecha y los requisitos.</p>
+          <PcBoton class="mt-4" icono="edit_calendar" @click="abrirSolicitud">Pedir un sacramento</PcBoton>
+        </section>
+      </template>
+    </main>
+
+    <footer class="border-t border-borde py-6 text-sm text-suave">
+      <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
+        <span>Página hecha con <RouterLink to="/" class="font-medium text-acento">Párroco Control</RouterLink></span>
+        <RouterLink to="/privacidad" class="inline-flex min-h-11 items-center text-acento">Política de privacidad</RouterLink>
+      </div>
+    </footer>
+
+    <PcDialog v-model="dialogo" titulo="Pedir un sacramento" :descripcion="p?.nombre" formulario>
+      <form id="form-sacramento" class="space-y-4" @submit.prevent="enviar">
+        <PcInput v-model="form.nombre" etiqueta="Nombre completo" autocompletar="name" requerido />
+        <div class="grid gap-4 sm:grid-cols-2">
+          <PcInput v-model="form.telefono" etiqueta="Celular" tipo="tel" autocompletar="tel-national" requerido />
+          <PcInput v-model="form.correo" etiqueta="Correo (opcional)" tipo="email" autocompletar="email" />
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <PcSelect v-model="form.sacramento" etiqueta="Sacramento" :opciones="p?.solicitudes?.sacramentos ?? []" :buscable="false" requerido />
+          <PcFecha v-model="form.fecha_deseada" etiqueta="Fecha que desea" :minimo="p?.solicitudes?.desde" :maximo="p?.solicitudes?.hasta" requerido
+                   :ayuda="p?.solicitudes ? `Del ${dmy(p.solicitudes.desde)} al ${dmy(p.solicitudes.hasta)}` : null" />
+        </div>
+        <PcTextarea v-model="form.mensaje" etiqueta="Mensaje (opcional)" :largo="1000" ayuda="Por ejemplo, el nombre de quien recibirá el sacramento" />
+        <div class="hidden" aria-hidden="true"><input v-model="form.sitio_web" type="text" tabindex="-1" autocomplete="off" /></div>
+        <p class="text-xs text-suave">La parroquia usará estos datos sólo para responder su pedido. <RouterLink to="/privacidad" class="text-acento">Política de privacidad</RouterLink></p>
+      </form>
+      <template #pie>
+        <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
+        <PcBoton variante="secundario" @click="dialogo = false">Cancelar</PcBoton>
+        <PcBoton tipo="submit" form="form-sacramento" :cargando="enviando">Enviar</PcBoton>
+      </template>
+    </PcDialog>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute } from 'vue-router';
+import { api } from '@/services/api';
+import { useTema } from '@/composables/useTema';
+import { useToasts } from '@/stores/toasts';
+
+const ICONOS_RED = { FACEBOOK: 'thumb_up', INSTAGRAM: 'photo_camera', YOUTUBE: 'smart_display', TIKTOK: 'music_note', WHATSAPP: 'chat', SITIO: 'language' };
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const VACIO = { nombre: '', telefono: '', correo: '', sacramento: null, fecha_deseada: '', mensaje: '', sitio_web: '' };
+
+const route = useRoute();
+const toasts = useToasts();
+const { tema } = useTema();
+const p = ref(null);
+const cargando = ref(true);
+const dialogo = ref(false);
+const enviando = ref(false);
+const form = reactive({ ...VACIO });
+
+const dmy = (v) => String(v ?? '').slice(0, 10).split('-').reverse().join('/');
+const mes = (v) => MESES[Number(String(v).slice(5, 7)) - 1];
+
+// La paleta elegida por la parroquia reemplaza los colores de acento del sistema.
+const colores = computed(() => {
+  const c = p.value?.paleta?.[tema.value === 'claro' ? 'claro' : 'oscuro'];
+  return c ? { '--pc-acento': c.acento, '--pc-acento-fuerte': c.acento_fuerte, '--pc-sobre-acento': c.sobre_acento } : {};
+});
+const misasPorDia = computed(() => (p.value?.misas ?? []).reduce((lista, m) => {
+  const ultimo = lista.at(-1);
+  if (ultimo?.dia === m.dia) ultimo.misas.push(m);
+  else lista.push({ dia: m.dia, misas: [m] });
+  return lista;
+}, []));
+
+const limpiar = () => Object.assign(form, VACIO);
+const abrirSolicitud = () => { dialogo.value = true; };
+const enviar = async () => {
+  enviando.value = true;
+  try {
+    const { mensaje } = await api.post(`/publico/p/${route.params.slug}/solicitud`, { ...form });
+    toasts.exito(mensaje);
+    limpiar();
+    dialogo.value = false;
+  } catch (e) {
+    toasts.error(e.message);
+  } finally {
+    enviando.value = false;
+  }
+};
+
+onMounted(async () => {
+  try {
+    p.value = await api.get(`/publico/p/${encodeURIComponent(route.params.slug)}`);
+    document.title = p.value.nombre;
+  } catch {
+    p.value = null;
+  } finally {
+    cargando.value = false;
+  }
+});
+</script>

@@ -183,3 +183,14 @@ export const avisarInvitacion = (destino, i) =>
       <p><a style="color:#5fe0f5" href="${env.frontUrl}/colaboraciones">Responder la invitación</a></p>`),
     `La ${i.parroquia} le invita a colaborar${i.misa ? ` en la misa del ${i.misa}` : ''}. ${i.mensaje ?? ''} Responda en ${env.frontUrl}/colaboraciones`,
   );
+
+// Solicitud de sacramento enviada desde la página web de la parroquia.
+export const avisarSolicitudSacramento = (a) =>
+  enviar(
+    a.correo_parroquia,
+    `Solicitud de ${String(a.sacramento).toLowerCase()} desde la página: ${String(a.nombre).replace(/[\r\n]+/g, ' ')}`,
+    plantilla('Nueva solicitud desde la página web', `<p><b>${escapar(a.nombre)}</b> pide <b>${escapar(a.sacramento)}</b> para el ${escapar(a.fecha)}.</p>
+      <p>Teléfono: ${escapar(a.telefono)}${a.correo ? `<br>Correo: ${escapar(a.correo)}` : ''}</p>
+      ${a.mensaje ? `<p>${escapar(a.mensaje)}</p>` : ''}${enlace('/parroquia/pagina?ver=solicitudes', 'Ver las solicitudes')}`),
+    `${a.nombre} pide ${a.sacramento} para el ${a.fecha}. Teléfono: ${a.telefono} ${a.correo ?? ''}\n${a.mensaje ?? ''}\nVea las solicitudes en ${env.frontUrl}/parroquia/pagina?ver=solicitudes`,
+  );
