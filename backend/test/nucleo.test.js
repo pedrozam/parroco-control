@@ -941,6 +941,196 @@ describe('página parroquial', () => {
   });
 });
 
+describe('peregrinaciones', () => {
+  let admin, p, parroco, secretaria, mov, responsable, pais, peru, moneda, ci;
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  const anonimo = async () => { await c.query('RESET ROLE'); await c.query('SET LOCAL ROLE pc_app'); };
+  const falla = async (fn, re) => { await c.query('SAVEPOINT falla'); await assert.rejects(fn(), re); await c.query('ROLLBACK TO SAVEPOINT falla'); };
+  const viaje = (d) => llamar('peregrinaciones.p_gestion_viaje', { transaccion: 'CREAR_VIAJE', titulo: 'Peregrinación a Copacabana', objetivo: 'Visitar a la Virgen',
+    id_moneda: moneda, fecha_salida: dia(30), fecha_regreso: dia(34), publica: true, ...d });
+  const editar = (idv, parte, d) => llamar('peregrinaciones.p_gestion_viaje', { transaccion: 'EDITAR_VIAJE', id: idv, parte, ...d });
+  const detalle = async (v) => (await q('SELECT peregrinaciones.f_viaje($1) d', [v]))[0].d;
+  const persona = (d) => ({ nombres: 'Ana', primer_apellido: 'Mamani', segundo_apellido: 'Rojas', tipo_documento: ci, documento: '4455667', fecha_nacimiento: '1990-05-01',
+    celular: '71234567', correo: 'ana.mamani@correo.bo', ...d });
+  // Prepara un viaje abierto con un destino, una opción y una delegación de la parroquia p.
+  const abierto = async (d = {}) => {
+    const v = await viaje(d);
+    assert.equal(v.correcto, true, v.notificacion);
+    assert.equal((await editar(v.datoadicional, 'DESTINOS', { destinos: [{ id_pais: pais, id_territorio: 157, lugar: 'Santuario de Copacabana', llegada: dia(30), salida: dia(32) }] })).correcto, true);
+    assert.equal((await editar(v.datoadicional, 'OPCIONES', { opciones: [{ nombre: 'Habitación doble', precio: '1200' }] })).correcto, true);
+    assert.equal((await editar(v.datoadicional, 'DELEGACIONES', { delegaciones: [{ nombre: 'Parroquia Peregrina', id_parroquia_ref: p }, { nombre: 'Cochabamba' }] })).correcto, true);
+    assert.equal((await llamar('peregrinaciones.p_gestion_viaje', { transaccion: 'ABRIR_INSCRIPCIONES', id: v.datoadicional })).correcto, true);
+    return detalle(v.datoadicional);
+  };
+
+  beforeEach(async () => {
+    admin = await usuario('admin.pere@prueba.bo', 'SUPERADMIN');
+    p = await crearParroquia(admin, 'Parroquia Peregrina', 'parroco.pere@prueba.bo');
+    parroco = await idPorCorreo('parroco.pere@prueba.bo');
+    secretaria = await usuario('secre.pere@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', p);
+    await comoDueno();
+    [pais, peru, moneda, ci] = [await id('PAIS', 'BO'), await id('PAIS', 'PE'), await id('MONEDA', 'BOB'), await id('TIPO_DOCUMENTO', 'CI_NACIONAL')];
+    await comoApp(admin, null);
+    const m = await llamar('peregrinaciones.p_gestion_movimiento', { transaccion: 'CREAR_MOVIMIENTO', nombre: 'Renovación Carismática', id_territorio: 157,
+      correo: 'resp.mov@prueba.bo', nombres: 'Luis', apellidos: 'Vargas', password_hash: 'x' });
+    assert.equal(m.correcto, true, m.notificacion);
+    mov = m.datoadicional;
+    responsable = await idPorCorreo('resp.mov@prueba.bo');
+  });
+
+  it('un movimiento sólo ve peregrinaciones y asigna sus perfiles', async () => {
+    assert.equal(await comoApp(responsable, mov), true);
+    assert.deepEqual((await q(`SELECT empresa.f_modulo_habilitado('PEREGRINACIONES') a, empresa.f_modulo_habilitado('CAMPANAS') b, empresa.f_modulo_habilitado('SACRAMENTOS') s`))[0],
+      { a: true, b: false, s: false });
+    assert.deepEqual((await q('SELECT id FROM workflow.f_perfiles_asignables()')).map((x) => x.id), ['ORGANIZADOR']);
+    const rutas = (await q('SELECT ruta FROM workflow.f_menu_usuario() WHERE ruta IS NOT NULL')).map((x) => x.ruta);
+    assert.ok(rutas.includes('/peregrinaciones') && !rutas.includes('/sacramentos/libros'), rutas.join(','));
+    await comoApp(parroco, p);
+    assert.ok(!(await q('SELECT id FROM workflow.f_perfiles_asignables()')).some((x) => x.id === 'ORGANIZADOR'), 'una parroquia no asigna perfiles de movimiento');
+    assert.equal((await q(`SELECT empresa.f_modulo_habilitado('PEREGRINACIONES') a`))[0].a, true, 'toda parroquia tiene peregrinaciones');
+  });
+
+  it('arma un viaje con varios destinos y valida las fechas', async () => {
+    await comoApp(responsable, mov);
+    assert.match((await viaje({ fecha_regreso: dia(29) })).notificacion, /regreso no puede ser antes/);
+    const v = await viaje();
+    assert.equal(v.correcto, true, v.notificacion);
+    assert.match((await llamar('peregrinaciones.p_gestion_viaje', { transaccion: 'ABRIR_INSCRIPCIONES', id: v.datoadicional })).notificacion, /al menos un destino/);
+    assert.match((await editar(v.datoadicional, 'DESTINOS', { destinos: [{ id_pais: pais, lugar: 'Copacabana' }] })).notificacion, /municipio/);
+    assert.match((await editar(v.datoadicional, 'DESTINOS', { destinos: [{ id_pais: peru, lugar: 'Santuario' }] })).notificacion, /ciudad/);
+    assert.match((await editar(v.datoadicional, 'DESTINOS', { destinos: [{ id_pais: peru, ciudad: 'Lima', lugar: 'Santa Rosa', llegada: dia(40) }] })).notificacion, /entre la salida y el regreso/);
+    const dest = await editar(v.datoadicional, 'DESTINOS', { destinos: [
+      { id_pais: pais, id_territorio: 157, lugar: 'Copacabana', llegada: dia(30), salida: dia(31) },
+      { id_pais: peru, ciudad: 'Puno', lugar: 'Virgen de la Candelaria', llegada: dia(32), salida: dia(34) }] });
+    assert.equal(dest.correcto, true, dest.notificacion);
+    let d = await detalle(v.datoadicional);
+    assert.deepEqual(d.destinos.map((x) => [x.lugar, x.nacional]), [['Copacabana', true], ['Virgen de la Candelaria', false]]);
+    assert.match((await editar(v.datoadicional, 'ITINERARIO', { itinerario: [{ fecha: dia(35), titulo: 'Regreso' }] })).notificacion, /entre la salida y el regreso/);
+    assert.equal((await editar(v.datoadicional, 'ITINERARIO', { itinerario: [{ fecha: dia(30), titulo: 'Misa de envío', id_destino: d.destinos[0].id }, { fecha: dia(33), titulo: 'Procesión' }] })).correcto, true);
+    // Quitar un destino suelta el itinerario que lo usaba.
+    assert.equal((await editar(v.datoadicional, 'DESTINOS', { destinos: [{ id: d.destinos[1].id, id_pais: peru, ciudad: 'Puno', lugar: 'Virgen de la Candelaria' }] })).correcto, true);
+    d = await detalle(v.datoadicional);
+    assert.equal(d.destinos.length, 1);
+    assert.equal(d.itinerario[0].id_destino, null);
+    assert.match((await llamar('peregrinaciones.p_gestion_viaje', { transaccion: 'ABRIR_INSCRIPCIONES', id: v.datoadicional })).notificacion, /opción de precio/);
+    assert.equal((await editar(v.datoadicional, 'OPCIONES', { opciones: [{ nombre: 'Doble', precio: '1500' }] })).correcto, true);
+    assert.equal((await llamar('peregrinaciones.p_gestion_viaje', { transaccion: 'ABRIR_INSCRIPCIONES', id: v.datoadicional })).correcto, true);
+    d = await detalle(v.datoadicional);
+    assert.equal(d.estado, 'ABIERTA');
+    assert.equal(String(d.servicio.desde).slice(0, 10), new Date().toLocaleDateString('en-CA'), 'el servicio corre desde que se abren las inscripciones');
+    assert.match(d.equipo.map((x) => x.funcion).join(), /ORGANIZADOR/, 'quien crea queda como organizador');
+  });
+
+  it('inscribe desde la página, el coordinador acepta y la persona entra a los dos registros', async () => {
+    // La parroquia ya tiene a Ana registrada con su carnet: se reutiliza en vez de duplicarla.
+    await comoApp(parroco, p);
+    const fel = await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Ana', primer_apellido: 'Mamani', documentos: [{ tipo: ci, numero: '4455667' }] });
+    assert.equal(fel.correcto, true, fel.notificacion);
+    await comoApp(responsable, mov);
+    const v = await abierto();
+    const [delP, delC] = v.delegaciones;
+    const eq = await llamar('peregrinaciones.p_gestion_equipo', { transaccion: 'AGREGAR_EQUIPO', id_viaje: v.id, funcion: 'COORDINADOR', id_delegacion: delC.id,
+      correo: 'coord.cbba@prueba.bo', nombres: 'Rosa', apellidos: 'Flores', password_hash: 'x' });
+    assert.equal(eq.codigoresultado, 201, eq.notificacion);
+    const coord = await idPorCorreo('coord.cbba@prueba.bo');
+
+    await anonimo();
+    const pub = (await q('SELECT peregrinaciones.f_viaje_publico($1) d', [v.codigo.toLowerCase()]))[0].d;
+    assert.equal(pub.abierta, true);
+    assert.equal(pub.organiza, 'Renovación Carismática');
+    const pre = (d) => q('SELECT peregrinaciones.f_preinscribir($1, $2, null) r', [v.codigo, d]);
+    await falla(() => pre(persona({ id_opcion: v.opciones[0].id, id_delegacion: delP.id, correo: '' })), /correo/);
+    await falla(() => pre(persona({ id_opcion: v.opciones[0].id })), /delegación/);
+    await falla(() => pre(persona({ id_opcion: v.opciones[0].id, id_delegacion: delP.id, documento: '12' })), /Cédula/);
+    const r = (await pre(persona({ id_opcion: v.opciones[0].id, id_delegacion: delP.id, id_parroquia_origen: p })))[0].r;
+    assert.ok(r.codigo);
+    await falla(() => pre(persona({ id_opcion: v.opciones[0].id, id_delegacion: delP.id })), /Ya hay una inscripción/);
+    assert.deepEqual(r.avisar, ['resp.mov@prueba.bo'], 'avisa a los organizadores');
+
+    await comoDueno();
+    const [{ id_inscripcion: ins }] = await q('SELECT id_inscripcion FROM peregrinaciones.inscripciones WHERE codigo = $1', [r.codigo]);
+    // El coordinador de Cochabamba no ve ni acepta una inscripción de otra delegación.
+    await comoApp(coord, mov);
+    assert.equal((await detalle(v.id)).inscripciones.length, 0);
+    assert.equal((await llamar('peregrinaciones.p_gestion_inscripcion', { transaccion: 'ACEPTAR_INSCRIPCION', id: ins })).correcto, false);
+    await comoApp(responsable, mov);
+    assert.equal((await detalle(v.id)).inscripciones[0].nombre, 'Ana Mamani Rojas', 'el nombre de la preinscripción se descifra');
+    const ok = await llamar('peregrinaciones.p_gestion_inscripcion', { transaccion: 'ACEPTAR_INSCRIPCION', id: ins, password_hash: 'x' });
+    assert.equal(ok.codigoresultado, 201, ok.notificacion);
+
+    await comoDueno();
+    const [i] = await q('SELECT * FROM peregrinaciones.inscripciones WHERE id_inscripcion = $1', [ins]);
+    assert.equal(i.datos_cif, null, 'los datos cifrados de la preinscripción se descartan');
+    assert.equal(i.id_persona_origen, fel.datoadicional, 'reutiliza a la feligresa de su parroquia');
+    assert.equal((await q('SELECT id_parroquia FROM comun.personas WHERE id_persona = $1', [i.id_persona]))[0].id_parroquia, mov, 'también queda en el registro del movimiento');
+    assert.deepEqual((await q(`SELECT perfil FROM workflow.wf_perfiles_usuario WHERE id_usuario = $1 AND id_parroquia = $2 AND estado_wf = 'ACTIVO'`, [i.id_usuario, mov])).map((x) => x.perfil), ['PARTICIPANTE']);
+    await comoApp(i.id_usuario, mov);
+    const mis = (await q('SELECT peregrinaciones.f_mis_viajes() d'))[0].d;
+    assert.equal(mis[0].viaje.titulo, 'Peregrinación a Copacabana');
+    assert.equal(mis[0].delegacion, 'Parroquia Peregrina');
+    assert.equal((await q('SELECT peregrinaciones.f_viaje($1) d', [v.id]))[0].d, null, 'un participante no ve el manejo del viaje');
+
+    // El coordinador inscribe en su delegación a alguien sin correo: queda sin cuenta.
+    await comoApp(coord, mov);
+    const sin = await llamar('peregrinaciones.p_gestion_inscripcion', { transaccion: 'INSCRIBIR', id_viaje: v.id, id_delegacion: delC.id, id_opcion: v.opciones[0].id,
+      ...persona({ nombres: 'Pedro', documento: '7788990', correo: '' }) });
+    assert.equal(sin.correcto, true, sin.notificacion);
+    assert.match(sin.notificacion, /Sin correo/);
+    assert.equal((await llamar('peregrinaciones.p_gestion_inscripcion', { transaccion: 'INSCRIBIR', id_viaje: v.id, id_delegacion: delP.id, id_opcion: v.opciones[0].id,
+      ...persona({ documento: '1112223', correo: '' }) })).correcto, false, 'no inscribe en otra delegación');
+  });
+
+  it('calcula el cobro mensual con el mayor descuento y sin cobrar a quien ya paga en una parroquia', async () => {
+    await comoApp(responsable, mov);
+    const v = await abierto({ cupo: '200' });
+    await comoDueno();
+    // Simula un mes anterior de servicio con 120 participantes: 1 es secretaria de una parroquia y no se cobra.
+    const mes = dia(-40).slice(0, 7) + '-01';
+    await q(`UPDATE peregrinaciones.viajes SET servicio_desde = $2::date, servicio_hasta = $2::date + 400 WHERE id_viaje = $1`, [v.id, mes]);
+    await q(`UPDATE peregrinaciones.equipo SET desde = $2::date WHERE id_viaje = $1`, [v.id, mes]);
+    await q(`INSERT INTO peregrinaciones.inscripciones (id_viaje, codigo, id_delegacion, id_opcion, version_clave, datos_cif, id_usuario, canal, fecha_alta, estado)
+      SELECT $1, 'T' || g, $2, $3, 1, decode('00', 'hex'), CASE WHEN g = 1 THEN $5::integer END, 'ORGANIZADOR', $4::date, 'INSCRITA' FROM generate_series(1, 120) g`,
+      [v.id, v.delegaciones[0].id, v.opciones[0].id, mes, secretaria]);
+    const x = (await q('SELECT peregrinaciones.f_cargo_mes($1, $2::date) x', [v.id, mes]))[0].x;
+    assert.equal(x.participantes, 119);
+    assert.equal(x.organizadores, 1);
+    // 60 + (119 − 10) × 3 = 387; con 15 % por más de 100 participantes = 328,95.
+    assert.equal(Number(x.bruto), 387);
+    assert.equal(x.descuento_tipo, 'CANTIDAD');
+    assert.equal(Number(x.monto), 328.95);
+    assert.ok(Number((await q('SELECT peregrinaciones.f_generar_cargos() n'))[0].n) >= 1);
+    assert.equal((await q(`SELECT count(*)::int n FROM peregrinaciones.cargos WHERE id_viaje = $1 AND mes = $2::date`, [v.id, mes]))[0].n, 1);
+    await q('SELECT peregrinaciones.f_generar_cargos()');
+    assert.equal((await q(`SELECT count(*)::int n FROM peregrinaciones.cargos WHERE id_viaje = $1 AND mes = $2::date`, [v.id, mes]))[0].n, 1, 'no repite el cobro');
+    // En una parroquia el descuento de parroquia (20 %) es mayor: se aplica sólo ese.
+    assert.equal(Number((await q('SELECT empresa.f_cotizar_peregrinacion(119, 1, true) x'))[0].x.monto), 309.6);
+    assert.equal(Number((await q('SELECT empresa.f_cotizar_peregrinacion(5, 4, false) x'))[0].x.monto), 70, 'cuota más un organizador extra');
+    await comoApp(admin, null);
+    const k = (await q('SELECT peregrinaciones.f_cobros_empresa() d'))[0].d.cargos.find((y) => y.viaje === 'Peregrinación a Copacabana');
+    assert.match((await llamar('peregrinaciones.p_gestion_cargo', { transaccion: 'MARCAR_PAGADO', id: k.id })).notificacion, /referencia/);
+    assert.equal((await llamar('peregrinaciones.p_gestion_cargo', { transaccion: 'MARCAR_PAGADO', id: k.id, referencia: 'Transf 123' })).correcto, true);
+  });
+
+  it('una parroquia organiza, publica en su página y una secretaria sólo consulta', async () => {
+    await comoApp(parroco, p);
+    const v = await abierto();
+    await comoDueno();
+    const [{ slug }] = await q('SELECT slug FROM web.paginas WHERE id_parroquia = $1', [p]);
+    await anonimo();
+    assert.equal((await q('SELECT web.f_pagina_publica($1) d', [slug]))[0].d.peregrinaciones.length, 1);
+    await comoApp(secretaria, p);
+    const d = await detalle(v.id);
+    assert.equal(d.mi_rol, 'CONSULTA');
+    assert.equal(d.maneja, false);
+    assert.equal((await llamar('peregrinaciones.p_gestion_viaje', { transaccion: 'CERRAR_INSCRIPCIONES', id: v.id })).correcto, false);
+    await comoApp(parroco, p);
+    assert.match((await llamar('peregrinaciones.p_gestion_viaje', { transaccion: 'CANCELAR_VIAJE', id: v.id })).notificacion, /motivo/);
+    assert.equal((await llamar('peregrinaciones.p_gestion_viaje', { transaccion: 'CANCELAR_VIAJE', id: v.id, motivo: 'No hay pasajes' })).correcto, true);
+  });
+});
+
 describe('campañas', () => {
   let admin, p, parroco, secretaria, vendedor, otro, cuenta, slug;
   const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;

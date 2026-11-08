@@ -6,7 +6,7 @@ import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
 import { borrarArchivo, carpeta, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
-import { avisarComprobanteCompra, avisarReserva, avisarSolicitud, avisarSolicitudSacramento } from '../utils/correo.js';
+import { avisarComprobanteCompra, avisarNuevaInscripcion, avisarPreinscripcion, avisarReserva, avisarSolicitud, avisarSolicitudSacramento } from '../utils/correo.js';
 import { avisarCompra } from './campanas.rutas.js';
 import { ticketsPdf } from '../utils/ticketsPdf.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
@@ -114,6 +114,7 @@ const conClave = async (fn) => {
 };
 const codigo = (v) => String(v ?? '').toLowerCase().replace(/[^0-9a-f]/g, '').slice(0, 48);
 const registrar = (e) => console.error('Correo de campañas:', e.message);
+const registrarViaje = (e) => console.error('Correo de peregrinaciones:', e.message);
 const limiteReserva = limite(15, 'Recibimos varias reservas desde esta conexión. Intente más tarde.');
 const limiteOfrecerse = limite(5, 'Recibimos varios ofrecimientos desde esta conexión. Intente más tarde.');
 
@@ -242,4 +243,35 @@ rutas.post('/colaboradores/:id/cv', limiteArchivo, express.raw({ type: 'applicat
   await mkdir(carpeta, { recursive: true });
   await writeFile(path.join(carpeta, nombre), req.body);
   res.json({ mensaje: 'Currículum recibido' });
+});
+
+// ---------------------------------------------------------------- peregrinaciones
+const codigoViaje = (v) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+const limiteInscripcion = limite(10, 'Recibimos varias inscripciones desde esta conexión. Intente más tarde.');
+const entero = (v, max) => Math.min(Math.max(Number.parseInt(v, 10) || 0, 0), max);
+
+// Tarifa del plan de peregrinaciones y, si se piden, lo que costaría un mes.
+rutas.get('/peregrinaciones/tarifa', limiteCotizar, async (req, res) => {
+  const { rows: [f] } = await pool.query('SELECT empresa.f_tarifa_peregrinacion() AS tarifa, empresa.f_cotizar_peregrinacion($1, $2, $3) AS cotizacion',
+    [entero(req.query.participantes, 100000), entero(req.query.organizadores, 10000), req.query.parroquia === 'true']);
+  res.json(f);
+});
+
+rutas.get('/peregrinaciones/parroquias', limiteCotizar, async (req, res) => {
+  const { rows: [f] } = await pool.query('SELECT peregrinaciones.f_buscar_parroquias($1) AS d', [String(req.query.buscar ?? '').slice(0, 60)]);
+  res.json({ datos: f.d });
+});
+
+rutas.get('/peregrinacion/:codigo', async (req, res) => {
+  const { rows: [f] } = await pool.query('SELECT peregrinaciones.f_viaje_publico($1) AS d', [codigoViaje(req.params.codigo)]);
+  if (!f.d) throw new ErrorApi(404, 'No encontramos el viaje');
+  res.json(f.d);
+});
+
+rutas.post('/peregrinacion/:codigo/inscribir', limiteInscripcion, async (req, res) => {
+  if (req.body?.sitio_web) return res.json({ mensaje: 'Recibimos su inscripción. Le avisaremos por correo cuando el organizador la acepte' });
+  const r = await conClave(async (c) => (await c.query('SELECT peregrinaciones.f_preinscribir($1, $2, $3) AS r', [codigoViaje(req.params.codigo), req.body ?? {}, req.ip ?? null])).rows[0].r);
+  avisarPreinscripcion(r).catch(registrarViaje);
+  if (r.avisar?.length) avisarNuevaInscripcion(r.avisar, r).catch(registrarViaje);
+  res.json({ mensaje: r.mensaje, codigo: r.codigo });
 });

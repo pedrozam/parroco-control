@@ -118,6 +118,20 @@
           </ul>
         </section>
 
+        <section v-if="p.peregrinaciones?.length" id="peregrinaciones" class="mt-12" aria-labelledby="t-peregrinaciones">
+          <h2 id="t-peregrinaciones" class="mb-4 font-titulo text-2xl font-semibold">Peregrinaciones</h2>
+          <ul class="grid gap-4 sm:grid-cols-2">
+            <li v-for="x in p.peregrinaciones" :key="x.codigo">
+              <RouterLink :to="`/peregrinacion/${x.codigo}`" class="flex h-full flex-col rounded-2xl border border-borde bg-superficie p-4 transition hover:border-acento/60">
+                <h3 class="font-semibold">{{ x.titulo }}</h3>
+                <p class="mt-1 text-sm text-suave">Del {{ String(x.fecha_salida).slice(0, 10).split('-').reverse().join('/') }} al {{ String(x.fecha_regreso).slice(0, 10).split('-').reverse().join('/') }}</p>
+                <p v-if="x.destinos" class="mt-1 text-sm text-suave">{{ x.destinos }}</p>
+                <p class="mt-auto pt-3 text-sm font-semibold" :class="x.abierta ? 'text-acento' : 'text-suave'">{{ x.abierta ? 'Inscripciones abiertas' : 'Inscripciones cerradas' }}</p>
+              </RouterLink>
+            </li>
+          </ul>
+        </section>
+
         <section v-if="p.donaciones.length" id="donar" class="mt-12" aria-labelledby="t-donar">
           <h2 id="t-donar" class="mb-1 font-titulo text-2xl font-semibold">Donaciones</h2>
           <p class="mb-4 text-suave">Su aporte voluntario sostiene la vida de la parroquia. Escanee el QR desde la aplicación de su banco.</p>

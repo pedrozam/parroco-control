@@ -180,6 +180,38 @@
         </details>
       </section>
 
+      <section v-if="viaje" id="peregrinaciones" class="mx-auto max-w-6xl scroll-mt-20 px-4 pb-16 sm:px-6 sm:pb-20" aria-labelledby="t-peregrinaciones">
+        <div class="grid gap-8 rounded-3xl border border-borde bg-superficie p-6 sm:p-8 lg:grid-cols-2">
+          <div>
+            <p class="text-sm font-semibold tracking-wide text-acento uppercase">Para movimientos, grupos y parroquias</p>
+            <h2 id="t-peregrinaciones" class="mt-1 text-3xl font-semibold">Peregrinaciones</h2>
+            <p class="mt-3 text-suave">Organice un viaje con varios destinos, itinerario, opciones de precio y delegaciones en distintas parroquias o ciudades.
+              Cada participante se inscribe en línea y sigue su viaje con su propia cuenta. Se paga sólo mientras dura el viaje, cada mes, según los participantes.</p>
+            <ul class="mt-5 divide-y divide-borde text-sm">
+              <li class="flex justify-between gap-4 py-2"><span>Cuota del viaje, con {{ viaje.tarifa.incluye_organizadores }} organizadores y {{ viaje.tarifa.incluye_participantes }} participantes</span><b class="shrink-0">Bs {{ monto(viaje.tarifa.cuota_mensual) }} al mes</b></li>
+              <li class="flex justify-between gap-4 py-2"><span>Cada participante adicional</span><b class="shrink-0">Bs {{ monto(viaje.tarifa.extra_participante) }} al mes</b></li>
+              <li class="flex justify-between gap-4 py-2"><span>Cada organizador o coordinador adicional</span><b class="shrink-0">Bs {{ monto(viaje.tarifa.extra_organizador) }} al mes</b></li>
+              <li class="flex justify-between gap-4 py-2"><span>Grupos desde {{ viaje.tarifa.umbral_participantes }} participantes</span><b class="shrink-0">{{ monto(viaje.tarifa.descuento_cantidad) }} % menos</b></li>
+              <li class="flex justify-between gap-4 py-2"><span>Parroquias que ya usan Párroco Control</span><b class="shrink-0">{{ monto(viaje.tarifa.descuento_parroquia) }} % menos</b></li>
+            </ul>
+            <p class="mt-3 text-xs text-suave">Se aplica el mayor de los dos descuentos. Quien ya tiene un usuario pagado en una parroquia no se cobra aparte.
+              Las donaciones y los pagos van directo a las cuentas de quien organiza: no cobramos comisión.</p>
+          </div>
+          <div class="rounded-2xl border border-borde bg-elevada p-5">
+            <h3 class="font-semibold">Calcule su mes</h3>
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
+              <PcInput v-model="calcViaje.participantes" etiqueta="Participantes" modo-entrada="numeric" patron="^[0-9]{1,5}$" mensaje-patron="Un número entero" />
+              <PcInput v-model="calcViaje.organizadores" etiqueta="Organizadores" modo-entrada="numeric" patron="^[0-9]{1,4}$" mensaje-patron="Un número entero" />
+            </div>
+            <label class="mt-3 flex min-h-11 items-center gap-3 text-sm"><input v-model="calcViaje.parroquia" type="checkbox" class="size-5 accent-acento" />Somos una parroquia con Párroco Control</label>
+            <p class="mt-4 text-3xl font-semibold">Bs {{ monto(viaje.cotizacion.monto) }} <span class="text-base font-normal text-suave">al mes</span></p>
+            <p v-if="Number(viaje.cotizacion.descuento)" class="text-sm text-exito">Incluye {{ monto(viaje.cotizacion.descuento_pct) }} % de descuento (Bs {{ monto(viaje.cotizacion.descuento) }})</p>
+            <p class="mt-1 text-sm text-suave">Unos Bs {{ monto(porPersona) }} por participante al mes.</p>
+            <a href="#contacto" class="mt-4 inline-flex min-h-11 items-center rounded-xl bg-acento px-4 text-sm font-semibold text-sobre-acento hover:bg-acento-fuerte">Pedir el servicio</a>
+          </div>
+        </div>
+      </section>
+
       <section id="contacto" class="scroll-mt-20 border-t border-borde bg-superficie">
         <div class="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2">
           <div>
@@ -318,6 +350,7 @@ const secciones = [
   { id: 'modulos', nombre: 'Módulos' },
   { id: 'seguridad', nombre: 'Seguridad' },
   { id: 'planes', nombre: 'Planes' },
+  { id: 'peregrinaciones', nombre: 'Peregrinaciones' },
   { id: 'contacto', nombre: 'Solicitud' },
   { id: 'colaboradores', nombre: 'Colaboradores' },
 ];
@@ -361,6 +394,18 @@ const contadores = [
 ];
 
 const sesion = useSesion();
+const viaje = ref(null);
+const calcViaje = reactive({ participantes: '40', organizadores: '3', parroquia: false });
+const porPersona = computed(() => (Number(calcViaje.participantes) ? Number(viaje.value?.cotizacion.monto ?? 0) / Number(calcViaje.participantes) : 0));
+let esperaViaje = null;
+const cotizarViaje = () => {
+  clearTimeout(esperaViaje);
+  esperaViaje = setTimeout(async () => {
+    const x = new URLSearchParams({ participantes: calcViaje.participantes || '0', organizadores: calcViaje.organizadores || '0', parroquia: String(calcViaje.parroquia) });
+    viaje.value = await api.get(`/publico/peregrinaciones/tarifa?${x}`).catch(() => viaje.value);
+  }, 300);
+};
+watch(calcViaje, cotizarViaje);
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();
 const { cargando: postulando, ejecutar: ejecutarPostulacion } = useCarga();
@@ -470,6 +515,7 @@ const postular = () => ejecutarPostulacion(async () => {
 
 onMounted(async () => {
   try {
+    cotizarViaje();
     portal.value = await api.get('/publico/portal');
     eleccion.parroquias = portal.value.plan.incluye_parroquias;
     eleccion.templos = portal.value.plan.incluye_templos;

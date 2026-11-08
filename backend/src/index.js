@@ -5,6 +5,7 @@ import { iniciarMisas } from './jobs/misas.js';
 import { iniciarRecordatorios } from './jobs/suscripciones.js';
 import { iniciarGoogle } from './jobs/google.js';
 import { iniciarCampanas } from './jobs/campanas.js';
+import { iniciarPeregrinaciones } from './jobs/peregrinaciones.js';
 
 app.listen(env.puerto, () => {
   console.log(`API de Párroco Control en el puerto ${env.puerto}`);
@@ -14,4 +15,5 @@ app.listen(env.puerto, () => {
   iniciarRecordatorios();
   iniciarGoogle();
   iniciarCampanas();
+  iniciarPeregrinaciones();
 });

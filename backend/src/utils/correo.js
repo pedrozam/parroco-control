@@ -246,3 +246,42 @@ export const avisarGanador = (a) =>
       <p>Comuníquese con la ${escapar(a.parroquia)}${a.telefono_parroquia ? ` al ${escapar(a.telefono_parroquia)}` : ''}${a.correo_parroquia ? ` o a ${escapar(a.correo_parroquia)}` : ''} para recibir su premio. Lleve su ticket.</p>`),
     `Su número ${a.numero} ganó ${a.premio} en la rifa ${a.rifa}. Comuníquese con la ${a.parroquia} ${a.telefono_parroquia ?? ''} ${a.correo_parroquia ?? ''}.`,
   );
+
+// ---------------------------------------------------------------- peregrinaciones
+export const avisarPreinscripcion = (a) =>
+  enviar(
+    a.correo,
+    `Recibimos su inscripción: ${sinSaltos(a.viaje)}`,
+    plantilla(`Hola, ${a.nombres}`, `<p>Recibimos su inscripción a <b>${escapar(a.viaje)}</b>. El organizador la revisará y le avisaremos por correo cuando la acepte.</p>
+      <p>Su código de inscripción es <b>${escapar(a.codigo)}</b>.</p>`),
+    `Recibimos su inscripción a ${a.viaje}. Su código es ${a.codigo}. Le avisaremos cuando el organizador la acepte.`,
+  );
+
+export const avisarNuevaInscripcion = (destinos, a) =>
+  enviar(
+    destinos.join(','),
+    `Nueva inscripción por aceptar: ${sinSaltos(a.viaje)}`,
+    plantilla('Nueva inscripción', `<p><b>${escapar(a.nombres)}</b> se inscribió en <b>${escapar(a.viaje)}</b> desde la página del viaje.</p>${enlace('/peregrinaciones', 'Revisar las inscripciones')}`),
+    `${a.nombres} se inscribió en ${a.viaje}. Revise las inscripciones en ${env.frontUrl}/peregrinaciones`,
+  );
+
+export const avisarInscripcion = (a) => {
+  const aceptada = a.estado === 'INSCRITA';
+  return enviar(
+    a.correo,
+    `${aceptada ? 'Inscripción aceptada' : 'Inscripción no aceptada'}: ${sinSaltos(a.viaje)}`,
+    plantilla(`Hola, ${a.nombres}`, aceptada
+      ? `<p>Su inscripción a <b>${escapar(a.viaje)}</b> (${escapar(a.organiza)}) fue aceptada. Entre al sistema y elija <b>${escapar(a.organiza)}</b> para ver el itinerario, su opción y los contactos del viaje.</p>${enlace('/mi-peregrinacion', 'Ver mi peregrinación')}`
+      : `<p>Su inscripción a <b>${escapar(a.viaje)}</b> no fue aceptada.</p>${a.motivo ? `<p>Motivo: ${escapar(a.motivo)}</p>` : ''}`),
+    aceptada ? `Su inscripción a ${a.viaje} fue aceptada. Véala en ${env.frontUrl}/mi-peregrinacion` : `Su inscripción a ${a.viaje} no fue aceptada. ${a.motivo ?? ''}`,
+  );
+};
+
+const FUNCIONES = { ORGANIZADOR: 'organizador', COORDINADOR: 'coordinador de una delegación', AGENCIA: 'agencia' };
+export const avisarEquipo = (a) =>
+  enviar(
+    a.correo,
+    `Lo sumaron al equipo de ${sinSaltos(a.viaje)}`,
+    plantilla(`Hola, ${a.nombres}`, `<p>${escapar(a.organiza)} lo sumó como <b>${escapar(FUNCIONES[a.funcion] ?? a.funcion)}</b> del viaje <b>${escapar(a.viaje)}</b>. Entre al sistema y elija <b>${escapar(a.organiza)}</b>.</p>${enlace('/peregrinaciones', 'Ver el viaje')}`),
+    `${a.organiza} lo sumó como ${FUNCIONES[a.funcion] ?? a.funcion} del viaje ${a.viaje}. Entre en ${env.frontUrl}/peregrinaciones`,
+  );

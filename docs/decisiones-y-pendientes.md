@@ -587,3 +587,33 @@ figuraba en el sitio) y "Personal".
 - Nueva dependencia del backend: `qrcode`, para los QR de los tickets.
 - Pendiente: la versión 2 de la política de privacidad debe mencionar también los datos de quienes compran tickets y
   se ofrecen en la bolsa.
+
+## Peregrinaciones (Fase 9, 3.14) — respuestas del 2026-11-08
+
+- Dueño: la organiza una parroquia (con parroquias que se suman) o un movimiento con suscripción propia por el tiempo del viaje.
+- Datos de inscritos: quedan en quien organiza y también en el registro de feligreses de su parroquia.
+- Pagos: total o en cuotas, adelanto opcional, política de reembolso configurable; siempre se permiten reembolsos excepcionales.
+- Organizador externo (agencia): tiene usuario en el sistema.
+- Preparación: el organizador define los documentos (con explicación o pasos para obtenerlos), ficha médica y contactos de emergencia; reuniones con asistencia opcional, o sólo aviso y acuerdos.
+- Recaudación: organizadores o subgrupos de participantes crean actividades (ventas, comida, eventos, kermesses) con tickets, rifas y QR; quien organiza la actividad define el reparto al final.
+- Ayuda por participante: código único; el donante pide el QR con su correo, sube comprobante y monto; avisos al beneficiario y al organizador; tope = monto por persona; el excedente se reparte al grupo o se devuelve al donante.
+- Colecta de becas: el organizador decide cuánto a quién; en público sólo los totales.
+- Logística: transporte, alojamiento, grupos de viaje con uno o más coordinadores.
+- Fechas: todas las define el organizador y se pueden cambiar.
+- Cobro a movimientos: mensual, por número de participantes (todos con cuenta); 20 % de descuento configurable para parroquias suscritas; descuento configurable desde N participantes (p. ej. 100).
+- Descuentos: se aplica sólo el mayor (parroquia o cantidad).
+- Ayuda por participante: se deposita en las cuentas del organizador (puede configurar varias); se suma al confirmar el organizador; los correos salen al subir el comprobante.
+- Movimientos: contabilidad simplificada incluida (ingresos, gastos, cuentas con QR, reparto).
+- Reparto de actividades: saldo a favor de los participantes organizadores (iguales, montos definidos o fondo común), que se descuenta de su deuda.
+- Feligrés con usuario existente: usa el mismo usuario y no paga cuenta aparte.
+- Precios de partida (todos configurables): cuota Bs 60/mes con 3 organizadores y 10 participantes; Bs 3 por participante extra; Bs 10 por organizador extra; 15 % desde 100 participantes; 20 % parroquias.
+- Fechas de los viajes (salida, regreso, inscripciones) sin límites fijos: sólo el regreso no antes de la salida y destinos e itinerario dentro del viaje.
+
+### Peregrinaciones: etapa 1 construida (2026-11-08)
+- Movimiento = suscriptor tipo MOVIMIENTO (misma estructura que una parroquia, jurisdicción nacional, sólo módulo PEREGRINACIONES). Lo da de alta la empresa en Administración > Movimientos y peregrinaciones.
+- Perfiles nuevos: Responsable del movimiento (titular), Organizador (asignable en movimientos), Equipo de viaje y Participante (se dan solos). No cuentan en los usuarios del plan de una parroquia.
+- Viaje: datos, varios destinos (Bolivia por municipio, exterior por ciudad), itinerario, opciones de precio (moneda por viaje: Bs, $us o €), delegaciones, equipo (organizador, coordinador de delegación, agencia).
+- Inscripción: pública (por aceptar) o por el equipo (del registro o con datos). Al aceptar: persona en el registro de quien organiza y de su parroquia (reutiliza si coincide el documento), cuenta con perfil Participante y aviso por correo.
+- Cobro: servicio desde la primera apertura hasta los meses de cierre tras el regreso; cobro mensual registrado solo (tarea cada 6 h); la empresa lo marca pagado o lo anula. Precios en el portal con calculadora.
+- Pendiente (etapas 2 a 5): pago del servicio desde el sistema (QR y comprobante), pagos de los participantes (cuotas, adelanto, reembolsos), contabilidad simplificada, documentos y ficha médica, reuniones, actividades de recaudación, ayuda por participante con su código, colecta de becas, logística y reportes.
+- Pendiente: la política de privacidad v2 debe mencionar a los participantes de viajes y su registro en la parroquia.
