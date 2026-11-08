@@ -5,7 +5,7 @@ import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
 import { borrarArchivo, carpeta, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
 import {
-  avisarEquipo, avisarInscripcion, avisarPagoEnviado, avisarPagoServicio, avisarResultadoPagoViaje, avisarReunion, enviarBienvenida,
+  avisarAporteResultado, avisarEquipo, avisarInscripcion, avisarPagoEnviado, avisarPagoServicio, avisarResultadoPagoViaje, avisarReunion, enviarBienvenida,
 } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
@@ -217,6 +217,51 @@ rutas.post('/reuniones', async (req, res) => {
 rutas.get('/:id/preparacion', async (req, res) => {
   const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_preparacion($1) AS datos', [id(req.params.id)]));
   if (!f.datos) throw new ErrorApi(404, 'No ve la preparación de este viaje');
+  res.json(f.datos);
+});
+
+// ---------------------------------------------------------------- ayudas, becas, fondos y actividades
+rutas.get('/mis-apoyos', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_mis_apoyos() AS datos'));
+  res.json({ datos: f.datos });
+});
+
+rutas.get('/aportes/:id/comprobante', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM peregrinaciones.f_comprobante_aporte($1)', [id(req.params.id)]));
+  if (!f) throw new ErrorApi(404, 'El aporte no tiene comprobante');
+  enviarArchivo(res, await leerArchivo(['peregrinaciones', 'aportes'], f.archivo), f.tipo, `comprobante-${id(req.params.id)}.${ext(f.archivo)}`);
+});
+
+rutas.get('/actividades/registros/:id/comprobante', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM peregrinaciones.f_comprobante_registro($1)', [id(req.params.id)]));
+  if (!f) throw new ErrorApi(404, 'No tiene comprobante');
+  enviarArchivo(res, await leerArchivo(['peregrinaciones', req.ctx.idParroquia, 'actividades'], f.archivo), f.tipo, `comprobante-${id(req.params.id)}.${ext(f.archivo)}`);
+});
+
+rutas.post('/actividades/registros/:id/comprobante', crudo, async (req, res) => {
+  await reemplazarArchivo(req, ['pdf', 'jpg', 'png'], ['peregrinaciones', req.ctx.idParroquia, 'actividades'], 'peregrinaciones.f_asociar_comprobante_registro', id(req.params.id));
+  res.json({ mensaje: 'Comprobante guardado' });
+});
+
+procedimiento('/apoyos', 'peregrinaciones.p_gestion_apoyos');
+procedimiento('/fondos', 'peregrinaciones.p_gestion_fondo');
+procedimiento('/actividades', 'peregrinaciones.p_gestion_actividad');
+procedimiento('/actividades/registros', 'peregrinaciones.p_gestion_registro');
+
+// Al confirmar o rechazar un aporte se avisa a quien lo envió y, si se abonó, al participante.
+rutas.post('/aportes', async (req, res) => {
+  const { r, aviso } = await enContexto(req.ctx, async (c) => {
+    const x = await gestionar(c, 'peregrinaciones.p_gestion_aporte', req.body);
+    const avisa = ['CONFIRMAR_APORTE', 'RECHAZAR_APORTE'].includes(req.body?.transaccion);
+    return { r: x, aviso: avisa ? (await filas(c, 'SELECT peregrinaciones.f_aviso_aporte($1) AS a', [x.id]))[0].a : null };
+  });
+  if (aviso) avisarAporteResultado(aviso).catch(registrar);
+  res.json(r);
+});
+
+rutas.get('/:id/apoyos', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_apoyos($1) AS datos', [id(req.params.id)]));
+  if (!f.datos) throw new ErrorApi(404, 'No ve los apoyos de este viaje');
   res.json(f.datos);
 });
 

@@ -17,6 +17,7 @@
           <dd v-if="i.delegacion" class="text-suave">{{ i.delegacion }}</dd></div>
       </dl>
       <PcMiCuentaViaje v-if="pagos[i.id]" :c="pagos[i.id]" @cambio="cargar" />
+      <PcMisApoyos v-if="apoyos[i.id]" :c="apoyos[i.id]" @cambio="cargar" />
       <PcMiPreparacion v-if="preparacion[i.id]" :c="preparacion[i.id]" :ficha="ficha" @cambio="cargar" />
       <section class="rounded-2xl border border-borde bg-superficie p-4 text-sm">
         <h3 class="font-semibold">Objetivo</h3><p class="whitespace-pre-line text-suave">{{ i.viaje.objetivo }}</p>
@@ -57,16 +58,18 @@ const { cargando, ejecutar } = useCarga();
 const viajes = ref([]);
 const pagos = ref({});
 const preparacion = ref({});
+const apoyos = ref({});
 const ficha = ref(null);
 const dmy = (x) => String(x ?? '').slice(0, 10).split('-').reverse().join('/');
 const num = (x) => Number(x ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const cargar = async () => {
-  const [v, p, pr, fi] = await Promise.all([api.get('/peregrinaciones/mis-viajes'), api.get('/peregrinaciones/mis-pagos'), api.get('/peregrinaciones/mi-preparacion'), api.get('/peregrinaciones/mi-ficha')]);
+  const [v, p, pr, fi, ap] = await Promise.all([api.get('/peregrinaciones/mis-viajes'), api.get('/peregrinaciones/mis-pagos'), api.get('/peregrinaciones/mi-preparacion'), api.get('/peregrinaciones/mi-ficha'), api.get('/peregrinaciones/mis-apoyos')]);
   viajes.value = v.datos;
   pagos.value = Object.fromEntries(p.datos.map((x) => [x.id_inscripcion, x]));
   preparacion.value = Object.fromEntries(pr.datos.map((x) => [x.id_inscripcion, x]));
   ficha.value = fi;
+  apoyos.value = Object.fromEntries(ap.datos.map((x) => [x.id_inscripcion, x]));
 };
 
 onMounted(() => ejecutar(cargar));

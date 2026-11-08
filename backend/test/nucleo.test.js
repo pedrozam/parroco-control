@@ -844,7 +844,9 @@ describe('página parroquial', () => {
   let admin, p, parroco, secretaria, cuenta;
   const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
   const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
-  const anonimo = async () => { await c.query('RESET ROLE'); await c.query('SET LOCAL ROLE pc_app'); };
+  // Sin sesión: como una página pública o el proceso diario (sin parroquia ni usuario en el contexto).
+  const sinSesion = () => q("SELECT set_config('pc.id_parroquia', '', true), set_config('pc.id_usuario', '', true)");
+  const anonimo = async () => { await c.query('RESET ROLE'); await sinSesion(); await c.query('SET LOCAL ROLE pc_app'); };
   const publica = async (slug) => { await anonimo(); return (await q('SELECT web.f_pagina_publica($1) d', [slug]))[0].d; };
   const pagina = async () => (await q('SELECT web.f_pagina() d'))[0].d;
   const guardar = (d) => llamar('web.p_gestion_pagina', { transaccion: 'EDITAR_PAGINA', slug: 'san-jose-web', id_paleta: null, sol_dias_min: 7, sol_dias_max: 365, ...d });
@@ -945,7 +947,9 @@ describe('peregrinaciones', () => {
   let admin, p, parroco, secretaria, mov, responsable, pais, peru, moneda, ci;
   const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
   const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
-  const anonimo = async () => { await c.query('RESET ROLE'); await c.query('SET LOCAL ROLE pc_app'); };
+  // Sin sesión: como una página pública o el proceso diario (sin parroquia ni usuario en el contexto).
+  const sinSesion = () => q("SELECT set_config('pc.id_parroquia', '', true), set_config('pc.id_usuario', '', true)");
+  const anonimo = async () => { await c.query('RESET ROLE'); await sinSesion(); await c.query('SET LOCAL ROLE pc_app'); };
   const falla = async (fn, re) => { await c.query('SAVEPOINT falla'); await assert.rejects(fn(), re); await c.query('ROLLBACK TO SAVEPOINT falla'); };
   const viaje = (d) => llamar('peregrinaciones.p_gestion_viaje', { transaccion: 'CREAR_VIAJE', titulo: 'Peregrinación a Copacabana', objetivo: 'Visitar a la Virgen',
     id_moneda: moneda, fecha_salida: dia(30), fecha_regreso: dia(34), publica: true, ...d });
@@ -1207,7 +1211,7 @@ describe('peregrinaciones', () => {
     // Reembolso: faltan 30 días, la política devuelve el 100 % salvo el monto de inscripción.
     assert.equal(Number(f.inscritos[0].sugerido), 345);
     const reem = (d) => llamar('peregrinaciones.p_gestion_reembolso', { transaccion: 'REGISTRAR_REEMBOLSO', id_inscripcion: i.id_inscripcion, fecha: dia(0), motivo: 'Se retira por salud', ...d });
-    assert.match((await reem({ id_cuenta: dolares, monto_descontado: '700' })).notificacion, /más de lo que la persona tiene/);
+    assert.match((await reem({ id_cuenta: dolares, monto_descontado: '700' })).notificacion, /más de lo que la persona pagó/);
     assert.match((await reem({ id_cuenta: dolares, monto_descontado: '345' })).notificacion, /cuánto sale/);
     const r1 = await reem({ id_cuenta: dolares, monto_descontado: '345', monto: '50' });
     assert.equal(r1.correcto, true, r1.notificacion);
@@ -1229,6 +1233,7 @@ describe('peregrinaciones', () => {
     // Cumplida la fecha de la primera cuota, avisa una sola vez a quien no llegó.
     await comoDueno();
     await q(`UPDATE peregrinaciones.cuotas SET fecha_limite = $2::date WHERE id_viaje = $1 AND orden = 1`, [v.id, dia(-1)]);
+    await sinSesion();
     const avisos = (await q('SELECT peregrinaciones.f_avisos_cuotas() a'))[0].a.filter((x) => x.viaje === 'Peregrinación a Copacabana');
     assert.equal(avisos.length, 1);
     assert.equal(avisos[0].participantes[0].correo, 'ana.mamani@correo.bo');
@@ -1360,6 +1365,7 @@ describe('peregrinaciones', () => {
     // Cumplida la fecha límite, avisa quién no entregó (no bloquea).
     await comoDueno();
     await q('UPDATE peregrinaciones.requisitos SET fecha_limite = $2::date WHERE id_requisito = $1', [carnet, dia(-1)]);
+    await sinSesion();
     const av = (await q('SELECT peregrinaciones.f_avisos_documentos() a'))[0].a.filter((x) => x.viaje === 'Peregrinación a Copacabana');
     assert.deepEqual(av.map((x) => x.participantes.map((y) => y.nombre)), [['Lucas Mamani Rojas']]);
     assert.equal((await q('SELECT peregrinaciones.f_avisos_documentos() a'))[0].a.filter((x) => x.viaje === 'Peregrinación a Copacabana').length, 0, 'avisa una sola vez');
@@ -1427,13 +1433,99 @@ describe('peregrinaciones', () => {
     assert.equal((await reunion({ alcance: 'DELEGACION', id_delegacion: v.delegaciones[0].id })).correcto, false, 'no convoca a otra delegación');
     assert.equal((await reunion({ alcance: 'DELEGACION', id_delegacion: v.delegaciones[1].id, fecha: dia(-1) })).notificacion, 'Reunión registrada: anote sus acuerdos', 'una reunión pasada se registra para anotar acuerdos');
   });
+
+  // ---------------------------------------------------------------- etapa 4: apoyos
+  it('abona ayudas con tope, becas, fondo común y actividades repartidas; el reembolso sólo devuelve lo propio', async () => {
+    await comoApp(responsable, mov);
+    const v = await abierto();
+    const apoyos = (d) => llamar('peregrinaciones.p_gestion_apoyos', { transaccion: 'CONFIGURAR_APOYOS', id: v.id, ...d });
+    assert.match((await apoyos({ ayuda_publica: true })).notificacion, /cuenta de banco/);
+    const banco = (await cuenta({ id_viaje: v.id, tipo: 'BANCO', id_moneda: moneda, nombre: 'Banco', banco: 'BNB', numero: '1000200030', titular: 'Renovación' })).datoadicional;
+    assert.equal((await apoyos({ ayuda_publica: true, becas_publica: true, tope_ayuda: '500' })).correcto, true);
+    const a = await inscribir(v, { documento: '5556667', correo: 'ayudada@correo.bo' });
+    await comoApp(responsable, mov);
+    const b = await inscribir(v, { nombres: 'Beto', documento: '5556668', correo: 'becado@correo.bo' });
+    const cuentaDe = async (i) => (await q('SELECT peregrinaciones.f_cuenta_inscrito($1) c', [i]))[0].c;
+    const apoyosDe = async () => (await q('SELECT peregrinaciones.f_apoyos($1) d', [v.id]))[0].d;
+
+    // Ayuda: el donante da el código y su correo; el aporte se abona hasta el tope y el resto queda como excedente.
+    await anonimo();
+    const ini = (cod) => q('SELECT peregrinaciones.f_iniciar_ayuda($1, $2, $3, null) r', [v.codigo, cod, 'donante@correo.bo']);
+    await falla(() => ini('NOEXISTE'), /No encontramos/);
+    const [{ r: inicio }] = await ini(a.codigo);
+    assert.equal(inicio.participante, 'Ana Mamani Rojas');
+    const pub = (await q('SELECT peregrinaciones.f_aporte_publico($1) d', [inicio.token]))[0].d;
+    assert.equal(Number(pub.cupo), 500);
+    await falla(() => q('SELECT peregrinaciones.f_enviar_ayuda($1, $2) r', [inicio.token, { nombre: 'Tía Rosa', id_cuenta: banco, monto: '700' }]), /comprobante/);
+    const env = (await q('SELECT peregrinaciones.f_enviar_ayuda($1, $2) r', [inicio.token, { nombre: 'Tía Rosa', anonimo: true, id_cuenta: banco, monto: '700', archivo: 'x.png', tipo: 'image/png' }]))[0].r;
+    assert.equal(env.correo_participante, 'ayudada@correo.bo');
+    await comoApp(responsable, mov);
+    let ap = await apoyosDe();
+    const aporte = ap.aportes.find((x) => x.destino === 'AYUDA');
+    assert.equal(aporte.donante, 'Tía Rosa', 'el equipo ve el nombre aunque sea anónimo');
+    assert.match((await llamar('peregrinaciones.p_gestion_aporte', { transaccion: 'CONFIRMAR_APORTE', id: aporte.id })).notificacion, /quedan 200/);
+    let c = await cuentaDe(a.id_inscripcion);
+    assert.deepEqual([Number(c.neto), Number(c.abonos), Number(c.propio)], [500, 500, 0]);
+    await comoApp(a.id_usuario, mov);
+    assert.equal((await q('SELECT peregrinaciones.f_mis_pagos() d'))[0].d[0].abonos[0].donante, 'Anónimo', 'el participante no ve a quien pidió quedar anónimo');
+    await comoApp(responsable, mov);
+    assert.equal((await llamar('peregrinaciones.p_gestion_aporte', { transaccion: 'RESOLVER_EXCEDENTE', id: aporte.id, destino: 'BECAS' })).correcto, true);
+
+    // Becas desde la página: sólo se publica el total.
+    await anonimo();
+    await q('SELECT peregrinaciones.f_donar_becas($1, $2, null)', [v.codigo, { nombre: 'Parroquia vecina', correo: 'vecina@correo.bo', id_cuenta: banco, monto: '300', archivo: 'y.pdf', tipo: 'application/pdf' }]);
+    await comoApp(responsable, mov);
+    const beca = (await apoyosDe()).aportes.find((x) => x.destino === 'BECAS');
+    assert.equal((await llamar('peregrinaciones.p_gestion_aporte', { transaccion: 'CONFIRMAR_APORTE', id: beca.id })).correcto, true);
+    ap = await apoyosDe();
+    assert.equal(Number(ap.fondos.BECAS), 500);
+    await anonimo();
+    assert.equal(Number((await q('SELECT peregrinaciones.f_viaje_publico($1) d', [v.codigo]))[0].d.apoyos.becas_reunido), 500);
+    await comoApp(responsable, mov);
+    const asignar = (monto) => llamar('peregrinaciones.p_gestion_fondo', { transaccion: 'ASIGNAR_FONDO', fondo: 'BECAS', id_inscripcion: b.id_inscripcion, monto });
+    assert.match((await asignar('600')).notificacion, /sólo tiene 500/);
+    assert.equal((await asignar('400')).correcto, true);
+    assert.equal(Number((await cuentaDe(b.id_inscripcion)).saldo), 800);
+
+    // El reembolso sólo devuelve lo que la persona pagó.
+    assert.match((await llamar('peregrinaciones.p_gestion_reembolso', { transaccion: 'REGISTRAR_REEMBOLSO', id_inscripcion: a.id_inscripcion, id_cuenta: banco, fecha: dia(0),
+      monto_descontado: '100', motivo: 'Se retira' })).notificacion, /pagó/);
+
+    // Actividad: la responsable declara, el organizador confirma y se reparte en partes iguales.
+    const tipo = ap.tipos.find((x) => x.nombre === 'Venta de comida').id;
+    const act = await llamar('peregrinaciones.p_gestion_actividad', { transaccion: 'CREAR_ACTIVIDAD', id_viaje: v.id, titulo: 'Venta de api', tipo, fecha: dia(0), reparto: 'IGUALES',
+      miembros: [{ id_inscripcion: a.id_inscripcion, responsable: true }, { id_inscripcion: b.id_inscripcion }] });
+    assert.equal(act.correcto, true, act.notificacion);
+    const reg = (x) => llamar('peregrinaciones.p_gestion_registro', { id_actividad: act.datoadicional, fecha: dia(0), ...x });
+    await comoApp(a.id_usuario, mov);
+    const dec = await reg({ transaccion: 'DECLARAR_REGISTRO', tipo: 'INGRESO', monto: '300', descripcion: 'Venta del sábado' });
+    assert.match(dec.notificacion, /Declarado/);
+    await comoApp(b.id_usuario, mov);
+    assert.equal((await reg({ transaccion: 'DECLARAR_REGISTRO', tipo: 'INGRESO', monto: '10', descripcion: 'Otra venta' })).correcto, false, 'sólo declaran los responsables');
+    await comoApp(responsable, mov);
+    const repartir = (x) => llamar('peregrinaciones.p_gestion_actividad', { transaccion: 'REPARTIR_ACTIVIDAD', id: act.datoadicional, ...x });
+    assert.match((await repartir()).notificacion, /por confirmar/);
+    assert.equal((await llamar('peregrinaciones.p_gestion_registro', { transaccion: 'CONFIRMAR_REGISTRO', id: dec.datoadicional, id_cuenta: banco })).correcto, true);
+    assert.equal((await reg({ transaccion: 'REGISTRAR_DIRECTO', tipo: 'GASTO', monto: '50', descripcion: 'Insumos', id_cuenta: banco })).correcto, true);
+    assert.equal((await repartir()).notificacion, 'Actividad repartida');
+    assert.equal(Number((await cuentaDe(a.id_inscripcion)).abonos), 625);
+    assert.equal(Number((await cuentaDe(b.id_inscripcion)).abonos), 525);
+
+    // Anular la ayuda la devuelve como excedente por decidir.
+    const ab = (await apoyosDe()).inscritos.find((x) => x.id === a.id_inscripcion).abonos.find((x) => x.origen === 'AYUDA');
+    assert.equal((await llamar('peregrinaciones.p_gestion_fondo', { transaccion: 'ANULAR_ABONO', id_abono: ab.id, motivo: 'Se retiró del viaje' })).correcto, true);
+    const ap2 = (await apoyosDe()).aportes.find((x) => x.id === aporte.id);
+    assert.deepEqual([Number(ap2.excedente), ap2.excedente_destino], [700, 'PENDIENTE']);
+  });
 });
 
 describe('campañas', () => {
   let admin, p, parroco, secretaria, vendedor, otro, cuenta, slug;
   const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
   const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
-  const anonimo = async () => { await c.query('RESET ROLE'); await c.query('SET LOCAL ROLE pc_app'); };
+  // Sin sesión: como una página pública o el proceso diario (sin parroquia ni usuario en el contexto).
+  const sinSesion = () => q("SELECT set_config('pc.id_parroquia', '', true), set_config('pc.id_usuario', '', true)");
+  const anonimo = async () => { await c.query('RESET ROLE'); await sinSesion(); await c.query('SET LOCAL ROLE pc_app'); };
   const campana = (d) => llamar('campanas.p_gestion_campana', { transaccion: 'CREAR_CAMPANA', titulo: 'Arreglo del techo', desde: dia(0), horas_reserva: 24, ...d });
   const oferta = (d) => llamar('campanas.p_gestion_oferta', { transaccion: 'CREAR_OFERTA', nombre: 'Cena', precio: '50', cupo: '3', max_por_compra: 5,
     fecha_evento: dia(10), venta_desde: dia(0), venta_hasta: dia(9), en_linea: true, ...d });

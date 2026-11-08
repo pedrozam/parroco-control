@@ -376,3 +376,47 @@ export const avisarDocumentosPendientes = (destino, nombres, a, lista) =>
       <p>Comuníquese con cada uno para que lo entregue.</p>${enlace('/peregrinaciones', 'Ver los documentos del viaje')}`),
     `No entregaron ${a.documento} (${a.viaje}): ${lista.map((p) => p.nombre).join('; ')}`,
   );
+
+// ---------------------------------------------------------------- ayudas y becas de peregrinaciones
+export const avisarEnlaceAyuda = (a) =>
+  enviar(
+    a.correo,
+    `Su ayuda para ${sinSaltos(a.participante)}`,
+    plantilla('Gracias por querer ayudar', `<p>Va a ayudar a <b>${escapar(a.participante)}</b> a participar en <b>${escapar(a.viaje)}</b>.</p>
+      <p>En este enlace están las cuentas con su QR. Deposite, suba el comprobante y el monto (puede quedar anónimo). El enlace vale 7 días.</p>
+      ${enlace(`/peregrinacion/aporte/${a.token}`, 'Hacer el aporte')}`),
+    `Va a ayudar a ${a.participante} (${a.viaje}). Haga su aporte en ${env.frontUrl}/peregrinacion/aporte/${a.token}`,
+  );
+
+const quien = (a) => (a.anonimo ? 'Una persona que prefirió no dar su nombre' : (a.donante ?? 'Alguien'));
+export const avisarAporteRecibido = (a) => {
+  const envios = [];
+  if (a.destino === 'AYUDA' && a.correo_participante) {
+    envios.push(enviar(a.correo_participante, `Te enviaron una ayuda para ${sinSaltos(a.viaje)}`,
+      plantilla('Recibiste una ayuda', `<p>${escapar(quien(a))} envió una ayuda de <b>${monto(a.monto, a.moneda)}</b> para tu viaje <b>${escapar(a.viaje)}</b>.</p>
+        <p>Se abonará a tu cuenta cuando la organización confirme el depósito.</p>${enlace('/mi-peregrinacion', 'Ver mi peregrinación')}`),
+      `${quien(a)} envió una ayuda de ${monto(a.monto, a.moneda)} para tu viaje ${a.viaje}. Se abonará cuando la organización la confirme.`));
+  }
+  if (a.equipo?.length) {
+    envios.push(enviar(a.equipo.join(','), `${a.destino === 'AYUDA' ? 'Ayuda' : 'Donación para becas'} por verificar: ${sinSaltos(a.viaje)}`,
+      plantilla('Aporte por verificar', `<p>${escapar(a.donante ?? 'Alguien')} envió ${a.destino === 'AYUDA' ? `una ayuda para <b>${escapar(a.participante)}</b>` : 'una donación para becas'} de <b>${monto(a.monto, a.moneda)}</b>.</p>
+        ${enlace('/peregrinaciones', 'Verificar el aporte')}`),
+      `${a.donante ?? 'Alguien'} envió ${a.destino === 'AYUDA' ? `una ayuda para ${a.participante}` : 'una donación para becas'} de ${monto(a.monto, a.moneda)}.`));
+  }
+  return Promise.all(envios);
+};
+
+export const avisarAporteResultado = (a) => {
+  const ok = a.estado === 'CONFIRMADO';
+  const envios = [enviar(a.correo, `${ok ? 'Recibimos su aporte' : 'No pudimos confirmar su aporte'}: ${sinSaltos(a.viaje)}`,
+    plantilla(ok ? '¡Gracias!' : 'Aporte no confirmado', ok
+      ? `<p>${escapar(a.organiza)} confirmó su ${a.destino === 'AYUDA' ? `ayuda para <b>${escapar(a.participante)}</b>` : 'donación para becas'} de <b>${monto(a.monto, a.moneda)}</b>. Gracias por su generosidad.</p>`
+      : `<p>${escapar(a.organiza)} no pudo confirmar su aporte de ${monto(a.monto, a.moneda)}.</p>${a.motivo ? `<p>Motivo: ${escapar(a.motivo)}</p>` : ''}`),
+    ok ? `${a.organiza} confirmó su aporte de ${monto(a.monto, a.moneda)}. Gracias.` : `No se confirmó su aporte de ${monto(a.monto, a.moneda)}. ${a.motivo ?? ''}`)];
+  if (ok && a.destino === 'AYUDA' && a.correo_participante && Number(a.abonado) > 0) {
+    envios.push(enviar(a.correo_participante, `Se abonó una ayuda a tu cuenta: ${sinSaltos(a.viaje)}`,
+      plantilla('Ayuda abonada', `<p>Se abonaron <b>${monto(a.abonado, a.moneda_viaje)}</b> de la ayuda de ${escapar(quien(a))} a tu cuenta de <b>${escapar(a.viaje)}</b>.</p>${enlace('/mi-peregrinacion', 'Ver mi estado de cuenta')}`),
+      `Se abonaron ${monto(a.abonado, a.moneda_viaje)} de una ayuda a tu cuenta de ${a.viaje}.`));
+  }
+  return Promise.all(envios);
+};

@@ -8,6 +8,7 @@ const routes = [
   { path: '/p/:slug', component: () => import('@/pages/ParroquiaPublicaPage.vue'), meta: { publica: true } },
   { path: '/p/:slug/campana/:id', component: () => import('@/pages/CampanaPublicaPage.vue'), meta: { publica: true } },
   { path: '/p/:slug/compra/:codigo', component: () => import('@/pages/CompraPublicaPage.vue'), meta: { publica: true } },
+  { path: '/peregrinacion/aporte/:token', component: () => import('@/pages/AportePage.vue'), meta: { publica: true } },
   { path: '/peregrinacion/:codigo', component: () => import('@/pages/ViajePublicoPage.vue'), meta: { publica: true } },
   { path: '/cambiar-password', component: () => import('@/pages/CambiarPasswordPage.vue') },
   { path: '/elegir-parroquia', component: () => import('@/pages/ElegirParroquiaPage.vue') },

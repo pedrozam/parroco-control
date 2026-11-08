@@ -6,7 +6,9 @@ import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
 import { borrarArchivo, carpeta, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
-import { avisarComprobanteCompra, avisarNuevaInscripcion, avisarPreinscripcion, avisarReserva, avisarSolicitud, avisarSolicitudSacramento } from '../utils/correo.js';
+import {
+  avisarAporteRecibido, avisarComprobanteCompra, avisarEnlaceAyuda, avisarNuevaInscripcion, avisarPreinscripcion, avisarReserva, avisarSolicitud, avisarSolicitudSacramento,
+} from '../utils/correo.js';
 import { avisarCompra } from './campanas.rutas.js';
 import { ticketsPdf } from '../utils/ticketsPdf.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
@@ -274,4 +276,66 @@ rutas.post('/peregrinacion/:codigo/inscribir', limiteInscripcion, async (req, re
   avisarPreinscripcion(r).catch(registrarViaje);
   if (r.avisar?.length) avisarNuevaInscripcion(r.avisar, r).catch(registrarViaje);
   res.json({ mensaje: r.mensaje, codigo: r.codigo });
+});
+
+// ---------------------------------------------------------------- ayuda a un participante y becas
+const token = (v) => String(v ?? '').toLowerCase().replace(/[^0-9a-f]/g, '').slice(0, 48);
+const limiteAyuda = limite(10, 'Recibimos varias solicitudes desde esta conexión. Intente más tarde.');
+const enviarQr = async (res, f) => {
+  if (!f) throw new ErrorApi(404, 'La cuenta no tiene QR');
+  const partes = f.contable ? ['contabilidad', f.id_parroquia, 'qr'] : ['peregrinaciones', f.id_parroquia, 'qr'];
+  res.set('Cache-Control', 'private, max-age=300');
+  enviarArchivo(res, await leerArchivo(partes, f.archivo), f.tipo, `qr.${f.archivo.split('.').pop()}`);
+};
+
+// Quien ayuda da el código del participante y su correo: recibe un enlace; la página no muestra nombres.
+rutas.post('/peregrinacion/:codigo/ayuda', limiteAyuda, async (req, res) => {
+  const mensaje = 'Le enviamos un correo con el nombre de la persona y cómo hacer su aporte';
+  if (req.body?.sitio_web) return res.json({ mensaje });
+  const r = await conClave(async (c) => (await c.query('SELECT peregrinaciones.f_iniciar_ayuda($1, $2, $3, $4) AS r',
+    [codigoViaje(req.params.codigo), codigoViaje(req.body?.participante), String(req.body?.correo ?? '').slice(0, 200), req.ip ?? null])).rows[0].r);
+  await avisarEnlaceAyuda(r);
+  res.json({ mensaje: r.mensaje });
+});
+
+rutas.get('/peregrinacion/aporte/:token', async (req, res) => {
+  const d = await conClave(async (c) => (await c.query('SELECT peregrinaciones.f_aporte_publico($1) AS d', [token(req.params.token)])).rows[0].d);
+  if (!d) throw new ErrorApi(404, 'No encontramos ese enlace');
+  res.set('Cache-Control', 'no-store');
+  res.json(d);
+});
+
+rutas.get('/peregrinacion/aporte/:token/qr/:cuenta', async (req, res) => {
+  const { rows: [f] } = await pool.query('SELECT * FROM peregrinaciones.f_qr_donacion($1, NULL, $2)', [token(req.params.token), Number(req.params.cuenta) || 0]);
+  await enviarQr(res, f);
+});
+
+rutas.get('/peregrinacion/:codigo/becas/qr/:cuenta', async (req, res) => {
+  const { rows: [f] } = await pool.query('SELECT * FROM peregrinaciones.f_qr_donacion(NULL, $1, $2)', [codigoViaje(req.params.codigo), Number(req.params.cuenta) || 0]);
+  await enviarQr(res, f);
+});
+
+// El comprobante llega crudo; los datos, en la dirección. Si la base lo rechaza, el archivo se borra.
+const conComprobante = async (req, fn) => {
+  const a = await guardarArchivo(req.body, ['pdf', 'jpg', 'png'], ['peregrinaciones', 'aportes']);
+  const datos = { nombre: String(req.query.nombre ?? '').slice(0, 120), anonimo: req.query.anonimo === 'true', id_cuenta: Number(req.query.cuenta) || null,
+    monto: String(req.query.monto ?? '').slice(0, 15), correo: String(req.query.correo ?? '').slice(0, 200), archivo: a.nombre, tipo: a.tipo };
+  try {
+    return await conClave((c) => fn(c, datos));
+  } catch (e) {
+    await borrarArchivo(a.ruta);
+    throw e;
+  }
+};
+
+rutas.post('/peregrinacion/aporte/:token', limiteArchivo, express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
+  const r = await conComprobante(req, async (c, d) => (await c.query('SELECT peregrinaciones.f_enviar_ayuda($1, $2) AS r', [token(req.params.token), d])).rows[0].r);
+  avisarAporteRecibido(r).catch(registrarViaje);
+  res.json({ mensaje: r.mensaje });
+});
+
+rutas.post('/peregrinacion/:codigo/becas', limiteArchivo, express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
+  const r = await conComprobante(req, async (c, d) => (await c.query('SELECT peregrinaciones.f_donar_becas($1, $2, $3) AS r', [codigoViaje(req.params.codigo), d, req.ip ?? null])).rows[0].r);
+  avisarAporteRecibido(r).catch(registrarViaje);
+  res.json({ mensaje: r.mensaje });
 });

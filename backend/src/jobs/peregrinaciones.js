@@ -1,9 +1,27 @@
 // Registra el cobro de cada mes terminado del servicio de cada viaje y avisa de las cuotas vencidas y de los documentos no entregados.
 // Es idempotente: corre al iniciar y cada seis horas (cada cuota se avisa una sola vez).
+import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
 import { avisarCuotaEquipo, avisarCuotaParticipante, avisarDocumentosPendientes } from '../utils/correo.js';
 
 const INTERVALO_MS = 6 * 60 * 60 * 1000;
+
+// Los avisos llevan nombres cifrados: la consulta corre con la clave maestra, en su propia transacción.
+const conClave = async (sql) => {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query("SELECT set_config('pc.clave_maestra', $1, true)", [env.claveMaestra]);
+    const { rows: [f] } = await c.query(sql);
+    await c.query('COMMIT');
+    return f;
+  } catch (e) {
+    await c.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+};
 
 export const generarCargos = async () => {
   try {
@@ -18,7 +36,7 @@ export const generarCargos = async () => {
 export const avisarCuotas = async () => {
   let avisos;
   try {
-    ({ rows: [{ avisos }] } = await pool.query('SELECT peregrinaciones.f_avisos_cuotas() AS avisos'));
+    ({ avisos } = await conClave('SELECT peregrinaciones.f_avisos_cuotas() AS avisos'));
   } catch (e) {
     console.error('Avisos de cuotas:', e.message);
     return;
@@ -37,7 +55,7 @@ export const avisarCuotas = async () => {
 export const avisarDocumentos = async () => {
   let avisos;
   try {
-    ({ rows: [{ avisos }] } = await pool.query('SELECT peregrinaciones.f_avisos_documentos() AS avisos'));
+    ({ avisos } = await conClave('SELECT peregrinaciones.f_avisos_documentos() AS avisos'));
   } catch (e) {
     console.error('Avisos de documentos:', e.message);
     return;

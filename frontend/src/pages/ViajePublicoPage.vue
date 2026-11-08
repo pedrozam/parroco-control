@@ -54,6 +54,8 @@
           </li>
         </ul>
       </section>
+
+      <PcApoyosPublico v-if="v.apoyos" :apoyos="v.apoyos" :codigo="v.codigo" :moneda="v.moneda" />
     </template>
 
     <PcDialog v-model="dialogo" titulo="Inscribirme" :descripcion="v?.titulo" ancho="amplio" formulario>

@@ -32,6 +32,13 @@
         </li>
       </ul>
     </div>
+    <div v-if="c.abonos?.length">
+      <h4 class="mb-1 font-semibold">Te apoyaron</h4>
+      <ul class="divide-y divide-borde">
+        <li v-for="b in c.abonos" :key="b.id" class="flex gap-2 py-1.5"><span class="flex-1">{{ ORIGENES[b.origen] }}{{ b.donante ? ` de ${b.donante}` : '' }}{{ b.descripcion !== ORIGENES[b.origen] ? ` · ${b.descripcion}` : '' }}</span>
+          <span class="tabular-nums">{{ dinero(b.monto) }}</span></li>
+      </ul>
+    </div>
     <div v-if="c.reembolsos.length">
       <h4 class="mb-1 font-semibold">Te devolvieron</h4>
       <ul class="divide-y divide-borde"><li v-for="(r, k) in c.reembolsos" :key="k" class="flex gap-2 py-1.5"><span class="flex-1">{{ dmy(r.fecha) }} · {{ r.motivo }}</span><span class="tabular-nums">{{ dinero(r.monto) }}</span></li></ul>
@@ -87,6 +94,7 @@ import { useToasts } from '@/stores/toasts';
 const props = defineProps({ c: { type: Object, required: true } });
 const emit = defineEmits(['cambio']);
 
+const ORIGENES = { AYUDA: 'Ayuda', BECA: 'Beca', FONDO: 'Fondo común', ACTIVIDAD: 'Actividad' };
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();
 const dialogo = ref(false);
