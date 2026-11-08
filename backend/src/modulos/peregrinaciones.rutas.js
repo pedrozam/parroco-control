@@ -5,7 +5,7 @@ import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
 import { borrarArchivo, carpeta, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
 import {
-  avisarEquipo, avisarInscripcion, avisarPagoEnviado, avisarPagoServicio, avisarResultadoPagoViaje, enviarBienvenida,
+  avisarEquipo, avisarInscripcion, avisarPagoEnviado, avisarPagoServicio, avisarResultadoPagoViaje, avisarReunion, enviarBienvenida,
 } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
@@ -158,6 +158,68 @@ rutas.post('/servicio/cargos/:id/pago', crudo, async (req, res) => {
   res.json(r);
 });
 
+// ---------------------------------------------------------------- preparación: documentos, ficha médica y reuniones
+const procedimiento = (ruta, proc) => rutas.post(ruta, async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, proc, req.body)));
+});
+
+rutas.get('/mi-preparacion', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_mi_preparacion() AS datos'));
+  res.json({ datos: f.datos });
+});
+
+rutas.get('/mi-ficha', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_mi_ficha() AS datos'));
+  res.json(f.datos);
+});
+
+rutas.get('/fichas/:inscripcion', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_ficha_inscrito($1) AS datos', [id(req.params.inscripcion)]));
+  if (!f.datos) throw new ErrorApi(404, 'No ve la ficha de esta persona');
+  res.json(f.datos);
+});
+
+rutas.get('/documentos/:id/archivo', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM peregrinaciones.f_archivo_entrega($1)', [id(req.params.id)]));
+  if (!f) throw new ErrorApi(404, 'No encontramos el documento');
+  enviarArchivo(res, await leerArchivo(['peregrinaciones', req.ctx.idParroquia, 'documentos'], f.archivo), f.tipo, `documento-${id(req.params.id)}.${ext(f.archivo)}`);
+});
+
+// El participante (o el equipo por él) sube un documento; si la base lo rechaza, el archivo se borra.
+rutas.post('/documentos', crudo, async (req, res) => {
+  const a = await guardarArchivo(req.body, ['pdf', 'jpg', 'png'], ['peregrinaciones', req.ctx.idParroquia, 'documentos']);
+  try {
+    res.json(await enContexto(req.ctx, (c) => gestionar(c, 'peregrinaciones.p_gestion_entrega', {
+      transaccion: 'SUBIR_DOCUMENTO', id_requisito: id(req.query.requisito), id_inscripcion: id(req.query.inscripcion), vencimiento: String(req.query.vencimiento ?? ''),
+      nota: String(req.query.nota ?? '').slice(0, 300), archivo: a.nombre, tipo_archivo: a.tipo,
+    })));
+  } catch (e) {
+    await borrarArchivo(a.ruta);
+    throw e;
+  }
+});
+
+procedimiento('/preparacion', 'peregrinaciones.p_gestion_preparacion');
+procedimiento('/documentos/revisar', 'peregrinaciones.p_gestion_entrega');
+procedimiento('/fichas', 'peregrinaciones.p_gestion_ficha');
+procedimiento('/reuniones/asistencia', 'peregrinaciones.p_marcar_asistencia');
+
+// Una reunión nueva (de hoy en adelante) se avisa por correo a quienes les toca.
+rutas.post('/reuniones', async (req, res) => {
+  const { r, aviso } = await enContexto(req.ctx, async (c) => {
+    const x = await gestionar(c, 'peregrinaciones.p_gestion_reunion', req.body);
+    return { r: x, aviso: x.codigo === 201 ? (await filas(c, 'SELECT peregrinaciones.f_aviso_reunion($1) AS a', [x.id]))[0].a : null };
+  });
+  if (aviso) for (const correo of aviso.destinos) avisarReunion(correo, aviso).catch(registrar);
+  res.json(r);
+});
+
+rutas.get('/:id/preparacion', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_preparacion($1) AS datos', [id(req.params.id)]));
+  if (!f.datos) throw new ErrorApi(404, 'No ve la preparación de este viaje');
+  res.json(f.datos);
+});
+
 // ---------------------------------------------------------------- finanzas del viaje
 rutas.get('/:id/finanzas', async (req, res) => {
   const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_finanzas($1) AS datos', [id(req.params.id)]));
@@ -165,9 +227,6 @@ rutas.get('/:id/finanzas', async (req, res) => {
   res.json(f.datos);
 });
 
-const procedimiento = (ruta, proc) => rutas.post(ruta, async (req, res) => {
-  res.json(await enContexto(req.ctx, (c) => gestionar(c, proc, req.body)));
-});
 procedimiento('/plan-pagos', 'peregrinaciones.p_gestion_plan_pagos');
 procedimiento('/cuentas', 'peregrinaciones.p_gestion_cuenta_viaje');
 procedimiento('/inscripciones/confirmar', 'peregrinaciones.p_confirmar_inscripcion');

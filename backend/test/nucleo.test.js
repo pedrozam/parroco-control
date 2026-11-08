@@ -1316,6 +1316,117 @@ describe('peregrinaciones', () => {
     await comoDueno();
     assert.equal((await q(`SELECT count(*)::int n FROM contabilidad.movimientos WHERE origen = 'VIAJE' AND id_parroquia = $1 AND estado = 'REGISTRADO' AND tipo = 'INGRESO'`, [p]))[0].n, 0);
   });
+
+  // ---------------------------------------------------------------- etapa 3: preparación
+  it('pide documentos según la persona, guarda la ficha médica cifrada y controla reuniones', async () => {
+    await comoApp(responsable, mov);
+    const v = await abierto();
+    const a = await inscribir(v, { documento: '1231231', correo: 'adulta@correo.bo' });
+    await comoApp(responsable, mov);
+    const b = await inscribir(v, { nombres: 'Lucas', documento: '3213213', fecha_nacimiento: '2015-02-01', correo: 'menor@correo.bo' });
+    await comoApp(responsable, mov);
+    const eq = await llamar('peregrinaciones.p_gestion_equipo', { transaccion: 'AGREGAR_EQUIPO', id_viaje: v.id, funcion: 'COORDINADOR', id_delegacion: v.delegaciones[1].id,
+      correo: 'coord.prep@prueba.bo', nombres: 'Eva', apellidos: 'Coordina', password_hash: 'x' });
+    assert.equal(eq.correcto, true, eq.notificacion);
+    const coord = await idPorCorreo('coord.prep@prueba.bo');
+    const prep = async () => (await q('SELECT peregrinaciones.f_preparacion($1) d', [v.id]))[0].d;
+    const conf = (parte, d) => llamar('peregrinaciones.p_gestion_preparacion', { transaccion: 'CONFIGURAR_PREPARACION', id: v.id, parte, ...d });
+
+    // Documentos: a todos, a menores, si hay destino en el exterior y a elegidos.
+    assert.match((await conf('DOCUMENTOS', { requisitos: [{ nombre: 'Carnet', aplica: 'TODOS', fecha_limite: dia(-1) }] })).notificacion, /va de hoy/);
+    const r = await conf('DOCUMENTOS', { requisitos: [
+      { nombre: 'Carnet de identidad', explicacion: 'Vigente', aplica: 'TODOS', pide_vencimiento: true, fecha_limite: dia(5) },
+      { nombre: 'Permiso de viaje de menores', explicacion: 'Se tramita en la Defensoría', aplica: 'MENORES' },
+      { nombre: 'Pasaporte', aplica: 'EXTERIOR' },
+      { nombre: 'Certificado médico', aplica: 'ELEGIDOS', inscritos: [b.id_inscripcion] }] });
+    assert.equal(r.correcto, true, r.notificacion);
+    let d = await prep();
+    const docs = (i) => d.inscritos.find((x) => x.id === i).documentos.length;
+    assert.equal(docs(a.id_inscripcion), 1, 'a la adulta sólo el carnet: el viaje no sale del país');
+    assert.equal(docs(b.id_inscripcion), 3, 'al menor, carnet, permiso y certificado');
+    const [carnet, permiso] = d.requisitos.map((x) => x.id);
+
+    const subir = (x) => llamar('peregrinaciones.p_gestion_entrega', { transaccion: 'SUBIR_DOCUMENTO', id_inscripcion: a.id_inscripcion, archivo: 'c.pdf', tipo_archivo: 'application/pdf', ...x });
+    await comoApp(a.id_usuario, mov);
+    assert.match((await subir({ id_requisito: carnet })).notificacion, /vencimiento/);
+    assert.match((await subir({ id_requisito: carnet, vencimiento: dia(-1) })).notificacion, /vencido/);
+    assert.match((await subir({ id_requisito: permiso, vencimiento: dia(100) })).notificacion, /no se le pide/);
+    const s1 = await subir({ id_requisito: carnet, vencimiento: dia(31) });
+    assert.match(s1.notificacion, /antes del regreso/);
+    await comoApp(responsable, mov);
+    assert.match((await llamar('peregrinaciones.p_gestion_entrega', { transaccion: 'RECHAZAR_DOCUMENTO', id: s1.datoadicional })).notificacion, /motivo/);
+    assert.equal((await llamar('peregrinaciones.p_gestion_entrega', { transaccion: 'APROBAR_DOCUMENTO', id: s1.datoadicional })).correcto, true);
+
+    // Cumplida la fecha límite, avisa quién no entregó (no bloquea).
+    await comoDueno();
+    await q('UPDATE peregrinaciones.requisitos SET fecha_limite = $2::date WHERE id_requisito = $1', [carnet, dia(-1)]);
+    const av = (await q('SELECT peregrinaciones.f_avisos_documentos() a'))[0].a.filter((x) => x.viaje === 'Peregrinación a Copacabana');
+    assert.deepEqual(av.map((x) => x.participantes.map((y) => y.nombre)), [['Lucas Mamani Rojas']]);
+    assert.equal((await q('SELECT peregrinaciones.f_avisos_documentos() a'))[0].a.filter((x) => x.viaje === 'Peregrinación a Copacabana').length, 0, 'avisa una sola vez');
+
+    // Ficha médica: de la cuenta, cifrada, la ve el organizador pero no un coordinador de otra delegación.
+    const grupo = (await q(`SELECT id FROM parametricas.f_clasificador('GRUPO_SANGUINEO') WHERE codigo = 'O_POS'`))[0].id;
+    const madre = (await q(`SELECT id FROM parametricas.f_clasificador('PARENTESCO') WHERE codigo = 'MADRE'`))[0].id;
+    const ficha = (x) => llamar('peregrinaciones.p_gestion_ficha', { transaccion: 'GUARDAR_FICHA', grupo_sanguineo: grupo, alergias: 'Penicilina', ...x });
+    const contacto = { nombre: 'Rosa Rojas', parentesco: madre, celular: '71112233' };
+    await comoApp(a.id_usuario, mov);
+    assert.match((await ficha({ contactos: [contacto, contacto, contacto, contacto] })).notificacion, /hasta 3/);
+    assert.match((await ficha({ contactos: [{ ...contacto, celular: '123' }] })).notificacion, /celular/);
+    assert.match((await ficha({ contactos: [contacto] })).notificacion, /otros viajes/);
+    await comoDueno();
+    const [{ cif }] = await q('SELECT encode(datos_cif, \'escape\') cif FROM peregrinaciones.fichas WHERE id_usuario = $1', [a.id_usuario]);
+    assert.ok(!cif.includes('Penicilina'), 'la ficha se guarda cifrada');
+    await comoApp(responsable, mov);
+    const fi = (await q('SELECT peregrinaciones.f_ficha_inscrito($1) d', [a.id_inscripcion]))[0].d;
+    assert.equal(fi.ficha.alergias, 'Penicilina');
+    assert.equal(fi.ficha.grupo_sanguineo_nombre, 'O+');
+    assert.equal(fi.ficha.contactos[0].parentesco_nombre, 'Madre');
+    await comoApp(coord, mov);
+    assert.equal((await q('SELECT peregrinaciones.f_ficha_inscrito($1) d', [a.id_inscripcion]))[0].d, null, 'otro coordinador no ve la ficha');
+
+    // Preguntas propias del viaje.
+    await comoApp(responsable, mov);
+    assert.equal((await conf('PREGUNTAS', { preguntas: [{ texto: 'Talla de polera', tipo: 'OPCION', opciones: ['S', 'M', 'L'], obligatoria: true }] })).correcto, true);
+    const [pr] = (await prep()).preguntas;
+    await comoApp(a.id_usuario, mov);
+    const resp = (x) => llamar('peregrinaciones.p_gestion_ficha', { transaccion: 'GUARDAR_RESPUESTAS', id_inscripcion: a.id_inscripcion, respuestas: x });
+    assert.match((await resp({})).notificacion, /Responda/);
+    assert.match((await resp({ [pr.id]: 'XL' })).notificacion, /Elija una opción/);
+    assert.equal((await resp({ [pr.id]: 'M' })).correcto, true);
+
+    // Reuniones: del viaje con asistencia; el coordinador sólo convoca a su delegación.
+    await comoApp(responsable, mov);
+    const reunion = (x) => llamar('peregrinaciones.p_gestion_reunion', { transaccion: 'CREAR_REUNION', id_viaje: v.id, titulo: 'Reunión informativa', modalidad: 'VIRTUAL', fecha: dia(3), ...x });
+    assert.match((await reunion({ fecha: dia(40) })).notificacion, /hasta el regreso/);
+    assert.match((await reunion({ enlace: 'zoom.us/j/1' })).notificacion, /https/);
+    const re = await reunion({ enlace: 'https://meet.example.org/abc', controla_asistencia: true, hora_inicio: '19:00', hora_fin: '20:00' });
+    assert.equal(re.codigoresultado, 201, re.notificacion);
+    assert.ok((await q('SELECT peregrinaciones.f_aviso_reunion($1) a', [re.datoadicional]))[0].a.destinos.includes('adulta@correo.bo'), 'se avisa a los participantes');
+    await comoApp(a.id_usuario, mov);
+    const marcar = () => llamar('peregrinaciones.p_marcar_asistencia', { transaccion: 'MARCAR_ASISTENCIA', id: re.datoadicional, propia: true });
+    assert.match((await marcar()).notificacion, /día de la reunión/);
+    await comoDueno();
+    await q('UPDATE peregrinaciones.reuniones SET fecha = current_date WHERE id_reunion = $1', [re.datoadicional]);
+    await comoApp(a.id_usuario, mov);
+    assert.equal((await marcar()).correcto, true);
+    await comoApp(responsable, mov);
+    assert.equal((await llamar('peregrinaciones.p_marcar_asistencia', { transaccion: 'MARCAR_ASISTENCIA', id: re.datoadicional, lista: [{ id_inscripcion: b.id_inscripcion, presente: false }] })).correcto, true);
+    assert.equal((await llamar('peregrinaciones.p_gestion_reunion', { transaccion: 'REGISTRAR_ACUERDOS', id: re.datoadicional, acuerdos: 'Llevar abrigo' })).correcto, true);
+    d = await prep();
+    assert.equal(d.reuniones[0].presentes, 1);
+    assert.equal(d.reuniones[0].estado, 'REALIZADA');
+    await comoApp(a.id_usuario, mov);
+    const mi = (await q('SELECT peregrinaciones.f_mi_preparacion() d'))[0].d[0];
+    assert.equal(mi.reuniones[0].acuerdos, 'Llevar abrigo');
+    assert.equal(mi.reuniones[0].presente, true);
+    assert.equal(mi.documentos[0].estado, 'APROBADO');
+    assert.equal(mi.respuestas[pr.id], 'M');
+    await comoDueno();
+    await q("UPDATE peregrinaciones.viajes SET fecha_creado = now() - interval '10 days' WHERE id_viaje = $1", [v.id]);
+    await comoApp(coord, mov);
+    assert.equal((await reunion({ alcance: 'DELEGACION', id_delegacion: v.delegaciones[0].id })).correcto, false, 'no convoca a otra delegación');
+    assert.equal((await reunion({ alcance: 'DELEGACION', id_delegacion: v.delegaciones[1].id, fecha: dia(-1) })).notificacion, 'Reunión registrada: anote sus acuerdos', 'una reunión pasada se registra para anotar acuerdos');
+  });
 });
 
 describe('campañas', () => {

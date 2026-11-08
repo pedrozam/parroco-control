@@ -8,7 +8,7 @@
   <template v-else>
     <PcPageHeader :titulo="v.titulo" :descripcion="`Del ${dmy(v.fecha_salida)} al ${dmy(v.fecha_regreso)}${v.grupo ? ` · ${v.grupo}` : ''}`">
       <PcEstadoBadge :texto="v.estado_descripcion" :tono="v.estado_tono" />
-      <PcAccionesWorkflow :acciones="v.acciones.filter((x) => x.transaccion !== 'CONFIGURAR_PAGOS')" @accion="accionViaje" />
+      <PcAccionesWorkflow :acciones="v.acciones.filter((x) => !['CONFIGURAR_PAGOS', 'CONFIGURAR_PREPARACION'].includes(x.transaccion))" @accion="accionViaje" />
     </PcPageHeader>
     <RouterLink to="/peregrinaciones" class="mb-4 inline-flex min-h-11 items-center gap-1 text-sm text-acento"><PcIcono nombre="arrow_back" :tamano="18" />Todos los viajes</RouterLink>
     <p v-if="v.solo_consulta" class="mb-4 rounded-xl p-3 text-sm" :class="v.suspension ? 'bg-alerta/10 text-alerta' : 'bg-hover text-suave'">{{ v.motivo_consulta }}.</p>
@@ -139,6 +139,7 @@
     </div>
 
     <!-- ---------------------------------------------------------------- pagos y cuentas -->
+    <PcViajePreparacion v-else-if="ver === 'preparacion' && prep" :p="prep" :id-viaje="v.id" @cambio="cargar" />
     <PcViajePagos v-else-if="ver === 'pagos' && fin" :f="fin" :id-viaje="v.id" @cambio="cargar" />
     <PcViajeCuentas v-else-if="ver === 'cuentas' && fin" :f="fin" :id-viaje="v.id" :monedas="parametros.monedas ?? []" @cambio="cargar" />
 
@@ -350,6 +351,7 @@ const { ejecutar } = useCarga();
 const { cargando: guardando, ejecutar: ejecutarGuardado } = useCarga();
 const v = ref(null);
 const fin = ref(null);
+const prep = ref(null);
 const parametros = ref({});
 const ver = ref('resumen');
 const filtro = ref('PREINSCRITA');
@@ -394,6 +396,7 @@ const pestanas = computed(() => [
   { id: 'precios', nombre: 'Precios y delegaciones' },
   { id: 'equipo', nombre: 'Equipo' },
   { id: 'inscritos', nombre: 'Inscritos', contador: (v.value?.inscripciones ?? []).filter((i) => i.estado === 'PREINSCRITA').length },
+  ...(prep.value ? [{ id: 'preparacion', nombre: 'Preparación', contador: prep.value.inscritos.reduce((n, i) => n + i.documentos.filter((d) => d.estado === 'ENVIADO').length, 0) }] : []),
   ...(fin.value ? [{ id: 'pagos', nombre: 'Pagos', contador: fin.value.pagos.filter((g) => g.estado === 'ENVIADO').length }, { id: 'cuentas', nombre: 'Cuentas' }] : []),
   ...(v.value?.servicio ? [{ id: 'servicio', nombre: 'Servicio', contador: v.value.servicio.cargos.filter((k) => k.estado === 'PENDIENTE').length }] : []),
 ]);
@@ -414,7 +417,11 @@ const esNacional = (idPais) => (parametros.value.paises ?? []).find((p) => p.id 
 
 const cargar = async () => {
   v.value = await api.get(`/peregrinaciones/${route.params.id}`);
-  fin.value = v.value.suspension === 'DEFINITIVA' || v.value.mi_rol === 'AGENCIA' ? null : await api.get(`/peregrinaciones/${route.params.id}/finanzas`).catch(() => null);
+  const sinFinanzas = v.value.suspension === 'DEFINITIVA' || v.value.mi_rol === 'AGENCIA';
+  [fin.value, prep.value] = sinFinanzas ? [null, null] : await Promise.all([
+    api.get(`/peregrinaciones/${route.params.id}/finanzas`).catch(() => null),
+    api.get(`/peregrinaciones/${route.params.id}/preparacion`).catch(() => null),
+  ]);
 };
 const enviar = (ruta, datos, cerrar) => ejecutarGuardado(async () => {
   const r = await api.post(ruta, datos);

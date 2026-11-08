@@ -1,7 +1,7 @@
-// Registra el cobro de cada mes terminado del servicio de cada viaje y avisa de las cuotas vencidas del plan de pagos.
+// Registra el cobro de cada mes terminado del servicio de cada viaje y avisa de las cuotas vencidas y de los documentos no entregados.
 // Es idempotente: corre al iniciar y cada seis horas (cada cuota se avisa una sola vez).
 import { pool } from '../db/pool.js';
-import { avisarCuotaEquipo, avisarCuotaParticipante } from '../utils/correo.js';
+import { avisarCuotaEquipo, avisarCuotaParticipante, avisarDocumentosPendientes } from '../utils/correo.js';
 
 const INTERVALO_MS = 6 * 60 * 60 * 1000;
 
@@ -33,9 +33,27 @@ export const avisarCuotas = async () => {
   }
 };
 
+// Cumplida la fecha límite de un documento: la lista de quienes no lo entregaron al organizador y a cada coordinador.
+export const avisarDocumentos = async () => {
+  let avisos;
+  try {
+    ({ rows: [{ avisos }] } = await pool.query('SELECT peregrinaciones.f_avisos_documentos() AS avisos'));
+  } catch (e) {
+    console.error('Avisos de documentos:', e.message);
+    return;
+  }
+  for (const a of avisos) {
+    for (const e of a.equipo) {
+      const lista = e.id_delegacion ? a.participantes.filter((p) => p.id_delegacion === e.id_delegacion) : a.participantes;
+      if (e.correo && lista.length) await avisarDocumentosPendientes(e.correo, e.nombres, a, lista).catch((x) => console.error('Aviso de documento:', x.message));
+    }
+  }
+};
+
 const ciclo = async () => {
   await generarCargos();
   await avisarCuotas();
+  await avisarDocumentos();
 };
 
 export const iniciarPeregrinaciones = () => {

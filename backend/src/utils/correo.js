@@ -351,3 +351,28 @@ export const avisarResultadoServicio = (a) =>
       : `<p>Párroco Control no aceptó el comprobante del cobro de <b>${escapar(a.viaje)}</b> por ${bs(a.monto)}.</p>${a.motivo ? `<p>Motivo: ${escapar(a.motivo)}</p>` : ''}${enlace('/peregrinaciones', 'Pagar de nuevo')}`),
     a.estado === 'PAGADO' ? `Se confirmó el pago de ${bs(a.monto)} del viaje ${a.viaje}.` : `No se aceptó el comprobante de ${a.viaje}. ${a.motivo ?? ''}`,
   );
+
+// ---------------------------------------------------------------- preparación de peregrinaciones
+export const avisarReunion = (destino, a) => {
+  const cuando = `${fechaCorta(a.fecha)}${a.hora_inicio ? ` a las ${a.hora_inicio}` : ''}`;
+  const donde = [a.lugar, a.enlace].filter(Boolean).join(' · ');
+  return enviar(
+    destino,
+    `Reunión de ${sinSaltos(a.viaje)}: ${sinSaltos(a.titulo)}`,
+    plantilla(a.titulo, `<p>${escapar(a.organiza)} convoca a una reunión de <b>${escapar(a.viaje)}</b> el <b>${cuando}</b>${a.modalidad === 'VIRTUAL' ? ' (virtual)' : ''}.</p>
+      ${a.lugar ? `<p>Lugar: ${escapar(a.lugar)}</p>` : ''}${a.enlace ? `<p>Enlace: <a style="color:#5fe0f5" href="${escapar(a.enlace)}">${escapar(a.enlace)}</a></p>` : ''}
+      ${a.descripcion ? `<p style="white-space:pre-line">${escapar(a.descripcion)}</p>` : ''}
+      ${a.controla_asistencia ? '<p>Ese día marca tu asistencia desde Mi peregrinación.</p>' : ''}${enlace('/mi-peregrinacion', 'Ver mi peregrinación')}`),
+    `${a.organiza} convoca a una reunión de ${a.viaje}: ${a.titulo}, el ${cuando}. ${donde}`,
+  );
+};
+
+export const avisarDocumentosPendientes = (destino, nombres, a, lista) =>
+  enviar(
+    destino,
+    `${lista.length} participante(s) sin entregar ${sinSaltos(a.documento)}: ${sinSaltos(a.viaje)}`,
+    plantilla(`Hola, ${nombres}`, `<p>El ${fechaCorta(a.fecha_limite)} era la fecha límite para entregar <b>${escapar(a.documento)}</b> en <b>${escapar(a.viaje)}</b>. Todavía no lo entregaron:</p>
+      <ul>${lista.map((p) => `<li>${escapar(p.nombre)}${p.delegacion ? ` (${escapar(p.delegacion)})` : ''}${p.celular ? ` · ${escapar(p.celular)}` : ''}${p.correo ? ` · ${escapar(p.correo)}` : ''}</li>`).join('')}</ul>
+      <p>Comuníquese con cada uno para que lo entregue.</p>${enlace('/peregrinaciones', 'Ver los documentos del viaje')}`),
+    `No entregaron ${a.documento} (${a.viaje}): ${lista.map((p) => p.nombre).join('; ')}`,
+  );

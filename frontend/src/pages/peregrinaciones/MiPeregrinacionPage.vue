@@ -1,5 +1,5 @@
 <template>
-  <PcPageHeader titulo="Mi peregrinación" descripcion="Tu inscripción, tus pagos, los destinos, el itinerario y a quién consultar" />
+  <PcPageHeader titulo="Mi peregrinación" descripcion="Tu inscripción, tus pagos, tus documentos, tu ficha médica, las reuniones y el itinerario" />
   <PcSkeleton v-if="cargando && !viajes.length" class="h-48" />
   <PcEmptyState v-else-if="!viajes.length" icono="hiking" titulo="No tienes inscripciones aquí">
     <p class="text-sm text-suave">Si te inscribiste en un viaje de otra parroquia o movimiento, elígelo arriba, en el cambio de parroquia.</p>
@@ -17,6 +17,7 @@
           <dd v-if="i.delegacion" class="text-suave">{{ i.delegacion }}</dd></div>
       </dl>
       <PcMiCuentaViaje v-if="pagos[i.id]" :c="pagos[i.id]" @cambio="cargar" />
+      <PcMiPreparacion v-if="preparacion[i.id]" :c="preparacion[i.id]" :ficha="ficha" @cambio="cargar" />
       <section class="rounded-2xl border border-borde bg-superficie p-4 text-sm">
         <h3 class="font-semibold">Objetivo</h3><p class="whitespace-pre-line text-suave">{{ i.viaje.objetivo }}</p>
         <template v-if="i.viaje.condiciones"><h3 class="mt-3 font-semibold">Condiciones</h3><p class="whitespace-pre-line text-suave">{{ i.viaje.condiciones }}</p></template>
@@ -55,13 +56,17 @@ import { useCarga } from '@/composables/useCarga';
 const { cargando, ejecutar } = useCarga();
 const viajes = ref([]);
 const pagos = ref({});
+const preparacion = ref({});
+const ficha = ref(null);
 const dmy = (x) => String(x ?? '').slice(0, 10).split('-').reverse().join('/');
 const num = (x) => Number(x ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const cargar = async () => {
-  const [v, p] = await Promise.all([api.get('/peregrinaciones/mis-viajes'), api.get('/peregrinaciones/mis-pagos')]);
+  const [v, p, pr, fi] = await Promise.all([api.get('/peregrinaciones/mis-viajes'), api.get('/peregrinaciones/mis-pagos'), api.get('/peregrinaciones/mi-preparacion'), api.get('/peregrinaciones/mi-ficha')]);
   viajes.value = v.datos;
   pagos.value = Object.fromEntries(p.datos.map((x) => [x.id_inscripcion, x]));
+  preparacion.value = Object.fromEntries(pr.datos.map((x) => [x.id_inscripcion, x]));
+  ficha.value = fi;
 };
 
 onMounted(() => ejecutar(cargar));
