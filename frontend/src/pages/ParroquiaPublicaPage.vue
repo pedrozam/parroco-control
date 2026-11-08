@@ -100,6 +100,24 @@
           </ul>
         </section>
 
+        <section v-if="p.campanas?.length" id="campanas" class="mt-12" aria-labelledby="t-campanas">
+          <h2 id="t-campanas" class="mb-4 font-titulo text-2xl font-semibold">Campañas</h2>
+          <ul class="grid gap-4 sm:grid-cols-2">
+            <li v-for="c in p.campanas" :key="c.id">
+              <RouterLink :to="`/p/${p.slug}/campana/${c.id}`" class="flex h-full flex-col rounded-2xl border border-borde bg-superficie p-4 transition hover:border-acento/60">
+                <p class="text-xs font-semibold tracking-wide text-acento uppercase">{{ c.tipo }}</p>
+                <h3 class="mt-1 font-semibold">{{ c.titulo }}</h3>
+                <p v-if="c.descripcion" class="mt-1 line-clamp-3 text-sm text-suave">{{ c.descripcion }}</p>
+                <div class="mt-auto pt-3">
+                  <p class="text-sm"><b>{{ bs(c.recaudado) }}</b><span v-if="c.meta" class="text-suave"> de {{ bs(c.meta) }}</span></p>
+                  <PcProgreso v-if="c.meta" class="mt-1" etiqueta="Avance" :valor="Number(c.recaudado)" :total="Number(c.meta)" />
+                  <p v-if="c.a_la_venta" class="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-acento"><PcIcono nombre="confirmation_number" :tamano="18" />Entradas y rifas a la venta</p>
+                </div>
+              </RouterLink>
+            </li>
+          </ul>
+        </section>
+
         <section v-if="p.donaciones.length" id="donar" class="mt-12" aria-labelledby="t-donar">
           <h2 id="t-donar" class="mb-1 font-titulo text-2xl font-semibold">Donaciones</h2>
           <p class="mb-4 text-suave">Su aporte voluntario sostiene la vida de la parroquia. Escanee el QR desde la aplicación de su banco.</p>
@@ -116,6 +134,12 @@
           <h2 id="t-sacramento" class="font-titulo text-2xl font-semibold">¿Quiere pedir un sacramento?</h2>
           <p class="mt-1 text-suave">Déjenos sus datos y la parroquia se comunicará con usted para coordinar la fecha y los requisitos.</p>
           <PcBoton class="mt-4" icono="edit_calendar" @click="abrirSolicitud">Pedir un sacramento</PcBoton>
+        </section>
+
+        <section v-if="p.bolsa" class="mt-6 rounded-2xl border border-borde bg-superficie p-5" aria-labelledby="t-bolsa">
+          <h2 id="t-bolsa" class="font-titulo text-2xl font-semibold">¿Puede ayudar con su oficio?</h2>
+          <p class="mt-1 text-suave">Si usted o su empresa pueden colaborar en obras y actividades de la parroquia, déjenos sus datos.</p>
+          <PcBoton class="mt-4" variante="secundario" icono="engineering" @click="abrirBolsa">Ofrecer mi ayuda</PcBoton>
         </section>
       </template>
     </main>
@@ -147,6 +171,29 @@
         <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
         <PcBoton variante="secundario" @click="dialogo = false">Cancelar</PcBoton>
         <PcBoton tipo="submit" form="form-sacramento" :cargando="enviando">Enviar</PcBoton>
+      </template>
+    </PcDialog>
+
+    <PcDialog v-model="dialogoBolsa" titulo="Ofrecer mi ayuda" :descripcion="p?.nombre" formulario>
+      <form id="form-bolsa" class="space-y-4" @submit.prevent="ofrecerse">
+        <div class="flex rounded-xl border border-borde p-1" role="radiogroup" aria-label="Soy">
+          <button v-for="t in [{ id: 'PERSONA', n: 'Una persona' }, { id: 'EMPRESA', n: 'Una empresa' }]" :key="t.id" type="button" role="radio" :aria-checked="bolsa.tipo === t.id"
+                  class="min-h-9 flex-1 rounded-lg px-3 text-sm font-medium" :class="bolsa.tipo === t.id ? 'bg-acento/15 text-acento' : 'text-suave'" @click="bolsa.tipo = t.id">{{ t.n }}</button>
+        </div>
+        <PcInput v-model="bolsa.nombre" :etiqueta="bolsa.tipo === 'EMPRESA' ? 'Nombre de la empresa' : 'Nombre completo'" requerido />
+        <PcSelect v-model="bolsa.oficios" etiqueta="Oficios o profesión" :opciones="oficios" multiple requerido ayuda="De 1 a 10" />
+        <div class="grid gap-4 sm:grid-cols-2">
+          <PcInput v-model="bolsa.telefono" etiqueta="Celular" tipo="tel" autocompletar="tel-national" requerido />
+          <PcInput v-model="bolsa.correo" etiqueta="Correo (opcional)" tipo="email" autocompletar="email" />
+        </div>
+        <PcTextarea v-model="bolsa.descripcion" etiqueta="Cuéntenos más (opcional)" :largo="1000" ayuda="Experiencia, horarios en que puede ayudar" />
+        <div class="hidden" aria-hidden="true"><input v-model="bolsa.sitio_web" type="text" tabindex="-1" autocomplete="off" /></div>
+        <p class="text-xs text-suave">Sus datos sólo los ve la parroquia. <RouterLink to="/privacidad" class="text-acento">Política de privacidad</RouterLink></p>
+      </form>
+      <template #pie>
+        <PcBotonLimpiar class="sm:mr-auto" @click="limpiarBolsa" />
+        <PcBoton variante="secundario" @click="dialogoBolsa = false">Cancelar</PcBoton>
+        <PcBoton tipo="submit" form="form-bolsa" :cargando="enviando">Enviar</PcBoton>
       </template>
     </PcDialog>
   </div>
@@ -202,6 +249,31 @@ const enviar = async () => {
     enviando.value = false;
   }
 };
+
+// Bolsa de profesionales: quien se ofrece queda por aprobar.
+const dialogoBolsa = ref(false);
+const oficios = ref([]);
+const VACIO_BOLSA = { tipo: 'PERSONA', nombre: '', oficios: [], telefono: '', correo: '', descripcion: '', sitio_web: '' };
+const bolsa = reactive({ ...VACIO_BOLSA, oficios: [] });
+const limpiarBolsa = () => Object.assign(bolsa, VACIO_BOLSA, { oficios: [] });
+const abrirBolsa = async () => {
+  if (!oficios.value.length) oficios.value = (await api.get(`/publico/p/${encodeURIComponent(route.params.slug)}/oficios`).catch(() => ({ datos: [] }))).datos;
+  dialogoBolsa.value = true;
+};
+const ofrecerse = async () => {
+  enviando.value = true;
+  try {
+    const { mensaje } = await api.post(`/publico/p/${encodeURIComponent(route.params.slug)}/ofrecerse`, { ...bolsa });
+    toasts.exito(mensaje);
+    limpiarBolsa();
+    dialogoBolsa.value = false;
+  } catch (e) {
+    toasts.error(e.message);
+  } finally {
+    enviando.value = false;
+  }
+};
+const bs = (v) => `Bs ${Number(v ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 onMounted(async () => {
   try {

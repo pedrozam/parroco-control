@@ -550,3 +550,40 @@ figuraba en el sitio) y "Personal".
 - El enlace *Ingresar* de la página lleva al sistema.
 - Pendiente: publicar una versión nueva de la política de privacidad que mencione las solicitudes de sacramento
   enviadas desde las páginas parroquiales.
+
+## Actividades y campañas (Fase 9, 3.13)
+
+- Módulo adicional *Actividades y campañas* (ya figuraba en el sitio, ahora disponible). Campañas de tipo configurable
+  (rifa, kermesse, venta, restauración, obra, otra) con meta opcional. El inicio puede ser de hasta un año atrás o un
+  año adelante; el fin es opcional (campañas permanentes).
+- El dinero se lleva en Contabilidad: cada campaña crea su centro de costo de tipo Campaña. Lo recaudado y lo gastado
+  son los movimientos de ese centro; la campaña muestra totales, ingresos y uso de fondos por categoría y sus
+  movimientos. Las ventas de tickets entran solas (categoría global *Campañas (entradas y rifas)*, origen `TICKET`).
+  Cerrar la campaña inhabilita su centro de costo.
+- Página pública: si la campaña se publica, la página de la parroquia la lista y cada campaña tiene su página
+  (`/p/<parroquia>/campana/<id>`) con meta, avance, uso de fondos, entradas y rifas a la venta y ganadores.
+- Permisos: el párroco y el administrador crean y manejan todo (`CAMPANAS_GESTION`); la secretaría y el contador
+  consultan (`CAMPANAS_CONSULTA`); cada campaña puede tener responsables (usuarios o un grupo con sus miembros con
+  usuario) que venden en la parroquia, confirman o rechazan pagos y controlan tickets (`CAMPANAS_RESPONSABLE`).
+- Tickets: entradas con precio y cupo, y rifas con números elegibles (hasta 10.000). Quien las crea fija la fecha del
+  evento o sorteo y el período de venta, sin otro límite que: la venta termina, como tarde, el día del evento.
+  - En línea: el comprador elige, deja nombre, celular y correo, reserva y paga por QR a una de las cuentas de banco
+    con QR de la campaña. Tiene el plazo de la campaña (24 horas por defecto, de 1 a 168) para subir el comprobante;
+    si no, los números se liberan (lo revisa la base al reservar y un proceso cada 5 minutos). La parroquia confirma
+    o rechaza; al confirmar entra el ingreso y el comprador recibe sus tickets en PDF por correo y en el enlace de su
+    compra. Las entradas gratis se confirman al pedirlas.
+  - En la parroquia: un responsable vende en efectivo (a su caja) o por QR o transferencia (a una cuenta de banco), y
+    la venta queda confirmada.
+  - Cada ticket tiene un código QR que abre `/t/<código>`; un responsable lo marca como usado una sola vez.
+  - Anular una venta confirmada revierte su ingreso (no si el mes ya se cerró o si ganó un premio); la devolución del
+    dinero se hace aparte.
+  - Rifas: de 1 a 20 premios. Desde el día del sorteo se registran los números ganadores (sólo vendidos); se avisa
+    por correo a cada ganador y la página muestra el número y las iniciales.
+- Bolsa de profesionales: fieles (elegidos de los feligreses) y empresas con sus oficios (clasificador `OFICIO`, la
+  parroquia puede agregar los suyos). La parroquia los registra y cualquiera puede ofrecerse desde la página; queda por
+  aprobar. Sólo la ve la parroquia.
+- Los nombres de compradores y de quienes se ofrecen desde la página se guardan cifrados y entran en la rotación de
+  claves.
+- Nueva dependencia del backend: `qrcode`, para los QR de los tickets.
+- Pendiente: la versión 2 de la política de privacidad debe mencionar también los datos de quienes compran tickets y
+  se ofrecen en la bolsa.

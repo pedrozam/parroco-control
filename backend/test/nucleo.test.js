@@ -941,6 +941,152 @@ describe('página parroquial', () => {
   });
 });
 
+describe('campañas', () => {
+  let admin, p, parroco, secretaria, vendedor, otro, cuenta, slug;
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  const anonimo = async () => { await c.query('RESET ROLE'); await c.query('SET LOCAL ROLE pc_app'); };
+  const campana = (d) => llamar('campanas.p_gestion_campana', { transaccion: 'CREAR_CAMPANA', titulo: 'Arreglo del techo', desde: dia(0), horas_reserva: 24, ...d });
+  const oferta = (d) => llamar('campanas.p_gestion_oferta', { transaccion: 'CREAR_OFERTA', nombre: 'Cena', precio: '50', cupo: '3', max_por_compra: 5,
+    fecha_evento: dia(10), venta_desde: dia(0), venta_hasta: dia(9), en_linea: true, ...d });
+  const reservar = async (d) => { await anonimo(); return (await q('SELECT campanas.f_reservar($1, $2, null) r', [slug, d]))[0].r; };
+  const detalle = async (k) => (await q('SELECT campanas.f_campana($1) d', [k]))[0].d;
+  // Un rechazo que deshace lo escrito aborta la transacción: se prueba dentro de un punto de guardado.
+  const falla = async (fn, re) => { await c.query('SAVEPOINT falla'); await assert.rejects(fn(), re); await c.query('ROLLBACK TO SAVEPOINT falla'); };
+
+  beforeEach(async () => {
+    admin = await usuario('admin.camp@prueba.bo', 'SUPERADMIN');
+    p = await crearParroquia(admin, 'Parroquia Campañas', 'parroco.camp@prueba.bo');
+    parroco = await idPorCorreo('parroco.camp@prueba.bo');
+    secretaria = await usuario('secre.camp@prueba.bo');
+    vendedor = await usuario('vende.camp@prueba.bo');
+    otro = await usuario('otro.camp@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', p);
+    await asignar(vendedor, 'COLABORADOR', p);
+    await asignar(otro, 'COLABORADOR', p);
+    await comoDueno();
+    [{ id_cuenta: cuenta }] = await q(`INSERT INTO contabilidad.cuentas (id_parroquia, tipo, nombre, banco, numero, saldo_inicial, fecha_saldo, estado, transaccion, qr_archivo, qr_tipo)
+      VALUES ($1, (SELECT id FROM parametricas.f_clasificador('TIPO_CUENTA') WHERE codigo = 'BANCO'), 'Cuenta parroquial', 'Banco Unión', '100200', 0, date_trunc('month', current_date), 'ACTIVA', 'CREAR_CUENTA', 'qr.png', 'image/png')
+      RETURNING id_cuenta`, [p]);
+    [{ slug }] = await q('SELECT slug FROM web.paginas WHERE id_parroquia = $1', [p]);
+    await comoApp(parroco, p);
+  });
+
+  it('vende entradas en línea, confirma el pago y lleva el dinero a Contabilidad', async () => {
+    const tipo = await id('TIPO_CAMPANA', 'OBRA');
+    assert.match((await campana({ tipo, desde: dia(-400) })).notificacion, /un año atrás/);
+    assert.match((await campana({ tipo, hasta: dia(-1) })).notificacion, /anterior al inicio/);
+    const k = await campana({ tipo, meta: '1000', publica: true, responsables: [vendedor] });
+    assert.equal(k.correcto, true, k.notificacion);
+    const d = await detalle(k.datoadicional);
+    await comoDueno();
+    assert.equal((await q('SELECT nombre FROM contabilidad.centros_costo WHERE id_centro = $1', [d.id_centro]))[0].nombre, 'Arreglo del techo', 'crea su centro de costo');
+    await comoApp(parroco, p);
+    assert.match((await oferta({ id_campana: k.datoadicional })).notificacion, /cuentas de banco con QR/);
+    assert.equal((await campana({ transaccion: 'EDITAR_CAMPANA', id: k.datoadicional, tipo, meta: '1000', publica: true, responsables: [vendedor], cuentas_pago: [cuenta] })).correcto, true);
+    assert.match((await oferta({ id_campana: k.datoadicional, venta_hasta: dia(11) })).notificacion, /como tarde, el día del evento/);
+    const o = await oferta({ id_campana: k.datoadicional, tipo: 'ENTRADA' });
+    assert.equal(o.correcto, true, o.notificacion);
+
+    const base = { id_oferta: o.datoadicional, nombre: 'Rosa Quispe', telefono: '71234567', correo: 'rosa@correo.bo', id_cuenta: cuenta, cantidad: '2' };
+    assert.match((await reservar({ ...base, correo: '' })).mensaje, /correo/);
+    const r = await reservar(base);
+    assert.equal(r.correcto, true, r.mensaje);
+    assert.deepEqual(r.aviso.numeros, [1, 2]);
+    await falla(() => reservar({ ...base, cantidad: '2' }), /Quedan 1 entradas/);
+    const env = (await q('SELECT campanas.f_asociar_comprobante($1, $2, $3) r', [r.aviso.codigo, 'pago.png', 'image/png']))[0].r;
+    assert.equal(env.aviso.estado, 'ENVIADA');
+
+    await comoApp(otro, p);
+    assert.equal((await llamar('campanas.p_gestion_compra', { transaccion: 'CONFIRMAR_COMPRA', id: r.aviso.id })).correcto, false, 'quien no es responsable no confirma');
+    await comoApp(vendedor, p);
+    const conf = await llamar('campanas.p_gestion_compra', { transaccion: 'CONFIRMAR_COMPRA', id: r.aviso.id });
+    assert.equal(conf.correcto, true, conf.notificacion);
+    await comoApp(parroco, p);
+    const d2 = await detalle(k.datoadicional);
+    assert.equal(Number(d2.recaudado), 100, 'el ingreso entra con el centro de costo de la campaña');
+    // Un gasto cargado en Contabilidad al centro de la campaña se ve en el uso de fondos.
+    await comoDueno();
+    await q(`INSERT INTO contabilidad.movimientos (id_parroquia, numero, tipo, fecha, id_cuenta, id_categoria, id_centro, monto, descripcion, estado, transaccion)
+      VALUES ($1, 'G-1', 'GASTO', current_date, $2, (SELECT id_categoria FROM contabilidad.categorias WHERE codigo = 'INSUMOS' AND id_parroquia IS NULL), $3, 30, 'Calaminas', 'REGISTRADO', 'REGISTRAR_MOVIMIENTO')`, [p, cuenta, d.id_centro]);
+    await anonimo();
+    const pub = (await q('SELECT campanas.f_campana_publica($1, $2) d', [slug, k.datoadicional]))[0].d;
+    assert.equal(Number(pub.recaudado), 100);
+    assert.deepEqual(pub.gastos.map((x) => [x.categoria, Number(x.monto)]), [['Insumos', 30]]);
+    assert.equal(pub.ofertas[0].disponibles, 1);
+    assert.equal((await q('SELECT web.f_pagina_publica($1) d', [slug]))[0].d.campanas.length, 1, 'aparece en la página de la parroquia');
+
+    // Control en la puerta.
+    await comoDueno();
+    const [{ codigo }] = await q('SELECT codigo FROM campanas.tickets WHERE id_compra = $1 ORDER BY numero LIMIT 1', [r.aviso.id]);
+    await comoApp(vendedor, p);
+    assert.equal((await q('SELECT campanas.f_ticket($1) d', [codigo]))[0].d.valido, true);
+    assert.equal((await llamar('campanas.p_usar_ticket', { codigo })).correcto, true);
+    assert.match((await llamar('campanas.p_usar_ticket', { codigo })).notificacion, /ya se usó/);
+  });
+
+  it('vende rifas con números elegidos, libera las reservas vencidas y registra ganadores', async () => {
+    const k = (await campana({ tipo: await id('TIPO_CAMPANA', 'RIFA'), publica: true, cuentas_pago: [cuenta], responsables: [vendedor] })).datoadicional;
+    assert.match((await oferta({ id_campana: k, tipo: 'RIFA', nombre: 'Rifa pro templo', cupo: '100', precio: '10' })).notificacion, /de 1 a 20 premios/);
+    const o = (await oferta({ id_campana: k, tipo: 'RIFA', nombre: 'Rifa pro templo', cupo: '100', precio: '10', premios: ['Una moto', 'Una canasta'] })).datoadicional;
+    const base = { id_oferta: o, nombre: 'Juan Carlos Mamani', telefono: '71234567', correo: 'juan@correo.bo', id_cuenta: cuenta };
+    const r = await reservar({ ...base, numeros: [7, 15] });
+    assert.equal(r.correcto, true, r.mensaje);
+    await falla(() => reservar({ ...base, numeros: [15, 16] }), /Ya no están libres: 15/);
+
+    // La reserva sin comprobante vence y libera los números.
+    await comoDueno();
+    await q(`UPDATE campanas.compras SET reserva_hasta = now() - interval '1 minute' WHERE id_compra = $1`, [r.aviso.id]);
+    const r15 = await reservar({ ...base, numeros: [15] });
+    assert.equal(r15.correcto, true, 'el 15 quedó libre');
+    await q('SELECT campanas.f_asociar_comprobante($1, $2, $3)', [r15.aviso.codigo, 'pago.png', 'image/png']);
+
+    // Venta en la parroquia, en efectivo, a la caja de quien vende.
+    await comoApp(vendedor, p);
+    assert.equal((await llamar('campanas.p_gestion_compra', { transaccion: 'CONFIRMAR_COMPRA', id: r15.aviso.id })).correcto, true);
+    const v = await llamar('campanas.p_gestion_compra', { transaccion: 'VENDER_LOCAL', id_oferta: o, nombre: 'Ana Flores', medio: 'EFECTIVO', numeros: [3, 4] });
+    assert.equal(v.correcto, true, v.notificacion);
+    await comoDueno();
+    const [mov] = await q(`SELECT m.monto, k.nombre caja FROM contabilidad.movimientos m JOIN contabilidad.cuentas k ON k.id_cuenta = m.id_cuenta WHERE m.origen = 'TICKET' AND m.id_origen = $1`, [v.datoadicional]);
+    assert.equal(Number(mov.monto), 20);
+    assert.match(mov.caja, /^Caja de/);
+    const [{ codigo }] = await q('SELECT codigo FROM campanas.tickets WHERE id_compra = $1 ORDER BY numero LIMIT 1', [v.datoadicional]);
+    await comoApp(vendedor, p);
+    assert.match((await llamar('campanas.p_usar_ticket', { codigo })).notificacion, /Sólo las entradas/);
+
+    await comoApp(parroco, p);
+    const premios = (await detalle(k)).ofertas[0].premios;
+    const ganadores = (d) => llamar('campanas.p_gestion_oferta', { transaccion: 'REGISTRAR_GANADORES', id: o, ganadores: d });
+    assert.match((await ganadores([{ id_premio: premios[0].id, numero: 3 }])).notificacion, /registre los ganadores desde ese día/);
+    await comoDueno();
+    await q(`UPDATE campanas.ofertas SET fecha_evento = current_date, venta_hasta = current_date WHERE id_oferta = $1`, [o]);
+    await comoApp(parroco, p);
+    await falla(() => ganadores([{ id_premio: premios[0].id, numero: 50 }]), /No se vendieron estos números: 50/);
+    assert.equal((await ganadores([{ id_premio: premios[0].id, numero: 15 }, { id_premio: premios[1].id, numero: 3 }])).correcto, true);
+    await anonimo();
+    const pub = (await q('SELECT campanas.f_campana_publica($1, $2) d', [slug, k]))[0].d;
+    assert.deepEqual(pub.ofertas[0].premios.map((x) => [x.numero_ganador, x.ganador]), [[15, 'J. C. M.'], [3, 'A. F.']], 'publica el número y las iniciales');
+  });
+
+  it('registra profesionales y recibe ofrecimientos desde la página', async () => {
+    const albanil = await id('OFICIO', 'ALBANIL');
+    await anonimo();
+    assert.match((await q('SELECT campanas.f_ofrecerse($1, $2, null) r', [slug, { nombre: 'Pedro', telefono: '71234567', oficios: [] }]))[0].r.mensaje, /oficios/);
+    assert.equal((await q('SELECT campanas.f_ofrecerse($1, $2, null) r', [slug, { nombre: 'Pedro Condori', telefono: '71234567', oficios: [albanil] }]))[0].r.correcto, true);
+    await comoApp(parroco, p);
+    const persona = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Lucía', primer_apellido: 'Rojas' })).datoadicional;
+    assert.equal((await llamar('campanas.p_gestion_profesional', { transaccion: 'REGISTRAR_PROFESIONAL', tipo: 'PERSONA', id_persona: persona, oficios: [albanil] })).correcto, true);
+    const lista = (await q('SELECT campanas.f_profesionales() d'))[0].d.datos;
+    const pendiente = lista.find((x) => x.estado === 'PENDIENTE');
+    assert.equal(pendiente.nombre, 'Pedro Condori', 'el nombre se descifra');
+    assert.ok(lista.some((x) => x.estado === 'APROBADO' && /Lucía/.test(x.nombre)));
+    assert.equal((await llamar('campanas.p_gestion_profesional', { transaccion: 'APROBAR_PROFESIONAL', id: pendiente.id })).correcto, true);
+    await comoApp(secretaria, p);
+    assert.ok((await q('SELECT campanas.f_profesionales() d'))[0].d, 'la secretaría la consulta');
+    assert.equal((await llamar('campanas.p_gestion_profesional', { transaccion: 'REGISTRAR_PROFESIONAL', tipo: 'EMPRESA', nombre: 'Constructora Sur', oficios: [albanil] })).correcto, false);
+  });
+});
+
 describe('calendario y plan pastoral', () => {
   let admin, p, parroco, coordinador, otro, templo, clero, objetivo, coro;
   const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;

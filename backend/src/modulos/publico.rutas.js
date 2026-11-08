@@ -5,8 +5,10 @@ import express, { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
-import { leerArchivo } from '../utils/archivos.js';
-import { avisarSolicitud, avisarSolicitudSacramento } from '../utils/correo.js';
+import { borrarArchivo, carpeta, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
+import { avisarComprobanteCompra, avisarReserva, avisarSolicitud, avisarSolicitudSacramento } from '../utils/correo.js';
+import { avisarCompra } from './campanas.rutas.js';
+import { ticketsPdf } from '../utils/ticketsPdf.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 
 export const rutas = Router();
@@ -90,6 +92,94 @@ rutas.post('/p/:slug/solicitud', limiteSacramento, async (req, res) => {
   }
   if (!r.correcto) throw new ErrorApi(400, r.mensaje);
   if (r.aviso.correo_parroquia) avisarSolicitudSacramento(r.aviso).catch((e) => console.error('Aviso de solicitud de sacramento:', e.message));
+  res.json({ mensaje: r.mensaje });
+});
+
+// ---------------------------------------------------------------- campañas
+// Transacción sin usuario con la clave maestra, para cifrar o descifrar nombres con la clave de la parroquia.
+const conClave = async (fn) => {
+  const cliente = await pool.connect();
+  try {
+    await cliente.query('BEGIN');
+    await cliente.query(`SELECT set_config('pc.clave_maestra', $1, true)`, [env.claveMaestra]);
+    const r = await fn(cliente);
+    await cliente.query('COMMIT');
+    return r;
+  } catch (e) {
+    await cliente.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    cliente.release();
+  }
+};
+const codigo = (v) => String(v ?? '').toLowerCase().replace(/[^0-9a-f]/g, '').slice(0, 48);
+const registrar = (e) => console.error('Correo de campañas:', e.message);
+const limiteReserva = limite(15, 'Recibimos varias reservas desde esta conexión. Intente más tarde.');
+const limiteOfrecerse = limite(5, 'Recibimos varios ofrecimientos desde esta conexión. Intente más tarde.');
+
+rutas.get('/p/:slug/campanas/:id', async (req, res) => {
+  const datos = await conClave(async (c) => (await c.query('SELECT campanas.f_campana_publica($1, $2) AS d', [slug(req.params.slug), Number(req.params.id) || 0])).rows[0].d);
+  if (!datos) throw new ErrorApi(404, 'No encontramos la campaña');
+  res.set('Cache-Control', 'no-store');
+  res.json(datos);
+});
+
+rutas.get('/p/:slug/campanas/:id/qr/:cuenta', async (req, res) => {
+  const { rows: [f] } = await pool.query('SELECT * FROM campanas.f_qr_publico($1, $2, $3)', [slug(req.params.slug), Number(req.params.id) || 0, Number(req.params.cuenta) || 0]);
+  if (!f) throw new ErrorApi(404, 'No encontramos el QR');
+  const bytes = await leerArchivo(['contabilidad', f.id_parroquia, 'qr'], f.archivo);
+  res.set({ 'Content-Type': f.tipo, 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' });
+  res.send(bytes);
+});
+
+rutas.post('/p/:slug/campanas/reservar', limiteReserva, async (req, res) => {
+  if (req.body?.sitio_web) return res.json({ mensaje: 'Reservado' });
+  const { r, tickets } = await conClave(async (c) => {
+    const [{ r: x }] = (await c.query('SELECT campanas.f_reservar($1, $2, $3) AS r', [slug(req.params.slug), req.body ?? {}, req.ip ?? null])).rows;
+    const t = x.correcto && x.aviso.estado === 'CONFIRMADA' ? (await c.query('SELECT campanas.f_tickets_compra($1) AS t', [x.aviso.codigo])).rows[0].t : null;
+    return { r: x, tickets: t };
+  });
+  if (!r.correcto) throw new ErrorApi(400, r.mensaje);
+  if (r.aviso.estado === 'CONFIRMADA') avisarCompra(r.aviso, tickets).catch(registrar);
+  else avisarReserva(r.aviso).catch(registrar);
+  res.json({ mensaje: r.mensaje, codigo: r.aviso.codigo });
+});
+
+rutas.get('/compras/:codigo', async (req, res) => {
+  const datos = await conClave(async (c) => (await c.query('SELECT campanas.f_compra_publica($1) AS d', [codigo(req.params.codigo)])).rows[0].d);
+  if (!datos) throw new ErrorApi(404, 'No encontramos la compra');
+  res.set('Cache-Control', 'no-store');
+  res.json(datos);
+});
+
+rutas.post('/compras/:codigo/comprobante', limiteArchivo, express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
+  const a = await guardarArchivo(req.body, ['pdf', 'jpg', 'png'], ['campanas', 'comprobantes']);
+  let r;
+  try {
+    r = await conClave(async (c) => (await c.query('SELECT campanas.f_asociar_comprobante($1, $2, $3) AS r', [codigo(req.params.codigo), a.nombre, a.tipo])).rows[0].r);
+  } catch (e) {
+    await borrarArchivo(a.ruta);
+    throw e;
+  }
+  if (r.antes) await borrarArchivo(carpeta('campanas', 'comprobantes', r.antes));
+  if (r.aviso.correo_parroquia) avisarComprobanteCompra(r.aviso).catch(registrar);
+  res.json({ mensaje: 'Comprobante recibido: la parroquia confirmará su pago' });
+});
+
+rutas.get('/compras/:codigo/tickets', async (req, res) => {
+  const t = await conClave(async (c) => (await c.query('SELECT campanas.f_tickets_compra($1) AS t', [codigo(req.params.codigo)])).rows[0].t);
+  if (!t) throw new ErrorApi(404, 'La compra todavía no está confirmada');
+  enviarArchivo(res, Buffer.from(await ticketsPdf(t)), 'application/pdf', 'tickets.pdf');
+});
+
+rutas.get('/p/:slug/oficios', async (req, res) => {
+  res.json({ datos: (await pool.query('SELECT campanas.f_oficios_publicos($1) AS d', [slug(req.params.slug)])).rows[0].d });
+});
+
+rutas.post('/p/:slug/ofrecerse', limiteOfrecerse, async (req, res) => {
+  if (req.body?.sitio_web) return res.json({ mensaje: 'Gracias' });
+  const r = await conClave(async (c) => (await c.query('SELECT campanas.f_ofrecerse($1, $2, $3) AS r', [slug(req.params.slug), req.body ?? {}, req.ip ?? null])).rows[0].r);
+  if (!r.correcto) throw new ErrorApi(400, r.mensaje);
   res.json({ mensaje: r.mensaje });
 });
 

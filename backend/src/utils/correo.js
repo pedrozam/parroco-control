@@ -194,3 +194,55 @@ export const avisarSolicitudSacramento = (a) =>
       ${a.mensaje ? `<p>${escapar(a.mensaje)}</p>` : ''}${enlace('/parroquia/pagina?ver=solicitudes', 'Ver las solicitudes')}`),
     `${a.nombre} pide ${a.sacramento} para el ${a.fecha}. Teléfono: ${a.telefono} ${a.correo ?? ''}\n${a.mensaje ?? ''}\nVea las solicitudes en ${env.frontUrl}/parroquia/pagina?ver=solicitudes`,
   );
+
+// ---------------------------------------------------------------- campañas: entradas y rifas
+const numeros = (a) => (a.tipo === 'RIFA' ? `Números: ${a.numeros.join(', ')}` : `${a.numeros.length} entrada(s)`);
+const enlaceCompra = (a) => `/p/${a.slug}/compra/${a.codigo}`;
+const sinSaltos = (t) => String(t ?? '').replace(/[\r\n]+/g, ' ');
+
+export const avisarReserva = (a) =>
+  enviar(
+    a.correo,
+    `Su reserva: ${sinSaltos(a.oferta)}`,
+    plantilla(`Hola, ${a.nombre}`, `<p>Reservamos su compra de <b>${escapar(a.oferta)}</b> (${escapar(a.campana)}). ${escapar(numeros(a))}. Total: <b>${bs(a.monto)}</b>.</p>
+      <p>Pague por QR y suba el comprobante antes del <b>${new Date(a.reserva_hasta).toLocaleString('es-BO', { timeZone: 'America/La_Paz', dateStyle: 'short', timeStyle: 'short' })}</b>; si no, la reserva se libera.</p>
+      ${enlace(enlaceCompra(a), 'Pagar y subir el comprobante')}`),
+    `Reservamos su compra de ${a.oferta} (${a.campana}). ${numeros(a)}. Total: ${bs(a.monto)}. Pague y suba el comprobante en ${env.frontUrl}${enlaceCompra(a)}`,
+  );
+
+export const enviarTickets = (a, pdf) =>
+  enviar(
+    a.correo,
+    `Sus tickets: ${sinSaltos(a.oferta)}`,
+    plantilla(`Hola, ${a.nombre}`, `<p>Su compra de <b>${escapar(a.oferta)}</b> (${escapar(a.campana)}) está confirmada. ${escapar(numeros(a))}.</p>
+      <p>Adjuntamos sus tickets. Cada uno tiene un código QR que se controla una sola vez.</p>${enlace(enlaceCompra(a), 'Ver mi compra')}`),
+    `Su compra de ${a.oferta} (${a.campana}) está confirmada. ${numeros(a)}. Sus tickets: ${env.frontUrl}${enlaceCompra(a)}`,
+    [{ nombre: 'tickets.pdf', contenido: pdf }],
+  );
+
+export const avisarRechazoCompra = (a) =>
+  enviar(
+    a.correo,
+    `Su pago no se pudo confirmar: ${sinSaltos(a.oferta)}`,
+    plantilla(`Hola, ${a.nombre}`, `<p>La parroquia no pudo confirmar el pago de su compra de <b>${escapar(a.oferta)}</b> (${escapar(a.campana)}).</p>
+      <p>${escapar(a.motivo ?? '')}</p><p>Los tickets quedaron libres. Si cree que es un error, comuníquese con la parroquia${a.correo_parroquia ? ` (${escapar(a.correo_parroquia)})` : ''}.</p>`),
+    `La parroquia no pudo confirmar el pago de su compra de ${a.oferta}: ${a.motivo ?? ''}`,
+  );
+
+export const avisarComprobanteCompra = (a) =>
+  enviar(
+    a.correo_parroquia,
+    `Comprobante por confirmar: ${sinSaltos(a.oferta)}`,
+    plantilla('Comprobante por confirmar', `<p><b>${escapar(a.nombre)}</b> subió el comprobante de su compra de <b>${escapar(a.oferta)}</b> (${escapar(a.campana)}) por ${bs(a.monto)}.</p>
+      ${enlace('/campanas', 'Ver las campañas')}`),
+    `${a.nombre} subió el comprobante de ${a.oferta} (${a.campana}) por ${bs(a.monto)}. ${env.frontUrl}/campanas`,
+  );
+
+export const avisarGanador = (a) =>
+  enviar(
+    a.correo,
+    `¡Ganó en la rifa ${sinSaltos(a.rifa)}!`,
+    plantilla(`¡Felicidades, ${a.nombre}!`, `<p>Su número <b>${a.numero}</b> ganó <b>${escapar(a.premio)}</b> en la rifa ${escapar(a.rifa)} (${escapar(a.campana)}).</p>
+      <p>Comuníquese con la ${escapar(a.parroquia)}${a.telefono_parroquia ? ` al ${escapar(a.telefono_parroquia)}` : ''}${a.correo_parroquia ? ` o a ${escapar(a.correo_parroquia)}` : ''} para recibir su premio. Lleve su ticket.</p>`),
+    `Su número ${a.numero} ganó ${a.premio} en la rifa ${a.rifa}. Comuníquese con la ${a.parroquia} ${a.telefono_parroquia ?? ''} ${a.correo_parroquia ?? ''}.`,
+  );
