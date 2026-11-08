@@ -285,3 +285,69 @@ export const avisarEquipo = (a) =>
     plantilla(`Hola, ${a.nombres}`, `<p>${escapar(a.organiza)} lo sumó como <b>${escapar(FUNCIONES[a.funcion] ?? a.funcion)}</b> del viaje <b>${escapar(a.viaje)}</b>. Entre al sistema y elija <b>${escapar(a.organiza)}</b>.</p>${enlace('/peregrinaciones', 'Ver el viaje')}`),
     `${a.organiza} lo sumó como ${FUNCIONES[a.funcion] ?? a.funcion} del viaje ${a.viaje}. Entre en ${env.frontUrl}/peregrinaciones`,
   );
+
+// ---------------------------------------------------------------- pagos de peregrinaciones
+const monto = (m, moneda) => `${moneda} ${Number(m ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fechaCorta = (f) => String(f ?? '').slice(0, 10).split('-').reverse().join('/');
+
+export const avisarPagoEnviado = (a) =>
+  enviar(
+    a.equipo.join(','),
+    `Comprobante por verificar: ${sinSaltos(a.participante)}`,
+    plantilla('Comprobante por verificar', `<p><b>${escapar(a.participante)}</b> subió un comprobante por <b>${monto(a.monto, a.moneda)}</b> para <b>${escapar(a.viaje)}</b>.</p>
+      ${enlace('/peregrinaciones', 'Verificar el pago')}`),
+    `${a.participante} subió un comprobante por ${monto(a.monto, a.moneda)} para ${a.viaje}. Verifíquelo en ${env.frontUrl}/peregrinaciones`,
+  );
+
+export const avisarResultadoPagoViaje = (a) => {
+  const ok = a.estado === 'CONFIRMADO';
+  const saldo = a.cuenta ? monto(a.cuenta.saldo, a.moneda_viaje) : '';
+  return enviar(
+    a.correo,
+    `${ok ? 'Pago confirmado' : 'Pago no aceptado'}: ${sinSaltos(a.viaje)}`,
+    plantilla(`Hola, ${a.nombres}`, ok
+      ? `<p>${escapar(a.organiza)} confirmó tu pago de <b>${monto(a.monto, a.moneda)}</b>: se abonó <b>${monto(a.monto_abonado, a.moneda_viaje)}</b> a tu cuenta de <b>${escapar(a.viaje)}</b>.</p>
+         <p>Te falta pagar <b>${saldo}</b>.</p>${enlace('/mi-peregrinacion', 'Ver mi estado de cuenta')}`
+      : `<p>${escapar(a.organiza)} no aceptó tu comprobante de <b>${monto(a.monto, a.moneda)}</b> para <b>${escapar(a.viaje)}</b>.</p>${a.motivo ? `<p>Motivo: ${escapar(a.motivo)}</p>` : ''}
+         ${enlace('/mi-peregrinacion', 'Ver mi peregrinación')}`),
+    ok ? `Se confirmó tu pago de ${monto(a.monto, a.moneda)} para ${a.viaje}. Te falta ${saldo}.` : `Tu comprobante de ${monto(a.monto, a.moneda)} para ${a.viaje} no fue aceptado. ${a.motivo ?? ''}`,
+  );
+};
+
+export const avisarCuotaParticipante = (p, a) =>
+  enviar(
+    p.correo,
+    `Tu pago de ${sinSaltos(a.viaje)} está pendiente`,
+    plantilla(`Hola, ${p.nombre}`, `<p>El ${fechaCorta(a.fecha_limite)} era la fecha límite del plan de pagos de <b>${escapar(a.viaje)}</b> (${escapar(a.organiza)}).</p>
+      <p>Hasta esa fecha se esperaba <b>${monto(p.esperado, a.moneda)}</b> y llevas abonado <b>${monto(p.neto, a.moneda)}</b>: te falta <b>${monto(p.falta, a.moneda)}</b>.</p>
+      <p>Puedes abonar cuando quieras, el monto que puedas. Si necesitas ayuda, habla con tu coordinador o con el organizador.</p>${enlace('/mi-peregrinacion', 'Pagar o ver mi estado de cuenta')}`),
+    `El ${fechaCorta(a.fecha_limite)} era la fecha límite del plan de pagos de ${a.viaje}. Te falta ${monto(p.falta, a.moneda)}. ${env.frontUrl}/mi-peregrinacion`,
+  );
+
+export const avisarCuotaEquipo = (destino, nombres, a, lista) =>
+  enviar(
+    destino,
+    `${lista.length} participante(s) no llegaron al plan de pagos: ${sinSaltos(a.viaje)}`,
+    plantilla(`Hola, ${nombres}`, `<p>Al ${fechaCorta(a.fecha_limite)} estas personas de <b>${escapar(a.viaje)}</b> no llegaron a lo que pide el plan de pagos:</p>
+      <ul>${lista.map((p) => `<li>${escapar(p.nombre)}${p.delegacion ? ` (${escapar(p.delegacion)})` : ''}: le falta ${monto(p.falta, a.moneda)}</li>`).join('')}</ul>
+      <p>Les avisamos por correo a quienes lo tienen registrado.</p>${enlace('/peregrinaciones', 'Ver los pagos del viaje')}`),
+    `Al ${fechaCorta(a.fecha_limite)} no llegaron al plan de pagos de ${a.viaje}: ${lista.map((p) => `${p.nombre} (falta ${monto(p.falta, a.moneda)})`).join('; ')}`,
+  );
+
+export const avisarPagoServicio = (a) =>
+  enviar(
+    env.correo.avisos,
+    `Pago de peregrinación por confirmar: ${sinSaltos(a.organiza)}`,
+    plantilla('Pago por confirmar', `<p><b>${escapar(a.organiza)}</b> envió el comprobante del cobro de <b>${escapar(a.viaje)}</b> por <b>${bs(a.monto)}</b>.</p>${enlace('/empresa/movimientos', 'Revisar los cobros')}`),
+    `${a.organiza} envió el comprobante del cobro de ${a.viaje} por ${bs(a.monto)}. ${env.frontUrl}/empresa/movimientos`,
+  );
+
+export const avisarResultadoServicio = (a) =>
+  enviar(
+    a.correos.join(','),
+    `${a.estado === 'PAGADO' ? 'Pago confirmado' : 'Pago no aceptado'}: ${sinSaltos(a.viaje)}`,
+    plantilla(a.estado === 'PAGADO' ? 'Pago confirmado' : 'Pago no aceptado', a.estado === 'PAGADO'
+      ? `<p>Párroco Control confirmó el pago de <b>${bs(a.monto)}</b> del viaje <b>${escapar(a.viaje)}</b>. Gracias.</p>`
+      : `<p>Párroco Control no aceptó el comprobante del cobro de <b>${escapar(a.viaje)}</b> por ${bs(a.monto)}.</p>${a.motivo ? `<p>Motivo: ${escapar(a.motivo)}</p>` : ''}${enlace('/peregrinaciones', 'Pagar de nuevo')}`),
+    a.estado === 'PAGADO' ? `Se confirmó el pago de ${bs(a.monto)} del viaje ${a.viaje}.` : `No se aceptó el comprobante de ${a.viaje}. ${a.motivo ?? ''}`,
+  );

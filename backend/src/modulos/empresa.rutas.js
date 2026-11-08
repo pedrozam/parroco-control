@@ -4,7 +4,8 @@ import { Router } from 'express';
 import { env } from '../config/env.js';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereRolEmpresa } from '../middlewares/autenticar.js';
-import { entregarBienvenida } from '../utils/correo.js';
+import { avisarResultadoServicio, entregarBienvenida } from '../utils/correo.js';
+import { enviarArchivo, leerArchivo } from '../utils/archivos.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
 
@@ -130,6 +131,22 @@ rutas.post('/peregrinaciones/tarifa', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'peregrinaciones.p_gestion_tarifa', { ...req.body, transaccion: 'EDITAR_TARIFA' })));
 });
 
-rutas.post('/peregrinaciones/cargos', async (req, res) => {
-  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'peregrinaciones.p_gestion_cargo', req.body)));
+// Al confirmar o rechazar un pago del servicio se avisa a quienes manejan los viajes.
+const conAvisoCargo = (proc) => async (req, res) => {
+  const { r, aviso } = await enContexto(req.ctx, async (c) => {
+    const x = await gestionar(c, proc, req.body);
+    const avisa = ['MARCAR_PAGADO', 'RECHAZAR_PAGO_SERVICIO'].includes(req.body?.transaccion);
+    return { r: x, aviso: avisa ? (await filas(c, 'SELECT peregrinaciones.f_aviso_cargo($1) AS a', [x.id]))[0].a : null };
+  });
+  if (aviso?.correos?.length) avisarResultadoServicio(aviso).catch((e) => console.error('Correo de peregrinaciones:', e.message));
+  res.json(r);
+};
+rutas.post('/peregrinaciones/servicio', conAvisoCargo('peregrinaciones.p_gestion_servicio'));
+
+rutas.get('/peregrinaciones/cargos/:id/comprobante', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM peregrinaciones.f_comprobante_cargo($1)', [Number(req.params.id) || 0]));
+  if (!f) throw new ErrorApi(404, 'El cobro no tiene comprobante');
+  enviarArchivo(res, await leerArchivo(['peregrinaciones', 'servicio'], f.archivo), f.tipo, `comprobante-${Number(req.params.id) || 0}.${f.archivo.split('.').pop()}`);
 });
+
+rutas.post('/peregrinaciones/cargos', conAvisoCargo('peregrinaciones.p_gestion_cargo'));

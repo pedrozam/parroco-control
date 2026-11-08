@@ -29,12 +29,15 @@
 
   <div v-else-if="ver === 'cobros'" class="space-y-6">
     <section>
-      <h2 class="mb-2 font-semibold">Viajes en servicio este mes</h2>
-      <PcEmptyState v-if="!d.en_curso.length" icono="luggage" titulo="Ningún viaje en servicio" />
+      <h2 class="mb-2 font-semibold">Viajes en servicio o con cobros pendientes</h2>
+      <PcEmptyState v-if="!d.viajes.length" icono="luggage" titulo="Ningún viaje en servicio" />
       <ul v-else class="divide-y divide-borde rounded-2xl border border-borde bg-superficie text-sm">
-        <li v-for="(x, i) in d.en_curso" :key="i" class="flex flex-wrap items-center gap-3 p-3">
-          <span class="min-w-0 flex-1"><b>{{ x.viaje }}</b> · {{ x.organiza }}<span class="block text-xs text-suave">{{ detalle(x.estimado) }} · servicio hasta el {{ dmy(x.hasta) }}</span></span>
-          <span class="font-semibold tabular-nums">{{ bs(x.estimado.monto) }}</span>
+        <li v-for="x in d.viajes" :key="x.id" class="flex flex-wrap items-center gap-3 p-3">
+          <span class="min-w-0 flex-1"><b>{{ x.viaje }}</b> · {{ x.organiza }}<span class="block text-xs text-suave">{{ resumenViaje(x) }}</span></span>
+          <span v-if="x.estimado" class="font-semibold tabular-nums">{{ bs(x.estimado.monto) }}</span>
+          <PcEstadoBadge v-if="x.suspension" :texto="x.suspension === 'DEFINITIVA' ? 'Suspendido' : 'Sólo consulta'" :tono="x.suspension === 'DEFINITIVA' ? 'peligro' : 'alerta'" />
+          <PcBoton variante="secundario" icono="event_repeat" @click="abrirProrroga(x)">Prórroga</PcBoton>
+          <PcBoton v-if="x.pago_unico === null" variante="secundario" icono="handshake" @click="abrirUnico(x)">Pago único</PcBoton>
         </li>
       </ul>
     </section>
@@ -43,10 +46,11 @@
       <PcEmptyState v-if="!d.cargos.length" icono="receipt_long" titulo="Todavía no hay meses cerrados" />
       <ul v-else class="divide-y divide-borde rounded-2xl border border-borde bg-superficie text-sm">
         <li v-for="k in d.cargos" :key="k.id" class="flex flex-wrap items-center gap-3 p-3">
-          <span class="min-w-0 flex-1"><b>{{ mes(k.mes) }}</b> · {{ k.viaje }} · {{ k.organiza }}
-            <span class="block text-xs text-suave">{{ detalle(k.detalle) }}{{ k.referencia ? ` · ${k.referencia}` : '' }}{{ k.motivo ? ` · ${k.motivo}` : '' }}</span></span>
+          <span class="min-w-0 flex-1"><b>{{ k.tipo === 'UNICO' ? 'Pago único' : mes(k.mes) }}</b> · {{ k.viaje }} · {{ k.organiza }}
+            <span class="block text-xs text-suave">{{ resumenCargo(k) }}</span></span>
           <span class="font-semibold tabular-nums">{{ bs(k.monto) }}</span>
           <PcEstadoBadge :texto="k.estado_descripcion" :tono="k.estado_tono" />
+          <button v-if="k.tiene_comprobante" type="button" class="inline-flex size-9 items-center justify-center rounded-lg text-suave hover:bg-hover" aria-label="Ver el comprobante" @click="verComprobante(k)"><PcIcono nombre="receipt" :tamano="18" /></button>
           <PcAccionesWorkflow :acciones="k.acciones" @accion="(a) => accionCargo(k, a)" />
         </li>
       </ul>
@@ -72,6 +76,12 @@
     <div class="grid gap-4 sm:grid-cols-2">
       <PcInput v-model="t.meses_cierre" etiqueta="Meses de cierre tras el regreso" modo-entrada="numeric" patron="^[0-9]{1,2}$" mensaje-patron="De 0 a 12" requerido />
       <PcInput v-model="t.dias_consulta" etiqueta="Días en sólo consulta después" modo-entrada="numeric" patron="^[0-9]{1,4}$" mensaje-patron="De 0 a 3.650" requerido />
+    </div>
+    <p class="text-sm text-suave">Con un cobro impago, el viaje queda sólo para consulta y después se suspende. Los pagos y gastos del viaje se registran hasta unos meses después del regreso.</p>
+    <div class="grid gap-4 sm:grid-cols-3">
+      <PcInput v-model="t.dias_suspension_temporal" etiqueta="Sólo consulta a los (días)" modo-entrada="numeric" patron="^[0-9]{1,3}$" mensaje-patron="De 1 a 365" requerido />
+      <PcInput v-model="t.dias_suspension_definitiva" etiqueta="Suspensión a los (días)" modo-entrada="numeric" patron="^[0-9]{1,3}$" mensaje-patron="Hasta 365, después de la anterior" requerido />
+      <PcInput v-model="t.meses_gastos" etiqueta="Meses para registrar gastos tras el regreso" modo-entrada="numeric" patron="^[0-9]{1,2}$" mensaje-patron="De 0 a 12" requerido />
     </div>
     <div class="flex flex-wrap justify-end gap-2">
       <PcBotonLimpiar @click="cargarTarifa" />
@@ -121,11 +131,27 @@
       <PcBoton tipo="submit" form="form-texto" :cargando="guardando">{{ texto.titulo }}</PcBoton>
     </template>
   </PcDialog>
+
+  <PcDialog v-model="dialogoAcuerdo" :titulo="acuerdo.tipo === 'PRORROGA' ? 'Prórroga del servicio' : 'Pago único'" :descripcion="acuerdo.viaje ? `${acuerdo.viaje.viaje} · ${acuerdo.viaje.organiza}` : ''" formulario>
+    <form id="form-acuerdo" class="space-y-4" @submit.prevent="guardarAcuerdo">
+      <p class="text-sm text-suave">{{ acuerdo.tipo === 'PRORROGA'
+        ? 'Durante la prórroga el viaje funciona normalmente aunque tenga cobros impagos. Se cuenta desde hoy.'
+        : 'Es la excepción: reemplaza los cobros mensuales pendientes y ya no se generan otros para este viaje. No se puede deshacer.' }}</p>
+      <PcInput v-if="acuerdo.tipo === 'PRORROGA'" v-model="acuerdo.dias" etiqueta="Días de prórroga" modo-entrada="numeric" patron="^[0-9]{1,3}$" mensaje-patron="De 1 a 180" requerido />
+      <PcInput v-else v-model="acuerdo.monto" etiqueta="Monto acordado (Bs)" modo-entrada="decimal" :patron="MONTO" mensaje-patron="Un monto válido" requerido />
+      <PcTextarea v-model="acuerdo.motivo" etiqueta="Motivo" :largo="300" requerido />
+    </form>
+    <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(acuerdo, { dias: '', monto: '', motivo: '' })" />
+      <PcBoton variante="secundario" @click="dialogoAcuerdo = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-acuerdo" :cargando="guardando">Guardar</PcBoton>
+    </template>
+  </PcDialog>
 </template>
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
-import { api } from '@/services/api';
+import { abrirArchivo, api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
@@ -143,6 +169,8 @@ const dialogoTexto = ref(false);
 const form = reactive({});
 const t = reactive({});
 const texto = reactive({ titulo: '', campo: '', valor: '', accion: () => {} });
+const dialogoAcuerdo = ref(false);
+const acuerdo = reactive({ tipo: 'PRORROGA', viaje: null, dias: '', monto: '', motivo: '' });
 
 const dmy = (x) => String(x ?? '').slice(0, 10).split('-').reverse().join('/');
 const mes = (x) => new Date(`${String(x).slice(0, 10)}T12:00:00`).toLocaleDateString('es-BO', { month: 'long', year: 'numeric' });
@@ -170,12 +198,28 @@ const abrirMovimiento = (m) => {
 const guardarMovimiento = () => enviar('/empresa/movimientos', { ...form, transaccion: form.id ? 'EDITAR_MOVIMIENTO' : 'CREAR_MOVIMIENTO' }, () => (dialogo.value = false));
 const cambiarEstado = (m) => enviar('/empresa/movimientos', { id: m.id, transaccion: m.estado === 'ACTIVA' ? 'SUSPENDER_MOVIMIENTO' : 'REACTIVAR_MOVIMIENTO' });
 
+const resumenViaje = (x) => [x.estimado ? detalle(x.estimado) : null, `servicio hasta el ${dmy(x.hasta)}`, Number(x.pendiente) ? `por cobrar ${bs(x.pendiente)}` : null,
+  x.pago_unico !== null ? `pago único de ${bs(x.pago_unico)}` : null, x.prorroga_hasta ? `prórroga hasta el ${dmy(x.prorroga_hasta)}` : null].filter(Boolean).join(' · ');
+const resumenCargo = (k) => [k.tipo === 'UNICO' ? 'Pago único acordado' : detalle(k.detalle), k.cuenta ? `pagó a ${k.cuenta}` : null, k.referencia, k.motivo,
+  k.estado === 'PENDIENTE' ? `generado hace ${k.dias} día(s)` : null].filter(Boolean).join(' · ');
+const verComprobante = (k) => abrirArchivo(`/empresa/peregrinaciones/cargos/${k.id}/comprobante`).catch((e) => toasts.error(e.message));
+
+const CARGO = {
+  MARCAR_PAGADO: { titulo: 'Confirmar pago', campo: 'referencia', ruta: '/empresa/peregrinaciones/cargos' },
+  ANULAR_CARGO: { titulo: 'Anular cobro', campo: 'motivo', ruta: '/empresa/peregrinaciones/cargos' },
+  RECHAZAR_PAGO_SERVICIO: { titulo: 'Rechazar el pago', campo: 'motivo', ruta: '/empresa/peregrinaciones/servicio' },
+};
 const accionCargo = (k, a) => {
-  Object.assign(texto, a.transaccion === 'MARCAR_PAGADO'
-    ? { titulo: 'Marcar pagado', campo: 'referencia', valor: '', accion: (x) => enviar('/empresa/peregrinaciones/cargos', { id: k.id, transaccion: a.transaccion, referencia: x }, () => (dialogoTexto.value = false)) }
-    : { titulo: 'Anular cobro', campo: 'motivo', valor: '', accion: (x) => enviar('/empresa/peregrinaciones/cargos', { id: k.id, transaccion: a.transaccion, motivo: x }, () => (dialogoTexto.value = false)) });
+  const c = CARGO[a.transaccion];
+  Object.assign(texto, { titulo: c.titulo, campo: c.campo, valor: '',
+    accion: (x) => enviar(c.ruta, { id: k.id, transaccion: a.transaccion, [c.campo]: x }, () => (dialogoTexto.value = false)) });
   dialogoTexto.value = true;
 };
+const abrirProrroga = (x) => { Object.assign(acuerdo, { tipo: 'PRORROGA', viaje: x, dias: '', monto: '', motivo: '' }); dialogoAcuerdo.value = true; };
+const abrirUnico = (x) => { Object.assign(acuerdo, { tipo: 'UNICO', viaje: x, dias: '', monto: '', motivo: '' }); dialogoAcuerdo.value = true; };
+const guardarAcuerdo = () => enviar('/empresa/peregrinaciones/servicio', {
+  transaccion: acuerdo.tipo === 'PRORROGA' ? 'PRORROGAR_SERVICIO' : 'PAGO_UNICO', id_viaje: acuerdo.viaje.id, dias: acuerdo.dias, monto: acuerdo.monto, motivo: acuerdo.motivo,
+}, () => (dialogoAcuerdo.value = false));
 const guardarTarifa = () => enviar('/empresa/peregrinaciones/tarifa', { ...t });
 
 onMounted(() => ejecutar(cargar));

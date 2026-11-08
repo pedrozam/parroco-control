@@ -1,12 +1,17 @@
 <template>
   <PcSkeleton v-if="!v" class="h-64" />
+  <template v-else-if="v.suspension === 'DEFINITIVA'">
+    <PcPageHeader :titulo="v.titulo" descripcion="Servicio suspendido por un cobro impago" />
+    <RouterLink to="/peregrinaciones" class="mb-4 inline-flex min-h-11 items-center gap-1 text-sm text-acento"><PcIcono nombre="arrow_back" :tamano="18" />Todos los viajes</RouterLink>
+    <PcServicioViaje :s="v.servicio" :meses-cierre="tarifa.meses_cierre" @cambio="cargar" />
+  </template>
   <template v-else>
     <PcPageHeader :titulo="v.titulo" :descripcion="`Del ${dmy(v.fecha_salida)} al ${dmy(v.fecha_regreso)}${v.grupo ? ` · ${v.grupo}` : ''}`">
       <PcEstadoBadge :texto="v.estado_descripcion" :tono="v.estado_tono" />
-      <PcAccionesWorkflow :acciones="v.acciones" @accion="accionViaje" />
+      <PcAccionesWorkflow :acciones="v.acciones.filter((x) => x.transaccion !== 'CONFIGURAR_PAGOS')" @accion="accionViaje" />
     </PcPageHeader>
     <RouterLink to="/peregrinaciones" class="mb-4 inline-flex min-h-11 items-center gap-1 text-sm text-acento"><PcIcono nombre="arrow_back" :tamano="18" />Todos los viajes</RouterLink>
-    <p v-if="v.solo_consulta" class="mb-4 rounded-xl bg-hover p-3 text-sm text-suave">El servicio de este viaje terminó: queda sólo para consulta.</p>
+    <p v-if="v.solo_consulta" class="mb-4 rounded-xl p-3 text-sm" :class="v.suspension ? 'bg-alerta/10 text-alerta' : 'bg-hover text-suave'">{{ v.motivo_consulta }}.</p>
 
     <div class="mb-5 flex overflow-x-auto rounded-xl border border-borde p-1 sm:w-fit" role="tablist" aria-label="Secciones">
       <button v-for="t in pestanas" :key="t.id" type="button" role="tab" :aria-selected="ver === t.id" class="min-h-9 shrink-0 flex-1 rounded-lg px-4 text-sm font-medium whitespace-nowrap"
@@ -133,27 +138,12 @@
       </ul>
     </div>
 
+    <!-- ---------------------------------------------------------------- pagos y cuentas -->
+    <PcViajePagos v-else-if="ver === 'pagos' && fin" :f="fin" :id-viaje="v.id" @cambio="cargar" />
+    <PcViajeCuentas v-else-if="ver === 'cuentas' && fin" :f="fin" :id-viaje="v.id" :monedas="parametros.monedas ?? []" @cambio="cargar" />
+
     <!-- ---------------------------------------------------------------- servicio -->
-    <div v-else-if="ver === 'servicio' && v.servicio" class="space-y-5">
-      <p class="text-sm text-suave">El servicio corre desde que se abrieron las inscripciones hasta {{ tarifa.meses_cierre }} mes(es) después del regreso. Cada mes se cuenta el máximo de participantes y organizadores activos;
-        no se cobra a quien ya tiene un perfil pagado en una parroquia.</p>
-      <dl class="grid gap-3 text-sm sm:grid-cols-2">
-        <div class="rounded-2xl border border-borde bg-superficie p-4"><dt class="text-suave">Servicio</dt>
-          <dd>{{ v.servicio.desde ? `Del ${dmy(v.servicio.desde)} al ${dmy(v.servicio.hasta)}` : 'Empieza al abrir las inscripciones' }}</dd></div>
-        <div v-if="v.servicio.estimado" class="rounded-2xl border border-borde bg-superficie p-4"><dt class="text-suave">Este mes, hasta hoy</dt>
-          <dd class="text-2xl font-semibold">{{ bs(v.servicio.estimado.monto) }}</dd>
-          <dd class="text-suave">{{ detalleCobro(v.servicio.estimado) }}</dd></div>
-      </dl>
-      <section v-if="v.servicio.cargos.length">
-        <h2 class="mb-2 font-semibold">Meses registrados</h2>
-        <ul class="divide-y divide-borde rounded-2xl border border-borde bg-superficie text-sm">
-          <li v-for="k in v.servicio.cargos" :key="k.id" class="flex flex-wrap items-center gap-3 p-3">
-            <span class="min-w-0 flex-1">{{ mes(k.mes) }}<span class="block text-xs text-suave">{{ detalleCobro(k.detalle) }}</span></span>
-            <span class="font-semibold tabular-nums">{{ bs(k.monto) }}</span><PcEstadoBadge :texto="k.estado_descripcion" :tono="k.estado_tono" />
-          </li>
-        </ul>
-      </section>
-    </div>
+    <PcServicioViaje v-else-if="ver === 'servicio' && v.servicio" :s="v.servicio" :meses-cierre="tarifa.meses_cierre" @cambio="cargar" />
   </template>
 
   <PcViajeForm v-model="dialogoViaje" :viaje="v" :parametros="parametros" @guardado="cargar" />
@@ -359,6 +349,7 @@ const toasts = useToasts();
 const { ejecutar } = useCarga();
 const { cargando: guardando, ejecutar: ejecutarGuardado } = useCarga();
 const v = ref(null);
+const fin = ref(null);
 const parametros = ref({});
 const ver = ref('resumen');
 const filtro = ref('PREINSCRITA');
@@ -390,10 +381,8 @@ let clave = 0;
 const f = (x) => (x ? String(x).slice(0, 10) : '');
 const dmy = (x) => f(x).split('-').reverse().join('/');
 const fechaLarga = (x) => new Date(`${f(x)}T12:00:00`).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long' });
-const mes = (x) => new Date(`${f(x)}T12:00:00`).toLocaleDateString('es-BO', { month: 'long', year: 'numeric' });
 const rango = (a, b) => (a && b ? ` · del ${dmy(a)} al ${dmy(b)}` : a ? ` · desde el ${dmy(a)}` : b ? ` · hasta el ${dmy(b)}` : '');
 const num = (x) => Number(x ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const bs = (x) => `Bs ${num(x)}`;
 const dinero = (x) => `${v.value?.moneda ?? ''} ${num(x)}`;
 const tarifa = computed(() => parametros.value.tarifa ?? {});
 const enlacePublico = computed(() => `${window.location.origin}/peregrinacion/${v.value?.codigo}`);
@@ -405,7 +394,8 @@ const pestanas = computed(() => [
   { id: 'precios', nombre: 'Precios y delegaciones' },
   { id: 'equipo', nombre: 'Equipo' },
   { id: 'inscritos', nombre: 'Inscritos', contador: (v.value?.inscripciones ?? []).filter((i) => i.estado === 'PREINSCRITA').length },
-  ...(v.value?.servicio ? [{ id: 'servicio', nombre: 'Servicio' }] : []),
+  ...(fin.value ? [{ id: 'pagos', nombre: 'Pagos', contador: fin.value.pagos.filter((g) => g.estado === 'ENVIADO').length }, { id: 'cuentas', nombre: 'Cuentas' }] : []),
+  ...(v.value?.servicio ? [{ id: 'servicio', nombre: 'Servicio', contador: v.value.servicio.cargos.filter((k) => k.estado === 'PENDIENTE').length }] : []),
 ]);
 const itinerarioPorDia = computed(() => {
   const grupos = new Map();
@@ -421,10 +411,11 @@ const delegacionesParaInscribir = computed(() => (v.value?.maneja ? delegaciones
 const opcionesActivas = computed(() => (v.value?.opciones ?? []).filter((o) => o.estado === 'ACTIVA').map((o) => ({ id: o.id, nombre: o.nombre, descripcion: dinero(o.precio) })));
 const coordinadoresDe = (idDel) => (v.value?.equipo ?? []).filter((e) => e.id_delegacion === idDel).map((e) => e.nombre).join(', ');
 const esNacional = (idPais) => (parametros.value.paises ?? []).find((p) => p.id === idPais)?.atributos?.nacional === true;
-const detalleCobro = (x) => [`${x.participantes} participante(s)`, `${x.organizadores} organizador(es)`,
-  Number(x.descuento) ? `descuento ${Number(x.descuento_pct)} % ${x.descuento_tipo === 'PARROQUIA' ? 'de parroquia' : 'por cantidad'}` : null].filter(Boolean).join(' · ');
 
-const cargar = async () => { v.value = await api.get(`/peregrinaciones/${route.params.id}`); };
+const cargar = async () => {
+  v.value = await api.get(`/peregrinaciones/${route.params.id}`);
+  fin.value = v.value.suspension === 'DEFINITIVA' || v.value.mi_rol === 'AGENCIA' ? null : await api.get(`/peregrinaciones/${route.params.id}/finanzas`).catch(() => null);
+};
 const enviar = (ruta, datos, cerrar) => ejecutarGuardado(async () => {
   const r = await api.post(ruta, datos);
   await cargar();
@@ -541,6 +532,7 @@ const accionInscripcion = (i, a) => {
 onMounted(() => ejecutar(async () => {
   const [p] = await Promise.all([api.get('/peregrinaciones/parametros'), cargar()]);
   parametros.value = p;
+  if (v.value.suspension === 'DEFINITIVA') return;
   if (v.value.inscripciones.some((i) => i.estado === 'PREINSCRITA')) filtro.value = 'PREINSCRITA';
   else filtro.value = 'INSCRITA';
 }));

@@ -1,9 +1,12 @@
 // Viajes y peregrinaciones de una parroquia o de un movimiento. La página pública del viaje y la preinscripción
 // están en publico.rutas.js; el alta de movimientos, la tarifa y los cobros, en empresa.rutas.js.
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
-import { avisarEquipo, avisarInscripcion, enviarBienvenida } from '../utils/correo.js';
+import { borrarArchivo, carpeta, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
+import {
+  avisarEquipo, avisarInscripcion, avisarPagoEnviado, avisarPagoServicio, avisarResultadoPagoViaje, enviarBienvenida,
+} from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
 
@@ -31,6 +34,155 @@ rutas.get('/mis-viajes', async (req, res) => {
 rutas.get('/parroquias', async (req, res) => {
   const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_buscar_parroquias($1) AS datos', [String(req.query.buscar ?? '').slice(0, 60)]));
   res.json({ datos: f.datos });
+});
+
+// ---------------------------------------------------------------- archivos
+const crudo = express.raw({ type: () => true, limit: '5mb' });
+const ext = (nombre) => nombre.split('.').pop();
+
+// Guarda el archivo y llama a la base; si la base lo rechaza, se borra. La base devuelve { antes } o { error }.
+const reemplazarArchivo = async (req, permitidos, partes, sql, idArchivo) => {
+  const a = await guardarArchivo(req.body, permitidos, partes);
+  let r;
+  try {
+    [{ r }] = await enContexto(req.ctx, (c) => filas(c, `SELECT ${sql}($1, $2, $3) AS r`, [idArchivo, a.nombre, a.tipo]));
+  } catch (e) {
+    await borrarArchivo(a.ruta);
+    throw e;
+  }
+  if (r.error) {
+    await borrarArchivo(a.ruta);
+    throw new ErrorApi(400, r.error);
+  }
+  if (r.antes) await borrarArchivo(carpeta(...partes, r.antes));
+};
+
+// ---------------------------------------------------------------- participante
+rutas.get('/mis-pagos', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_mis_pagos() AS datos'));
+  res.json({ datos: f.datos });
+});
+
+// El participante sube su comprobante con el monto; el sistema le dice si su inscripción quedó confirmada.
+rutas.post('/mis-pagos', crudo, async (req, res) => {
+  const partes = ['peregrinaciones', req.ctx.idParroquia, 'pagos'];
+  const a = await guardarArchivo(req.body, ['pdf', 'jpg', 'png'], partes);
+  let r;
+  let aviso;
+  try {
+    ({ r, aviso } = await enContexto(req.ctx, async (c) => {
+      const x = await gestionar(c, 'peregrinaciones.p_gestion_pago_viaje', {
+        transaccion: 'SUBIR_PAGO_VIAJE', id_inscripcion: id(req.query.inscripcion), id_cuenta: id(req.query.cuenta),
+        monto: String(req.query.monto ?? ''), nota: String(req.query.nota ?? '').slice(0, 300), comprobante_archivo: a.nombre, comprobante_tipo: a.tipo,
+      });
+      return { r: x, aviso: (await filas(c, 'SELECT peregrinaciones.f_aviso_pago($1) AS a', [x.id]))[0].a };
+    }));
+  } catch (e) {
+    await borrarArchivo(a.ruta);
+    throw e;
+  }
+  if (aviso?.equipo?.length) avisarPagoEnviado(aviso).catch(registrar);
+  res.json(r);
+});
+
+// ---------------------------------------------------------------- QR, comprobantes y adjuntos
+rutas.get('/cuentas/:id/qr', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM peregrinaciones.f_qr_cuenta($1)', [id(req.params.id)]));
+  if (!f) throw new ErrorApi(404, 'La cuenta no tiene QR');
+  const partes = f.contable ? ['contabilidad', f.id_parroquia, 'qr'] : ['peregrinaciones', f.id_parroquia, 'qr'];
+  enviarArchivo(res, await leerArchivo(partes, f.archivo), f.tipo, `qr.${ext(f.archivo)}`);
+});
+
+rutas.post('/cuentas/:id/qr', crudo, async (req, res) => {
+  await reemplazarArchivo(req, ['png', 'jpg'], ['peregrinaciones', req.ctx.idParroquia, 'qr'], 'peregrinaciones.f_asociar_qr', id(req.params.id));
+  res.json({ mensaje: 'QR guardado' });
+});
+
+rutas.get('/pagos/:id/comprobante', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM peregrinaciones.f_comprobante_pago($1)', [id(req.params.id)]));
+  if (!f) throw new ErrorApi(404, 'El pago no tiene comprobante');
+  enviarArchivo(res, await leerArchivo(['peregrinaciones', req.ctx.idParroquia, 'pagos'], f.archivo), f.tipo, `comprobante-${id(req.params.id)}.${ext(f.archivo)}`);
+});
+
+rutas.post('/pagos/:id/comprobante', crudo, async (req, res) => {
+  await reemplazarArchivo(req, ['pdf', 'jpg', 'png'], ['peregrinaciones', req.ctx.idParroquia, 'pagos'], 'peregrinaciones.f_asociar_comprobante', id(req.params.id));
+  res.json({ mensaje: 'Comprobante guardado' });
+});
+
+rutas.get('/movimientos/:id/adjunto', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM peregrinaciones.f_adjunto($1)', [id(req.params.id)]));
+  if (!f) throw new ErrorApi(404, 'El movimiento no tiene comprobante');
+  enviarArchivo(res, await leerArchivo(['peregrinaciones', req.ctx.idParroquia, 'movimientos'], f.archivo), f.tipo, `comprobante-${id(req.params.id)}.${ext(f.archivo)}`);
+});
+
+rutas.post('/movimientos/:id/adjunto', crudo, async (req, res) => {
+  await reemplazarArchivo(req, ['pdf', 'jpg', 'png'], ['peregrinaciones', req.ctx.idParroquia, 'movimientos'], 'peregrinaciones.f_asociar_adjunto', id(req.params.id));
+  res.json({ mensaje: 'Comprobante guardado' });
+});
+
+// ---------------------------------------------------------------- pago del servicio
+rutas.get('/servicio/cuentas', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_cuentas_cobro() AS datos'));
+  if (!f.datos) throw new ErrorApi(403, 'Sólo quien maneja los viajes paga el servicio');
+  res.json({ datos: f.datos });
+});
+
+rutas.get('/servicio/cuentas/:id/qr', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM peregrinaciones.f_qr_cobro($1)', [id(req.params.id)]));
+  if (!f) throw new ErrorApi(404, 'La cuenta no tiene QR');
+  enviarArchivo(res, await leerArchivo(['suscripciones', 'qr'], f.archivo), f.tipo, `qr.${ext(f.archivo)}`);
+});
+
+rutas.get('/servicio/cargos/:id/comprobante', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM peregrinaciones.f_comprobante_cargo($1)', [id(req.params.id)]));
+  if (!f) throw new ErrorApi(404, 'El cobro no tiene comprobante');
+  enviarArchivo(res, await leerArchivo(['peregrinaciones', 'servicio'], f.archivo), f.tipo, `comprobante-${id(req.params.id)}.${ext(f.archivo)}`);
+});
+
+rutas.post('/servicio/cargos/:id/pago', crudo, async (req, res) => {
+  const a = await guardarArchivo(req.body, ['pdf', 'jpg', 'png'], ['peregrinaciones', 'servicio']);
+  let r;
+  let aviso;
+  try {
+    ({ r, aviso } = await enContexto(req.ctx, async (c) => {
+      const x = await gestionar(c, 'peregrinaciones.p_gestion_servicio', {
+        transaccion: 'ENVIAR_PAGO_SERVICIO', id: id(req.params.id), id_cuenta_cobro: id(req.query.cuenta), comprobante_archivo: a.nombre, comprobante_tipo: a.tipo,
+      });
+      return { r: x, aviso: (await filas(c, 'SELECT peregrinaciones.f_aviso_cargo($1) AS a', [x.id]))[0].a };
+    }));
+  } catch (e) {
+    await borrarArchivo(a.ruta);
+    throw e;
+  }
+  if (aviso) avisarPagoServicio(aviso).catch(registrar);
+  res.json(r);
+});
+
+// ---------------------------------------------------------------- finanzas del viaje
+rutas.get('/:id/finanzas', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_finanzas($1) AS datos', [id(req.params.id)]));
+  if (!f.datos) throw new ErrorApi(404, 'No ve las finanzas de este viaje');
+  res.json(f.datos);
+});
+
+const procedimiento = (ruta, proc) => rutas.post(ruta, async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, proc, req.body)));
+});
+procedimiento('/plan-pagos', 'peregrinaciones.p_gestion_plan_pagos');
+procedimiento('/cuentas', 'peregrinaciones.p_gestion_cuenta_viaje');
+procedimiento('/inscripciones/confirmar', 'peregrinaciones.p_confirmar_inscripcion');
+procedimiento('/reembolsos', 'peregrinaciones.p_gestion_reembolso');
+procedimiento('/movimientos', 'peregrinaciones.p_gestion_movimiento_viaje');
+
+// Al confirmar o rechazar un comprobante, el participante recibe el resultado.
+rutas.post('/pagos', async (req, res) => {
+  const { r, aviso } = await enContexto(req.ctx, async (c) => {
+    const x = await gestionar(c, 'peregrinaciones.p_gestion_pago_viaje', req.body);
+    const avisa = ['CONFIRMAR_PAGO_VIAJE', 'RECHAZAR_PAGO_VIAJE'].includes(req.body?.transaccion);
+    return { r: x, aviso: avisa ? (await filas(c, 'SELECT peregrinaciones.f_aviso_pago($1) AS a', [x.id]))[0].a : null };
+  });
+  if (aviso?.correo) avisarResultadoPagoViaje(aviso).catch(registrar);
+  res.json(r);
 });
 
 rutas.get('/:id', async (req, res) => {

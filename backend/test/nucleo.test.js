@@ -1129,6 +1129,193 @@ describe('peregrinaciones', () => {
     assert.match((await llamar('peregrinaciones.p_gestion_viaje', { transaccion: 'CANCELAR_VIAJE', id: v.id })).notificacion, /motivo/);
     assert.equal((await llamar('peregrinaciones.p_gestion_viaje', { transaccion: 'CANCELAR_VIAJE', id: v.id, motivo: 'No hay pasajes' })).correcto, true);
   });
+
+  // ---------------------------------------------------------------- etapa 2: pagos
+  const finanzas = async (v) => (await q('SELECT peregrinaciones.f_finanzas($1) d', [v]))[0].d;
+  const cuenta = (d) => llamar('peregrinaciones.p_gestion_cuenta_viaje', { transaccion: 'CREAR_CUENTA_VIAJE', ...d });
+  const pago = (d) => llamar('peregrinaciones.p_gestion_pago_viaje', d);
+  const mover = (d) => llamar('peregrinaciones.p_gestion_movimiento_viaje', { transaccion: 'REGISTRAR_MOVIMIENTO_VIAJE', fecha: dia(0), ...d });
+  const inscribir = async (v, d = {}) => {
+    const r = await llamar('peregrinaciones.p_gestion_inscripcion', { transaccion: 'INSCRIBIR', id_viaje: v.id, id_delegacion: v.delegaciones[0].id, id_opcion: v.opciones[0].id,
+      password_hash: 'x', ...persona(d) });
+    assert.equal(r.correcto, true, r.notificacion);
+    await comoDueno();
+    const [i] = await q('SELECT * FROM peregrinaciones.inscripciones WHERE id_inscripcion = $1', [r.datoadicional]);
+    return i;
+  };
+
+  it('cobra a los participantes con plan de cuotas, cuentas, traspasos, reembolsos y avisos', async () => {
+    await comoApp(responsable, mov);
+    const v = await abierto();
+    const plan = (d) => llamar('peregrinaciones.p_gestion_plan_pagos', { transaccion: 'CONFIGURAR_PAGOS', id: v.id, ...d });
+    assert.match((await plan({ monto_inscripcion: '1500' })).notificacion, /opción más barata/);
+    assert.match((await plan({ cuotas: [{ fecha_limite: dia(-1), tipo: 'MONTO', valor: '100' }] })).notificacion, /va de hoy/);
+    assert.match((await plan({ cuotas: [{ fecha_limite: dia(40), tipo: 'MONTO', valor: '100' }] })).notificacion, /va de hoy/, 'no después de la salida');
+    assert.match((await plan({ cuotas: [{ fecha_limite: dia(5), tipo: 'PORCENTAJE', valor: '70' }, { fecha_limite: dia(9), tipo: 'PORCENTAJE', valor: '40' }] })).notificacion, /más de 100/);
+    const ok = await plan({ monto_inscripcion: '300', aviso_reembolso: 'Ya contratamos el bus', cuotas: [{ fecha_limite: dia(10), tipo: 'PORCENTAJE', valor: '50' }, { fecha_limite: dia(25), tipo: 'MONTO', valor: '600' }],
+      tramos: [{ dias_antes: '30', porcentaje: '100' }, { dias_antes: '10', porcentaje: '50' }] });
+    assert.equal(ok.correcto, true, ok.notificacion);
+
+    // Cuentas: banco en bolivianos, banco en dólares y la caja del responsable.
+    const usd = await id('MONEDA', 'USD');
+    await comoApp(responsable, mov);
+    assert.match((await cuenta({ id_viaje: v.id, tipo: 'BANCO', id_moneda: moneda, nombre: 'Banco', banco: 'BNB' })).notificacion, /número/);
+    const banco = (await cuenta({ id_viaje: v.id, tipo: 'BANCO', id_moneda: moneda, nombre: 'Cuenta del movimiento', banco: 'BNB', numero: '1000200030', titular: 'Renovación' })).datoadicional;
+    const dolares = (await cuenta({ id_viaje: v.id, tipo: 'BANCO', id_moneda: usd, nombre: 'Cuenta en dólares', banco: 'BNB', numero: '2000300040', titular: 'Renovación', para_pagos: false })).datoadicional;
+    const caja = (await cuenta({ id_viaje: v.id, tipo: 'EFECTIVO', id_moneda: moneda })).datoadicional;
+    assert.ok(banco && dolares && caja);
+
+    const i = await inscribir(v);
+    // El participante sube un comprobante menor al monto de inscripción: no queda confirmada.
+    await comoApp(i.id_usuario, mov);
+    assert.equal((await pago({ transaccion: 'SUBIR_PAGO_VIAJE', id_inscripcion: i.id_inscripcion, id_cuenta: dolares, monto: '10', comprobante_archivo: 'a.png' })).correcto, false, 'sólo cuentas para pagos');
+    const p1 = await pago({ transaccion: 'SUBIR_PAGO_VIAJE', id_inscripcion: i.id_inscripcion, id_cuenta: banco, monto: '200', comprobante_archivo: 'a.png', comprobante_tipo: 'image/png' });
+    assert.match(p1.notificacion, /Depositaste menos/);
+    await comoApp(responsable, mov);
+    assert.equal((await pago({ transaccion: 'CONFIRMAR_PAGO_VIAJE', id: p1.datoadicional })).correcto, true);
+    await comoApp(i.id_usuario, mov);
+    const p2 = await pago({ transaccion: 'SUBIR_PAGO_VIAJE', id_inscripcion: i.id_inscripcion, id_cuenta: banco, monto: '150', comprobante_archivo: 'b.png', comprobante_tipo: 'image/png' });
+    assert.match(p2.notificacion, /Perfecto! Tu inscripción está confirmada/);
+    await comoApp(responsable, mov);
+    assert.equal((await pago({ transaccion: 'RECHAZAR_PAGO_VIAJE', id: p2.datoadicional, motivo: 'No llegó el depósito' })).correcto, true);
+    let f = await finanzas(v.id);
+    assert.equal(f.inscritos[0].cuenta.confirmada, false, 'al rechazar el pago que la confirmaba, vuelve a quedar por confirmar');
+    assert.equal(Number(f.inscritos[0].cuenta.neto), 200);
+
+    // El organizador registra efectivo y un pago en dólares con el cambio real.
+    assert.match((await pago({ transaccion: 'REGISTRAR_PAGO_VIAJE', id_inscripcion: i.id_inscripcion, id_cuenta: caja, monto: '100', fecha: dia(-400) })).notificacion, /desde que se creó/);
+    assert.match((await pago({ transaccion: 'REGISTRAR_PAGO_VIAJE', id_inscripcion: i.id_inscripcion, id_cuenta: caja, monto: '100', fecha: dia(0) })).notificacion, /confirmada/);
+    assert.match((await pago({ transaccion: 'REGISTRAR_PAGO_VIAJE', id_inscripcion: i.id_inscripcion, id_cuenta: dolares, monto: '50', fecha: dia(0) })).notificacion, /otra moneda/);
+    assert.equal((await pago({ transaccion: 'REGISTRAR_PAGO_VIAJE', id_inscripcion: i.id_inscripcion, id_cuenta: dolares, monto: '50', monto_abonado: '345', fecha: dia(0) })).correcto, true);
+    f = await finanzas(v.id);
+    assert.equal(Number(f.inscritos[0].cuenta.neto), 645);
+    assert.equal(f.inscritos[0].cuenta.confirmacion, 'PAGO');
+    assert.deepEqual(f.cuentas.map((x) => [x.nombre, Number(x.saldo)]).sort(), [['Cuenta del movimiento', 200], ['Cuenta en dólares', 50], ['Efectivo de Luis Vargas', 100]]);
+
+    // Traspaso del efectivo al banco y un gasto; no se gasta más de lo que hay.
+    assert.equal((await mover({ id_viaje: v.id, tipo: 'TRASPASO', id_cuenta: caja, id_cuenta_destino: banco, monto: '100', descripcion: 'Depósito del efectivo' })).correcto, true);
+    const transporte = (await q(`SELECT id FROM parametricas.f_clasificador('CATEGORIA_VIAJE') WHERE codigo = 'TRANSPORTE'`))[0]?.id
+      ?? f.categorias.find((x) => x.nombre === 'Transporte').id;
+    assert.match((await mover({ id_viaje: v.id, tipo: 'GASTO', id_cuenta: banco, monto: '1000', id_categoria: transporte, descripcion: 'Bus' })).notificacion, /saldo suficiente/);
+    assert.match((await mover({ id_viaje: v.id, tipo: 'INGRESO', id_cuenta: banco, monto: '10', id_categoria: f.categorias.find((x) => x.tipo === 'INGRESO').id, descripcion: 'Aporte', fecha: dia(-400) })).notificacion, /desde que se creó/);
+    assert.match((await mover({ id_viaje: v.id, tipo: 'GASTO', id_cuenta: banco, monto: '250', id_categoria: transporte, descripcion: 'Adelanto del bus', fecha: dia(1) })).notificacion, /posterior a hoy/);
+    assert.equal((await mover({ id_viaje: v.id, tipo: 'GASTO', id_cuenta: banco, monto: '250', id_categoria: transporte, descripcion: 'Adelanto del bus', fecha: dia(-400) })).correcto, true, 'un gasto puede ser anterior a la creación del viaje');
+    f = await finanzas(v.id);
+    assert.deepEqual(f.cuentas.map((x) => [x.nombre, Number(x.saldo)]).sort(), [['Cuenta del movimiento', 50], ['Cuenta en dólares', 50], ['Efectivo de Luis Vargas', 0]]);
+    assert.equal(f.resumen.gastos[0].categoria, 'Transporte');
+
+    // Reembolso: faltan 30 días, la política devuelve el 100 % salvo el monto de inscripción.
+    assert.equal(Number(f.inscritos[0].sugerido), 345);
+    const reem = (d) => llamar('peregrinaciones.p_gestion_reembolso', { transaccion: 'REGISTRAR_REEMBOLSO', id_inscripcion: i.id_inscripcion, fecha: dia(0), motivo: 'Se retira por salud', ...d });
+    assert.match((await reem({ id_cuenta: dolares, monto_descontado: '700' })).notificacion, /más de lo que la persona tiene/);
+    assert.match((await reem({ id_cuenta: dolares, monto_descontado: '345' })).notificacion, /cuánto sale/);
+    const r1 = await reem({ id_cuenta: dolares, monto_descontado: '345', monto: '50' });
+    assert.equal(r1.correcto, true, r1.notificacion);
+    assert.doesNotMatch(r1.notificacion, /excepcional/);
+    const r2 = await reem({ id_cuenta: banco, monto_descontado: '50' });
+    assert.match(r2.notificacion, /excepcional/, 'devolver más de lo sugerido es excepcional, pero se permite');
+    f = await finanzas(v.id);
+    assert.equal(Number(f.inscritos[0].cuenta.neto), 250);
+    assert.equal(f.inscritos[0].cuenta.confirmada, false, 'con lo devuelto ya no cubre el monto de inscripción');
+
+    // Lo que ve el participante.
+    await comoApp(i.id_usuario, mov);
+    const mis = (await q('SELECT peregrinaciones.f_mis_pagos() d'))[0].d[0];
+    assert.equal(mis.plan.length, 2);
+    assert.equal(Number(mis.plan[0].monto), 600);
+    assert.equal(mis.cuentas_pago.length, 1, 'sólo ve las cuentas para pagos');
+    assert.equal(mis.politica.aviso, 'Ya contratamos el bus');
+
+    // Cumplida la fecha de la primera cuota, avisa una sola vez a quien no llegó.
+    await comoDueno();
+    await q(`UPDATE peregrinaciones.cuotas SET fecha_limite = $2::date WHERE id_viaje = $1 AND orden = 1`, [v.id, dia(-1)]);
+    const avisos = (await q('SELECT peregrinaciones.f_avisos_cuotas() a'))[0].a.filter((x) => x.viaje === 'Peregrinación a Copacabana');
+    assert.equal(avisos.length, 1);
+    assert.equal(avisos[0].participantes[0].correo, 'ana.mamani@correo.bo');
+    assert.equal(Number(avisos[0].participantes[0].falta), 350);
+    assert.equal((await q('SELECT peregrinaciones.f_avisos_cuotas() a'))[0].a.filter((x) => x.viaje === 'Peregrinación a Copacabana').length, 0, 'no repite el aviso');
+  });
+
+  it('suspende el viaje por un cobro impago y la empresa confirma, rechaza, prorroga o acuerda un pago único', async () => {
+    await comoApp(responsable, mov);
+    const v = await abierto();
+    const eq = await llamar('peregrinaciones.p_gestion_equipo', { transaccion: 'AGREGAR_EQUIPO', id_viaje: v.id, funcion: 'COORDINADOR', id_delegacion: v.delegaciones[1].id,
+      correo: 'coord.sus@prueba.bo', nombres: 'Rosa', apellidos: 'Flores', password_hash: 'x' });
+    assert.equal(eq.correcto, true, eq.notificacion);
+    const coord = await idPorCorreo('coord.sus@prueba.bo');
+    await comoDueno();
+    const [{ id_cargo: cargo }] = await q(`INSERT INTO peregrinaciones.cargos (id_viaje, mes, participantes, organizadores, detalle, monto, estado, transaccion, fecha_creado)
+      VALUES ($1, date_trunc('month', current_date - 40)::date, 10, 1, '{}', 60, 'PENDIENTE', 'GENERAR_CARGO', now() - interval '16 days') RETURNING id_cargo`, [v.id]);
+    const [{ id_cuenta_cobro: cc }] = await q(`INSERT INTO empresa.cuentas_cobro (banco, titular, numero, estado) VALUES ('BNB', 'Párroco Control', '123456', 'ACTIVA') RETURNING id_cuenta_cobro`);
+    const sus = async () => (await q('SELECT peregrinaciones.f_suspension($1) s', [v.id]))[0].s;
+    assert.equal(await sus(), 'TEMPORAL');
+    await comoApp(responsable, mov);
+    assert.match((await editar(v.id, 'DATOS', { titulo: 'Otro nombre', objetivo: 'x', id_moneda: moneda, fecha_salida: dia(30), fecha_regreso: dia(34) })).notificacion, /suspendido/);
+    await anonimo();
+    assert.equal((await q('SELECT peregrinaciones.f_viaje_publico($1) d', [v.codigo]))[0].d.abierta, false, 'suspendido no recibe inscripciones');
+
+    await comoDueno();
+    await q(`UPDATE peregrinaciones.cargos SET fecha_creado = now() - interval '31 days' WHERE id_cargo = $1`, [cargo]);
+    await comoApp(coord, mov);
+    assert.equal(await detalle(v.id), null, 'en la suspensión definitiva el equipo no entra');
+    await comoApp(responsable, mov);
+    const d = await detalle(v.id);
+    assert.equal(d.suspension, 'DEFINITIVA');
+    assert.equal(d.servicio.cargos[0].estado, 'PENDIENTE', 'quien maneja todos ve el cobro para pagarlo');
+    const env = (x) => llamar('peregrinaciones.p_gestion_servicio', { transaccion: 'ENVIAR_PAGO_SERVICIO', id: cargo, id_cuenta_cobro: cc, ...x });
+    assert.match((await env({})).notificacion, /comprobante/);
+    assert.equal((await env({ comprobante_archivo: 'c.pdf', comprobante_tipo: 'application/pdf' })).correcto, true);
+    assert.equal(await sus(), null, 'con el pago enviado ya no se suspende');
+
+    await comoApp(admin, null);
+    const svc = (x) => llamar('peregrinaciones.p_gestion_servicio', x);
+    assert.equal((await svc({ transaccion: 'RECHAZAR_PAGO_SERVICIO', id: cargo, motivo: 'El monto no coincide' })).correcto, true);
+    assert.equal(await sus(), 'DEFINITIVA');
+    assert.match((await svc({ transaccion: 'PRORROGAR_SERVICIO', id_viaje: v.id, dias: '200', motivo: 'Lo pidió el movimiento' })).notificacion, /1 a 180/);
+    assert.equal((await svc({ transaccion: 'PRORROGAR_SERVICIO', id_viaje: v.id, dias: '10', motivo: 'Lo pidió el movimiento' })).correcto, true);
+    assert.equal(await sus(), null);
+    const cob = (await q('SELECT peregrinaciones.f_cobros_empresa() d'))[0].d;
+    assert.ok(cob.viajes.some((x) => x.id === v.id && x.prorroga_hasta));
+    // Pago único: reemplaza los cobros pendientes y ya no se generan mensuales.
+    assert.equal((await svc({ transaccion: 'PAGO_UNICO', id_viaje: v.id, monto: '500', motivo: 'Acuerdo por el jubileo' })).correcto, true);
+    assert.equal((await svc({ transaccion: 'PAGO_UNICO', id_viaje: v.id, monto: '400', motivo: 'Otro acuerdo' })).correcto, false);
+    await comoDueno();
+    assert.deepEqual((await q(`SELECT tipo, estado FROM peregrinaciones.cargos WHERE id_viaje = $1 ORDER BY id_cargo`, [v.id])).map((x) => `${x.tipo}:${x.estado}`), ['MENSUAL:ANULADO', 'UNICO:PENDIENTE']);
+    await q(`UPDATE peregrinaciones.viajes SET servicio_desde = current_date - 70 WHERE id_viaje = $1`, [v.id]);
+    await q('SELECT peregrinaciones.f_generar_cargos()');
+    assert.equal((await q(`SELECT count(*)::int n FROM peregrinaciones.cargos WHERE id_viaje = $1`, [v.id]))[0].n, 2);
+  });
+
+  it('en una parroquia con Contabilidad, el dinero del viaje entra con su centro de costo', async () => {
+    await comoDueno();
+    const contable = (await q(`SELECT pastoral.f_tiene_modulo($1, 'CONTABILIDAD') x`, [p]))[0].x;
+    if (!contable) await q(`UPDATE empresa.suscripciones s SET modulos = array_append(s.modulos, (SELECT id_portal_modulo FROM empresa.portal_modulos WHERE codigo = 'CONTABILIDAD'))
+      FROM parroquia.parroquias pa WHERE pa.id_suscripcion = s.id_suscripcion AND pa.id_parroquia = $1`, [p]);
+    assert.equal((await q(`SELECT pastoral.f_tiene_modulo($1, 'CONTABILIDAD') x`, [p]))[0].x, true);
+    const [{ id_cuenta: bancoParroquia }] = await q(`INSERT INTO contabilidad.cuentas (id_parroquia, tipo, nombre, banco, numero, saldo_inicial, fecha_saldo, estado, transaccion)
+      VALUES ($1, parametricas.f_clasificador_id('TIPO_CUENTA', 'BANCO'), 'BNB parroquia', 'BNB', '555', 0, date_trunc('month', current_date)::date, 'ACTIVA', 'CREAR_CUENTA') RETURNING id_cuenta`, [p]);
+    await comoApp(parroco, p);
+    const v = await abierto();
+    assert.match((await cuenta({ id_viaje: v.id, tipo: 'BANCO', id_moneda: moneda, nombre: 'Escrita', banco: 'X', numero: '12345', titular: 'Parroquia' })).notificacion, /Contabilidad/,
+      'en bolivianos, la cuenta de banco se elige de Contabilidad');
+    const banco = await cuenta({ id_viaje: v.id, tipo: 'BANCO', id_moneda: moneda, id_cuenta_contable: bancoParroquia });
+    assert.equal(banco.correcto, true, banco.notificacion);
+    const caja = (await cuenta({ id_viaje: v.id, tipo: 'EFECTIVO', id_moneda: moneda })).datoadicional;
+    const i = await inscribir(v, { documento: '9988776', correo: 'paga.parroquia@correo.bo' });
+    await comoApp(parroco, p);
+    assert.equal((await pago({ transaccion: 'REGISTRAR_PAGO_VIAJE', id_inscripcion: i.id_inscripcion, id_cuenta: banco.datoadicional, monto: '400', fecha: dia(0) })).correcto, true);
+    assert.equal((await mover({ id_viaje: v.id, tipo: 'TRASPASO', id_cuenta: banco.datoadicional, id_cuenta_destino: caja, monto: '100', descripcion: 'Retiro para gastos' })).correcto, true);
+    await comoDueno();
+    const movs = await q(`SELECT m.tipo, m.monto, k.codigo, m.id_centro IS NOT NULL AS centro FROM contabilidad.movimientos m LEFT JOIN contabilidad.categorias k ON k.id_categoria = m.id_categoria
+      WHERE m.origen = 'VIAJE' AND m.id_parroquia = $1 AND m.estado = 'REGISTRADO' ORDER BY m.id_movimiento`, [p]);
+    assert.deepEqual(movs.map((x) => [x.tipo, Number(x.monto), x.codigo, x.centro]), [['INGRESO', 400, 'PEREGRINACIONES', true], ['TRANSFERENCIA', 100, null, true]]);
+    // Al anular el pago se anula también en Contabilidad.
+    await comoApp(parroco, p);
+    const [{ id_pago }] = (await finanzas(v.id)).pagos.map((x) => ({ id_pago: x.id }));
+    assert.equal((await pago({ transaccion: 'ANULAR_PAGO_VIAJE', id: id_pago, motivo: 'Se registró dos veces' })).correcto, true);
+    await comoDueno();
+    assert.equal((await q(`SELECT count(*)::int n FROM contabilidad.movimientos WHERE origen = 'VIAJE' AND id_parroquia = $1 AND estado = 'REGISTRADO' AND tipo = 'INGRESO'`, [p]))[0].n, 0);
+  });
 });
 
 describe('campañas', () => {

@@ -1,8 +1,8 @@
 <template>
-  <PcPageHeader titulo="Mi peregrinación" descripcion="Su inscripción, los destinos, el itinerario y a quién consultar" />
+  <PcPageHeader titulo="Mi peregrinación" descripcion="Tu inscripción, tus pagos, los destinos, el itinerario y a quién consultar" />
   <PcSkeleton v-if="cargando && !viajes.length" class="h-48" />
-  <PcEmptyState v-else-if="!viajes.length" icono="hiking" titulo="No tiene inscripciones aquí">
-    <p class="text-sm text-suave">Si se inscribió en un viaje de otra parroquia o movimiento, elíjalo arriba, en el cambio de parroquia.</p>
+  <PcEmptyState v-else-if="!viajes.length" icono="hiking" titulo="No tienes inscripciones aquí">
+    <p class="text-sm text-suave">Si te inscribiste en un viaje de otra parroquia o movimiento, elígelo arriba, en el cambio de parroquia.</p>
   </PcEmptyState>
   <div v-else class="space-y-8">
     <article v-for="i in viajes" :key="i.id" class="space-y-4">
@@ -12,10 +12,11 @@
       </div>
       <dl class="grid gap-3 text-sm sm:grid-cols-3">
         <div class="rounded-2xl border border-borde bg-superficie p-4"><dt class="text-suave">Fechas</dt><dd>Del {{ dmy(i.viaje.fecha_salida) }} al {{ dmy(i.viaje.fecha_regreso) }}</dd></div>
-        <div class="rounded-2xl border border-borde bg-superficie p-4"><dt class="text-suave">Su opción</dt><dd>{{ i.opcion }} · {{ i.moneda }} {{ num(i.precio) }}</dd></div>
+        <div class="rounded-2xl border border-borde bg-superficie p-4"><dt class="text-suave">Tu opción</dt><dd>{{ i.opcion }} · {{ i.moneda }} {{ num(i.precio) }}</dd></div>
         <div class="rounded-2xl border border-borde bg-superficie p-4"><dt class="text-suave">Código de participante</dt><dd class="font-semibold tracking-wider">{{ i.codigo }}</dd>
           <dd v-if="i.delegacion" class="text-suave">{{ i.delegacion }}</dd></div>
       </dl>
+      <PcMiCuentaViaje v-if="pagos[i.id]" :c="pagos[i.id]" @cambio="cargar" />
       <section class="rounded-2xl border border-borde bg-superficie p-4 text-sm">
         <h3 class="font-semibold">Objetivo</h3><p class="whitespace-pre-line text-suave">{{ i.viaje.objetivo }}</p>
         <template v-if="i.viaje.condiciones"><h3 class="mt-3 font-semibold">Condiciones</h3><p class="whitespace-pre-line text-suave">{{ i.viaje.condiciones }}</p></template>
@@ -38,7 +39,7 @@
         <h3 class="mb-2 font-semibold">A quién consultar</h3>
         <ul class="grid gap-2 sm:grid-cols-2 text-sm">
           <li v-for="c in i.contactos" :key="c.correo" class="rounded-xl border border-borde bg-superficie p-3"><p class="font-medium">{{ c.nombre }}</p>
-            <p class="text-suave">{{ c.funcion === 'ORGANIZADOR' ? 'Organiza' : c.funcion === 'COORDINADOR' ? 'Coordina su delegación' : 'Agencia' }}</p>
+            <p class="text-suave">{{ c.funcion === 'ORGANIZADOR' ? 'Organiza' : c.funcion === 'COORDINADOR' ? 'Coordina tu delegación' : 'Agencia' }}</p>
             <p><a :href="`mailto:${c.correo}`" class="break-all text-acento">{{ c.correo }}</a><template v-if="c.telefono"> · <a :href="`tel:${c.telefono}`" class="text-acento">{{ c.telefono }}</a></template></p></li>
         </ul>
       </section>
@@ -53,8 +54,15 @@ import { useCarga } from '@/composables/useCarga';
 
 const { cargando, ejecutar } = useCarga();
 const viajes = ref([]);
+const pagos = ref({});
 const dmy = (x) => String(x ?? '').slice(0, 10).split('-').reverse().join('/');
 const num = (x) => Number(x ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-onMounted(() => ejecutar(async () => { viajes.value = (await api.get('/peregrinaciones/mis-viajes')).datos; }));
+const cargar = async () => {
+  const [v, p] = await Promise.all([api.get('/peregrinaciones/mis-viajes'), api.get('/peregrinaciones/mis-pagos')]);
+  viajes.value = v.datos;
+  pagos.value = Object.fromEntries(p.datos.map((x) => [x.id_inscripcion, x]));
+};
+
+onMounted(() => ejecutar(cargar));
 </script>
