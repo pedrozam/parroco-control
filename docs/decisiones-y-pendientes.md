@@ -305,9 +305,6 @@ esta fase: `git show desarrollo:app-pc/src/pages/pagina_principal/QuienesSomosPa
 
 ## Pendiente de la Fase 2
 
-- Recuperación de contraseña por correo.
-- 2FA opcional y obligatorio para los perfiles con `requiere_mfa`.
-- Inicio de sesión con Google.
 - Script para cambiar `PC_CLAVE_MAESTRA` reenvolviendo las claves de todas las parroquias.
 
 ## Regla para la Fase 3
@@ -708,3 +705,44 @@ figuraba en el sitio) y "Personal".
 ### Privacidad
 - La versión 2 queda como borrador: agrega viajes, ficha médica, casas de acogida, uso sin internet, compradores, solicitudes de movimientos y soporte. La empresa la revisa y la publica; conviene que la vea un abogado porque la ficha médica son datos de salud.
 - Los datos para usar sin internet quedan en el dispositivo sin cifrar, y la política lo dice. Se podría mejorar.
+
+## Seguridad de las cuentas (2026-11-09)
+
+### Recuperar la contraseña
+- Enlace por correo de un solo uso, que vence a los 60 minutos (`RECUPERAR_PASSWORD_MINUTOS`). Sólo se guarda su hash. La respuesta es la misma exista o no la cuenta.
+- Al usarlo se desbloquea la cuenta, se cierran todas las sesiones y se avisa por correo. No deja la sesión abierta: hay que ingresar, con el segundo paso si corresponde.
+
+### Verificación en dos pasos
+- Código de 6 dígitos por correo en cada ingreso; no se recuerda el dispositivo. Vigencia e intentos: `CODIGO_CONFIRMACION_MINUTOS` y `CODIGO_CONFIRMACION_INTENTOS`. No se manda otro correo a la misma cuenta antes de `CODIGO_REENVIO_SEGUNDOS`.
+- Obligatoria para los perfiles con `requiere_mfa` (hoy Superadministrador y Soporte). Los demás la activan en Mi cuenta, con contraseña y código.
+- Los códigos equivocados cuentan para el bloqueo de la cuenta, igual que las contraseñas.
+- Limitación aceptada: como el código va al correo, quien controle el correo de la persona puede recuperar la contraseña y pasar este paso. Protege de una contraseña filtrada, no de un correo tomado.
+
+### Ingreso con Google
+- Sólo para cuentas ya creadas, con el mismo correo y confirmado por Google. No crea cuentas. Pide sólo correo e identificador.
+- Quien tiene segundo paso lo usa también al entrar con Google.
+- El primer ingreso liga la cuenta de Google; otra cuenta de Google con ese correo se rechaza. Si cambia el correo del usuario, la liga se borra.
+
+### Mi cuenta
+- Nueva página, desde el nombre en la barra superior: contraseña, verificación en dos pasos y estado del ingreso con Google. Se abre aunque la persona no tenga parroquia ni movimiento.
+- Cambiar la contraseña cierra las demás sesiones.
+
+## Usuarios de los movimientos (2026-11-09)
+
+- Nadie necesita una parroquia. El movimiento es el lugar de trabajo de su gente: Responsable, Organizador, Equipo de viaje y Participante entran a él directamente. Elegir la parroquia de origen al inscribirse sigue siendo opcional.
+- Una persona sin ningún lugar (por ejemplo, retirada de su último viaje o de un movimiento suspendido) ve un aviso claro y puede abrir Mi cuenta. Lo demás sigue pidiendo un lugar.
+- Dentro de un movimiento el sistema habla de movimiento y de personas, no de parroquia ni de feligreses. El menú y los accesos toman el nombre de `nombre_movimiento`, `titulo_movimiento` y `descripcion_movimiento`; las tablas internas y las rutas no cambian.
+- La verificación en dos pasos sigue siendo opcional para Responsable y Organizador (decisión del 2026-11-09).
+
+### Avisos de acceso
+- Quien ya tiene cuenta y recibe acceso a una parroquia o a un movimiento conserva su contraseña y recibe un aviso por correo. Vale al habilitar un movimiento o una parroquia y al agregar un usuario. Si el correo falla, la asignación queda hecha y se avisa a quien la hizo.
+
+### Cambio de responsable
+- Lo hace sólo la empresa, a pedido del movimiento, con motivo obligatorio (de 5 a 300 caracteres). Queda en el historial del movimiento (`peregrinaciones.cambios_responsable`).
+- El nuevo responsable se elige de quienes ya trabajan en el movimiento (Organizador o Equipo de viaje). Si es otra persona, se escriben sus datos: si ese correo no tiene cuenta, se crea y recibe su contraseña temporal.
+- Quien deja de ser responsable se queda sin acceso al movimiento, también si tenía una sesión abierta. Aparece en Usuarios como Organizador retirado: el nuevo responsable puede reactivarlo si debe seguir colaborando. Sus inscripciones como participante no cambian (decisión del 2026-11-09).
+- El motivo queda sólo en el historial; no se envía por correo a ninguno de los dos (confirmado el 2026-11-09).
+- Responsable y Organizador son perfiles distintos: los dos manejan todos los viajes y el registro de personas, pero sólo el Responsable administra Usuarios y Clasificadores, y la suscripción está a su nombre.
+
+### Página del viaje
+- Se muestra cuando ya llegaron los países, monedas y usuarios. Antes, si se abría Editar destinos muy rápido, el País aparecía vacío y faltaba el Municipio.

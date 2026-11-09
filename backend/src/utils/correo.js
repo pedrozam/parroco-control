@@ -75,6 +75,54 @@ export const entregarBienvenida = async (respuesta, destino, nombres, temporal) 
   }
 };
 
+// Una cuenta que ya existía recibe acceso a un lugar: no lleva contraseña, porque conserva la suya. Si el correo falla, la
+// asignación ya quedó hecha y sólo se avisa a quien la hizo.
+export const avisarAccesoAgregado = async (respuesta, a) => {
+  try {
+    await enviar(
+      a.correo,
+      `Tiene acceso a ${String(a.lugar).replace(/[\r\n]+/g, ' ')} en Párroco Control`,
+      plantilla(`Hola, ${a.nombres}`, `<p>Ahora tiene acceso a <b>${escapar(a.lugar)}</b> como <b>${escapar(a.perfil)}</b>.</p>
+        <p>Ingrese con su cuenta de siempre. Si no recuerda la contraseña, puede recuperarla desde la página de ingreso.</p>
+        ${enlace('/login', 'Ingresar al sistema')}`),
+      `Ahora tiene acceso a ${a.lugar} como ${a.perfil}. Ingrese con su cuenta de siempre en ${env.frontUrl}/login. Si no recuerda la contraseña, puede recuperarla ahí.`,
+    );
+    return respuesta;
+  } catch {
+    return { ...respuesta, mensaje: `${respuesta.mensaje}, pero no se pudo avisar por correo` };
+  }
+};
+
+export const avisarFinResponsable = (a) =>
+  enviar(
+    a.correo,
+    `Cambio de responsable en ${String(a.movimiento).replace(/[\r\n]+/g, ' ')}`,
+    plantilla(`Hola, ${a.nombres}`, `<p>La empresa registró a otra persona como responsable de <b>${escapar(a.movimiento)}</b>, a pedido del movimiento.</p>
+      <p>Desde ahora ya no tiene acceso al movimiento. Si debe seguir colaborando, el nuevo responsable puede habilitarlo como organizador. Si no estaba al tanto de este cambio, avise a soporte.</p>`),
+    `La empresa registró a otra persona como responsable de ${a.movimiento}, a pedido del movimiento. Desde ahora ya no tiene acceso al movimiento; si debe seguir colaborando, el nuevo responsable puede habilitarlo como organizador. Si no estaba al tanto de este cambio, avise a soporte.`,
+  );
+
+export const enviarEnlaceRecuperacion = (destino, nombres, token, minutos) => {
+  const ruta = `/restablecer?token=${encodeURIComponent(token)}`;
+  return enviar(
+    destino,
+    'Recuperar su contraseña de Párroco Control',
+    plantilla(`Hola, ${nombres}`, `<p>Recibimos un pedido para recuperar su contraseña. Este enlace sirve una sola vez y vence en ${minutos} minutos.</p>
+      ${enlace(ruta, 'Crear una contraseña nueva')}
+      <p>Si usted no lo pidió, ignore este correo: su contraseña no cambia.</p>`),
+    `Recibimos un pedido para recuperar su contraseña. Cree una nueva en ${env.frontUrl}${ruta} (vence en ${minutos} minutos). Si usted no lo pidió, ignore este correo.`,
+  );
+};
+
+export const avisarPasswordCambiada = (destino, nombres) =>
+  enviar(
+    destino,
+    'Su contraseña de Párroco Control cambió',
+    plantilla(`Hola, ${nombres}`, `<p>Su contraseña se cambió con el enlace de recuperación y se cerraron las sesiones abiertas.</p>
+      <p>Si no fue usted, pida otro enlace de inmediato y avise a soporte.</p>`),
+    'Su contraseña se cambió con el enlace de recuperación y se cerraron las sesiones abiertas. Si no fue usted, pida otro enlace de inmediato y avise a soporte.',
+  );
+
 export const enviarCodigo = (destino, codigo, accion, minutos) =>
   enviar(
     destino,

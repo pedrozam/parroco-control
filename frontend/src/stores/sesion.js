@@ -38,6 +38,8 @@ export const useSesion = defineStore('sesion', () => {
   const servicios = ref([]);
 
   const parroquia = computed(() => parroquias.value.find((p) => p.id_parroquia === idParroquia.value) ?? null);
+  // Un movimiento es el lugar de trabajo de su gente, sin parroquia de por medio: cambia cómo se le habla.
+  const esMovimiento = computed(() => parroquia.value?.tipo === 'MOVIMIENTO');
 
   const aplicar = (datos) => {
     usuario.value = datos.usuario;
@@ -63,7 +65,15 @@ export const useSesion = defineStore('sesion', () => {
   // Las parroquias pueden cambiar durante la sesión, por ejemplo cuando a un operador le asignan un trabajo.
   const recargar = async () => aplicar(await api.get('/auth/sesion'));
 
-  const ingresar = async (correo, password) => aplicar(await api.post('/auth/login', { correo, password }));
+  // Si la cuenta tiene verificación en dos pasos, todavía no hay sesión: devuelve lo que falta para el segundo paso.
+  const resolverIngreso = (datos) => {
+    if (datos.requiereCodigo) return datos;
+    aplicar(datos);
+    return null;
+  };
+  const ingresar = async (correo, password) => resolverIngreso(await api.post('/auth/login', { correo, password }));
+  const ingresarConGoogle = async (codigo, estado) => resolverIngreso(await api.post('/auth/google', { codigo, estado }));
+  const confirmarCodigo = async (desafio, codigo) => aplicar(await api.post('/auth/login/codigo', { desafio, codigo }));
 
   const limpiar = () => {
     usuario.value = null;
@@ -105,7 +115,7 @@ export const useSesion = defineStore('sesion', () => {
   };
 
   return {
-    sinRed, usuario, parroquias, esEmpresa, debeCambiarPassword, idParroquia, parroquia, cargada, menu, accesos, avisoSuscripcion, entregasRecibidas, tareas, servicios,
-    cargar, recargar, ingresar, salir, expirar, elegirParroquia, cargarInicio,
+    sinRed, usuario, parroquias, esEmpresa, debeCambiarPassword, idParroquia, parroquia, esMovimiento, cargada, menu, accesos, avisoSuscripcion, entregasRecibidas, tareas, servicios,
+    cargar, recargar, ingresar, ingresarConGoogle, confirmarCodigo, salir, expirar, elegirParroquia, cargarInicio,
   };
 });

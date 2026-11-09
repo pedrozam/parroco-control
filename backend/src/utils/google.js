@@ -66,6 +66,28 @@ export const canjearCodigo = async (codigo) => {
   return { refresh: j.refresh_token, acceso: j.access_token, correo: datos.email ?? '' };
 };
 
+// ---------------------------------------------------------------- ingreso con Google
+// Sólo pide el correo: el permiso del calendario se concede aparte, cuando la persona lo conecta.
+const urlRetornoIngreso = () => `${env.frontUrl.replace(/\/$/, '')}/login`;
+const nonceDe = (estado) => createHash('sha256').update(estado).digest('hex');
+
+export const urlIngreso = (estado) => `${AUTORIZAR}?${new URLSearchParams({
+  client_id: env.google.clienteId, redirect_uri: urlRetornoIngreso(), response_type: 'code', scope: 'openid email',
+  prompt: 'select_account', state: estado, nonce: nonceDe(estado),
+})}`;
+
+// El id_token llega directo de Google por TLS; igual se revisa que sea para esta aplicación y para este intento.
+export const canjearIngreso = async (codigo, estado) => {
+  const j = await pedirToken({ code: codigo, grant_type: 'authorization_code', redirect_uri: urlRetornoIngreso() });
+  const d = JSON.parse(Buffer.from(String(j.id_token ?? '').split('.')[1] ?? '', 'base64url').toString('utf8') || '{}');
+  const emisorValido = d.iss === 'https://accounts.google.com' || d.iss === 'accounts.google.com';
+  if (!emisorValido || d.aud !== env.google.clienteId || d.nonce !== nonceDe(estado) || !(d.exp * 1000 > Date.now())) {
+    throw new ErrorGoogle('La respuesta de Google no corresponde a este ingreso');
+  }
+  if (!d.sub || !d.email || d.email_verified !== true) throw new ErrorGoogle('Google no confirmó el correo de la cuenta');
+  return { sub: String(d.sub), correo: String(d.email).toLowerCase() };
+};
+
 // Permisos de acceso de una hora, guardados en memoria por cada permiso duradero.
 const accesos = new Map();
 export const tokenAcceso = async (refresh) => {

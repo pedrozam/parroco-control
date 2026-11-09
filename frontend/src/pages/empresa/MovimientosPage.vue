@@ -21,7 +21,14 @@
         <p class="text-suave">{{ m.codigo }} · sede en {{ m.municipio }} · {{ m.viajes }} viaje(s)</p>
         <p v-if="m.grupo" class="text-suave">Grupo de la Iglesia: {{ m.grupo }}</p>
         <p v-if="m.responsable">Responsable: {{ m.responsable.nombre }} · <a :href="`mailto:${m.responsable.correo}`" class="break-all text-acento">{{ m.responsable.correo }}</a></p>
+        <details v-if="m.cambios.length" class="mt-2 text-suave">
+          <summary class="cursor-pointer">Cambios de responsable ({{ m.cambios.length }})</summary>
+          <ul class="mt-1 space-y-1">
+            <li v-for="k in m.cambios" :key="k.fecha">{{ dmy(k.fecha) }}: de {{ k.anterior }} a {{ k.nuevo }}. {{ k.motivo }}</li>
+          </ul>
+        </details>
         <div class="mt-3 flex flex-wrap justify-end gap-2">
+          <PcBoton variante="secundario" icono="swap_horiz" @click="abrirResponsable(m)">Cambiar responsable</PcBoton>
           <PcBoton variante="secundario" icono="edit" @click="abrirMovimiento(m)">Editar</PcBoton>
           <PcBoton variante="secundario" :icono="m.estado === 'ACTIVA' ? 'block' : 'check_circle'" @click="cambiarEstado(m)">{{ m.estado === 'ACTIVA' ? 'Suspender' : 'Reactivar' }}</PcBoton>
         </div>
@@ -114,7 +121,7 @@
     <form id="form-movimiento" class="space-y-4" @submit.prevent="guardarMovimiento">
       <p v-if="solicitud" class="rounded-xl bg-hover p-3 text-sm">
         Solicitud de {{ solicitud.nombre }} ({{ solicitud.correo }}{{ solicitud.telefono ? ` · ${solicitud.telefono}` : '' }}){{ solicitud.departamento ? `, de ${solicitud.departamento}` : '' }}.
-        {{ solicitud.plan }}. Al guardar, la solicitud queda atendida y el responsable recibe su acceso.
+        {{ solicitud.plan }}. Al guardar, la solicitud queda atendida y el responsable recibe por correo su acceso, o un aviso si ya tiene cuenta.
       </p>
       <div class="grid gap-4 sm:grid-cols-3">
         <PcInput v-model="form.nombre" class="sm:col-span-2" etiqueta="Nombre del movimiento" ayuda="Por ejemplo, Renovación Carismática Católica" requerido />
@@ -151,6 +158,30 @@
       <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
       <PcBoton variante="secundario" @click="dialogo = false">Cancelar</PcBoton>
       <PcBoton tipo="submit" form="form-movimiento" :cargando="guardando">Guardar</PcBoton>
+    </template>
+  </PcDialog>
+
+  <PcDialog v-model="dialogoResponsable" titulo="Cambiar responsable" :descripcion="resp.movimiento ? `${resp.movimiento.nombre}. Responsable actual: ${resp.movimiento.responsable?.nombre ?? 'sin registrar'}` : ''" formulario>
+    <form id="form-responsable" class="space-y-4" @submit.prevent="guardarResponsable">
+      <p class="text-sm text-suave">Se hace a pedido del movimiento. Quien deja de ser responsable se queda sin acceso y recibe un aviso por correo; el nuevo responsable puede volver a habilitarlo como organizador en Usuarios.</p>
+      <PcSelect v-if="!resp.otra" v-model="resp.id_usuario" etiqueta="Nuevo responsable" :opciones="resp.movimiento?.usuarios ?? []" mostrar-descripcion requerido ayuda="Personas que ya trabajan en el movimiento" />
+      <label v-if="resp.movimiento?.usuarios.length" class="flex min-h-11 items-center gap-3 text-sm"><input v-model="resp.otra" type="checkbox" class="size-5 accent-acento" />No está en la lista: es otra persona</label>
+      <template v-if="resp.otra">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <PcInput v-model="resp.nombres" etiqueta="Nombres" requerido />
+          <PcInput v-model="resp.apellidos" etiqueta="Apellidos" requerido />
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <PcInput v-model="resp.correo" etiqueta="Correo" tipo="email" ayuda="Ahí recibe su acceso o el aviso" requerido />
+          <PcInput v-model="resp.telefono" etiqueta="Celular" tipo="tel" ayuda="Opcional" />
+        </div>
+      </template>
+      <PcTextarea v-model="resp.motivo" etiqueta="Motivo" :largo="300" ayuda="Queda en el historial del movimiento" requerido />
+    </form>
+    <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="limpiarResponsable" />
+      <PcBoton variante="secundario" @click="dialogoResponsable = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-responsable" :cargando="guardando">Cambiar</PcBoton>
     </template>
   </PcDialog>
 
@@ -257,7 +288,7 @@ const abrirMovimiento = (m) => {
 const abrirDesdeSolicitud = async (id) => {
   const s = (await api.get('/empresa/solicitudes')).datos.find((x) => x.id_solicitud === id);
   if (!s || s.tipo !== 'PEREGRINACIONES' || s.estado !== 'NUEVA') { toasts.error('Esa solicitud ya fue atendida'); return; }
-  const palabras = String(s.nombre).trim().split(/s+/);
+  const palabras = String(s.nombre).trim().split(/\s+/);
   const corte = palabras.length > 2 ? palabras.length - 2 : 1;
   Object.assign(form, vacio(), {
     nombre: s.grupo?.nombre ?? '', id_grupo_iglesia: s.grupo?.nuevo ? null : s.grupo?.id ?? null, grupo_es_nuevo: Boolean(s.grupo?.nuevo),
@@ -283,6 +314,15 @@ const enviarGrupo = (datos, cerrar) => ejecutarGuardado(async () => {
   cerrar?.();
 });
 const guardarGrupo = () => enviarGrupo({ ...grupo, transaccion: grupo.id ? 'EDITAR_GRUPO_IGLESIA' : 'CREAR_GRUPO_IGLESIA' }, () => (dialogoGrupo.value = false));
+const dialogoResponsable = ref(false);
+const VACIO_RESP = { id_usuario: null, otra: false, nombres: '', apellidos: '', correo: '', telefono: '', motivo: '' };
+const resp = reactive({ movimiento: null, ...VACIO_RESP });
+const limpiarResponsable = () => Object.assign(resp, VACIO_RESP, { otra: !resp.movimiento?.usuarios.length });
+const abrirResponsable = (m) => { resp.movimiento = m; limpiarResponsable(); dialogoResponsable.value = true; };
+const guardarResponsable = () => enviar('/empresa/movimientos', {
+  transaccion: 'CAMBIAR_RESPONSABLE', id: resp.movimiento.id, motivo: resp.motivo,
+  ...(resp.otra ? { correo: resp.correo, nombres: resp.nombres, apellidos: resp.apellidos, telefono: resp.telefono } : { id_usuario: resp.id_usuario }),
+}, () => (dialogoResponsable.value = false));
 const cambiarEstado = (m) => enviar('/empresa/movimientos', { id: m.id, transaccion: m.estado === 'ACTIVA' ? 'SUSPENDER_MOVIMIENTO' : 'REACTIVAR_MOVIMIENTO' });
 
 const resumenViaje = (x) => [x.estimado ? detalle(x.estimado) : null, `servicio hasta el ${dmy(x.hasta)}`, Number(x.pendiente) ? `por cobrar ${bs(x.pendiente)}` : null,

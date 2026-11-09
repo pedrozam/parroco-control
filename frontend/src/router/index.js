@@ -4,6 +4,7 @@ import { useSesion } from '@/stores/sesion';
 const routes = [
   { path: '/', component: () => import('@/pages/PortalPage.vue'), meta: { publica: true } },
   { path: '/login', component: () => import('@/pages/LoginPage.vue'), meta: { publica: true } },
+  { path: '/restablecer', component: () => import('@/pages/RestablecerPage.vue'), meta: { publica: true } },
   { path: '/privacidad', component: () => import('@/pages/PrivacidadPage.vue'), meta: { publica: true } },
   { path: '/p/:slug', component: () => import('@/pages/ParroquiaPublicaPage.vue'), meta: { publica: true } },
   { path: '/p/:slug/campana/:id', component: () => import('@/pages/CampanaPublicaPage.vue'), meta: { publica: true } },
@@ -19,6 +20,7 @@ const routes = [
     component: () => import('@/layouts/AppLayout.vue'),
     children: [
       { path: 'inicio', component: () => import('@/pages/InicioPage.vue') },
+      { path: 'mi-cuenta', component: () => import('@/pages/MiCuentaPage.vue') },
       { path: 'feligreses', component: () => import('@/pages/feligreses/FeligresesPage.vue'), meta: { parroquia: true }, children: [
         { path: ':id(nuevo|\\d+)', component: () => import('@/pages/feligreses/FeligresFormPage.vue'), meta: { parroquia: true } },
       ] },
@@ -124,8 +126,8 @@ router.beforeEach(async (to) => {
   if (!sesion.usuario && sesion.sinRed) return '/sin-conexion';
   if (!sesion.usuario) return { path: '/login', query: { volver: to.fullPath } };
   if (sesion.debeCambiarPassword) return to.path === '/cambiar-password' ? true : '/cambiar-password';
-  // Un sucesor sin parroquias todavía entra a responder la entrega.
-  if (to.path === '/cambiar-password' || to.path === '/elegir-parroquia' || to.path === '/entregas') return true;
+  // Un sucesor sin parroquias todavía entra a responder la entrega. Mi cuenta es de la persona: no depende de un lugar.
+  if (['/cambiar-password', '/elegir-parroquia', '/entregas', '/mi-cuenta'].includes(to.path)) return true;
   if (!sesion.idParroquia && !sesion.esEmpresa) return '/elegir-parroquia';
   if (to.meta.parroquia && !sesion.idParroquia) return '/inicio';
   // Las páginas de empresa listan datos de todas las parroquias: se ven fuera de la parroquia activa.

@@ -17,7 +17,7 @@ export const autenticar = async (req, _res, next) => {
   } catch {
     throw new ErrorApi(401, 'Su sesión venció, inicie sesión nuevamente');
   }
-  const { rows } = await pool.query('SELECT workflow.f_token_revocado($1) AS revocado', [datos.jti]);
+  const { rows } = await pool.query('SELECT workflow.f_sesion_revocada($1, $2, $3) AS revocado', [datos.jti, Number(datos.sub), datos.iat]);
   if (rows[0].revocado) throw new ErrorApi(401, 'Su sesión fue cerrada');
   if (req.method !== 'GET' && req.get('X-Requested-With') !== 'parroco-control') {
     throw new ErrorApi(403, 'Solicitud no permitida');

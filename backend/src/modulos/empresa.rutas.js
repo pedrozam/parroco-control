@@ -4,7 +4,7 @@ import { Router } from 'express';
 import { env } from '../config/env.js';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereRolEmpresa } from '../middlewares/autenticar.js';
-import { avisarRechazoSolicitud, avisarResultadoServicio, entregarBienvenida } from '../utils/correo.js';
+import { avisarAccesoAgregado, avisarFinResponsable, avisarRechazoSolicitud, avisarResultadoServicio, entregarBienvenida } from '../utils/correo.js';
 import { enviarArchivo, leerArchivo } from '../utils/archivos.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
@@ -148,7 +148,10 @@ rutas.post('/parroquias', async (req, res) => {
   const datos = { ...req.body };
   if (datos.transaccion === 'CREAR_PARROQUIA') datos.password_hash = await hashPassword(temporal);
   const r = await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_parroquia', datos));
-  res.json(r.codigo === 201 ? await entregarBienvenida(r, datos.correo, datos.nombres, temporal) : r);
+  if (r.codigo === 201) return res.json(await entregarBienvenida(r, datos.correo, datos.nombres, temporal));
+  if (datos.transaccion !== 'CREAR_PARROQUIA') return res.json(r);
+  // El párroco ya tenía cuenta: conserva su contraseña y se le avisa de la parroquia nueva.
+  return res.json(await avisarAccesoAgregado(r, { correo: datos.correo, nombres: datos.nombres, lugar: datos.nombre, perfil: 'párroco' }));
 });
 
 // ---------------------------------------------------------------- movimientos y peregrinaciones
@@ -160,9 +163,20 @@ rutas.get('/movimientos', async (req, res) => {
 rutas.post('/movimientos', async (req, res) => {
   const temporal = passwordTemporal();
   const datos = { ...req.body };
-  if (datos.transaccion === 'CREAR_MOVIMIENTO') datos.password_hash = await hashPassword(temporal);
-  const r = await enContexto(req.ctx, (c) => gestionar(c, 'peregrinaciones.p_gestion_movimiento', datos));
-  res.json(r.codigo === 201 ? await entregarBienvenida(r, datos.correo, datos.nombres, temporal) : r);
+  const cambio = datos.transaccion === 'CAMBIAR_RESPONSABLE';
+  if (datos.transaccion === 'CREAR_MOVIMIENTO' || (cambio && !datos.id_usuario)) datos.password_hash = await hashPassword(temporal);
+  const { r, aviso } = await enContexto(req.ctx, async (c) => {
+    const x = await gestionar(c, 'peregrinaciones.p_gestion_movimiento', datos);
+    return { r: x, aviso: cambio ? (await filas(c, 'SELECT peregrinaciones.f_aviso_cambio_responsable($1) AS a', [x.id]))[0].a : null };
+  });
+  if (cambio) {
+    avisarFinResponsable({ ...aviso.anterior, movimiento: aviso.movimiento }).catch(() => {});
+    if (r.codigo === 201) return res.json(await entregarBienvenida(r, aviso.nuevo.correo, aviso.nuevo.nombres, temporal));
+    return res.json(await avisarAccesoAgregado(r, { ...aviso.nuevo, lugar: aviso.movimiento, perfil: 'responsable del movimiento' }));
+  }
+  if (r.codigo === 201) return res.json(await entregarBienvenida(r, datos.correo, datos.nombres, temporal));
+  if (datos.transaccion !== 'CREAR_MOVIMIENTO') return res.json(r);
+  return res.json(await avisarAccesoAgregado(r, { correo: datos.correo, nombres: datos.nombres, lugar: datos.nombre, perfil: 'responsable del movimiento' }));
 });
 
 rutas.post('/peregrinaciones/tarifa', async (req, res) => {

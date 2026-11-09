@@ -196,3 +196,24 @@ advertencia de app no verificada.
 
 El secreto del cliente es una credencial: no lo suba al repositorio. Si se filtra, en *Clients* genere uno nuevo y
 borre el anterior; los usuarios ya conectados siguen funcionando.
+
+## Ingreso con Google
+
+Usa el mismo cliente OAuth de Google Calendar y aparece en la página de ingreso cuando el cliente está configurado. En
+*Clients* agregue otro **URI de redireccionamiento autorizado**: `https://parrocontrol.pymsystems.com/login` (es
+`FRONT_URL` + `/login`). Sin él, Google rechaza el ingreso con `redirect_uri_mismatch`. Mientras la app esté en modo
+*Prueba*, sólo pueden ingresar con Google las cuentas agregadas como usuarios de prueba.
+
+## Verificación en dos pasos
+
+Los perfiles Superadministrador y Soporte reciben un código por correo en cada ingreso. **Antes de actualizar, compruebe
+que el correo funciona**: si no sale, esos usuarios no pueden entrar con ningún método.
+
+Si el correo falla y hace falta entrar, quite la obligación por un momento desde la base de datos y vuelva a ponerla al
+terminar. Quien la activó por su cuenta (`wf_usuario.mfa_activo`) la sigue teniendo:
+
+```sql
+UPDATE workflow.wf_perfiles SET requiere_mfa = false WHERE perfil IN ('SUPERADMIN', 'SOPORTE');
+-- Al terminar:
+UPDATE workflow.wf_perfiles SET requiere_mfa = true WHERE perfil IN ('SUPERADMIN', 'SOPORTE');
+```

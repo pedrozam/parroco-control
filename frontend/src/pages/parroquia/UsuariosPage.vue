@@ -1,5 +1,5 @@
 <template>
-  <PcPageHeader titulo="Usuarios" descripcion="Personal con acceso a esta parroquia">
+  <PcPageHeader titulo="Usuarios" :descripcion="sesion.esMovimiento ? 'Quienes organizan los viajes de este movimiento' : 'Personal con acceso a esta parroquia'">
     <PcBoton v-if="puedeAgregar" icono="person_add" @click="abrir">Agregar</PcBoton>
   </PcPageHeader>
 
@@ -30,8 +30,10 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
+import { useSesion } from '@/stores/sesion';
 import { useToasts } from '@/stores/toasts';
 
+const sesion = useSesion();
 const columnas = [
   { campo: 'nombre', titulo: 'Nombre' },
   { campo: 'correo', titulo: 'Correo' },

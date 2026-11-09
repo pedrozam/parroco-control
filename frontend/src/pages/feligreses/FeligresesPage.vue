@@ -1,5 +1,5 @@
 <template>
-  <PcPageHeader titulo="Feligreses" descripcion="Busque por nombre, apellido o número de documento">
+  <PcPageHeader :titulo="sesion.esMovimiento ? 'Personas' : 'Feligreses'" descripcion="Busque por nombre, apellido o número de documento">
     <RouterLink to="/feligreses/nuevo" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-acento px-4 text-sm font-semibold text-sobre-acento transition hover:bg-acento-fuerte">
       <PcIcono nombre="person_add" :tamano="18" />Registrar
     </RouterLink>
@@ -9,7 +9,7 @@
     <PcInput v-model="buscar" etiqueta="Buscar" icono="search" ayuda="Por ejemplo: Quispe María" />
   </div>
 
-  <PcTable :columnas="columnas" :filas="personas" clave="id_persona" :cargando="cargando" icono-vacio="groups" :texto-vacio="buscar ? 'No encontramos personas con esa búsqueda' : 'Todavía no hay feligreses registrados'">
+  <PcTable :columnas="columnas" :filas="personas" clave="id_persona" :cargando="cargando" icono-vacio="groups" :texto-vacio="buscar ? 'No encontramos personas con esa búsqueda' : sesion.esMovimiento ? 'Todavía no hay personas registradas' : 'Todavía no hay feligreses registrados'">
     <template #nombre="{ fila }">
       <RouterLink :to="`/feligreses/${fila.id_persona}`" class="font-medium text-acento hover:underline">{{ fila.nombre }}</RouterLink>
       <span v-if="fila.fallecido" class="ml-2 text-xs text-suave">Fallecido(a)</span>

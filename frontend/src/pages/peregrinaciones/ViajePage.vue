@@ -1,5 +1,6 @@
 <template>
-  <PcSkeleton v-if="!v" class="h-64" />
+  <!-- Los diálogos usan los países, monedas y usuarios de parametros: la página se muestra cuando llegó todo. -->
+  <PcSkeleton v-if="!v || !parametrosListos" class="h-64" />
   <template v-else-if="v.suspension === 'DEFINITIVA'">
     <PcPageHeader :titulo="v.titulo" descripcion="Servicio suspendido por un cobro impago" />
     <RouterLink to="/peregrinaciones" class="mb-4 inline-flex min-h-11 items-center gap-1 text-sm text-acento"><PcIcono nombre="arrow_back" :tamano="18" />Todos los viajes</RouterLink>
@@ -357,6 +358,7 @@ const prep = ref(null);
 const apo = ref(null);
 const log = ref(null);
 const parametros = ref({});
+const parametrosListos = ref(false);
 const ver = ref('resumen');
 const filtro = ref('PREINSCRITA');
 const dialogoViaje = ref(false);
@@ -551,6 +553,7 @@ const accionInscripcion = (i, a) => {
 onMounted(() => ejecutar(async () => {
   const [p] = await Promise.all([api.get('/peregrinaciones/parametros'), cargar()]);
   parametros.value = p;
+  parametrosListos.value = true;
   if (v.value.suspension === 'DEFINITIVA') return;
   if (v.value.inscripciones.some((i) => i.estado === 'PREINSCRITA')) filtro.value = 'PREINSCRITA';
   else filtro.value = 'INSCRITA';

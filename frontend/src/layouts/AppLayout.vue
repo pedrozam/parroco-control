@@ -15,7 +15,7 @@
             <PcIcono nombre="swap_horiz" :tamano="18" class="shrink-0" />
           </button>
           <p v-else class="truncate text-sm font-semibold">{{ tituloAmbito }}</p>
-          <p class="truncate text-xs text-suave">{{ sesion.usuario?.nombre }}</p>
+          <RouterLink to="/mi-cuenta" class="block truncate text-xs text-suave hover:text-acento" title="Mi cuenta">{{ sesion.usuario?.nombre }}</RouterLink>
         </div>
         <PcThemeToggle />
         <button type="button" class="flex size-11 shrink-0 items-center justify-center rounded-xl text-suave hover:bg-hover hover:text-texto" aria-label="Cerrar sesión" @click="cerrar">

@@ -1,5 +1,5 @@
 <template>
-  <PcPageHeader titulo="Clasificadores" descripcion="Listas que su parroquia puede ampliar con valores propios" />
+  <PcPageHeader titulo="Clasificadores" :descripcion="`Listas que su ${sesion.esMovimiento ? 'movimiento' : 'parroquia'} puede ampliar con valores propios`" />
 
   <div class="mb-4 max-w-md">
     <PcSelect v-model="grupo" etiqueta="Clasificador" :opciones="grupos" ayuda="Elija una lista" />
@@ -34,7 +34,10 @@
 import { onMounted, reactive, ref, watch } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
+import { useSesion } from '@/stores/sesion';
 import { useToasts } from '@/stores/toasts';
+
+const sesion = useSesion();
 
 const columnas = [
   { campo: 'nombre', titulo: 'Nombre' },

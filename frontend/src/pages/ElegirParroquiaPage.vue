@@ -2,7 +2,7 @@
   <main class="flex min-h-dvh items-center justify-center px-5 py-10">
     <div class="w-full max-w-md">
       <h1 class="animate-fade-in-up animate-duration-300 text-3xl font-semibold">¿Dónde va a trabajar?</h1>
-      <p class="mt-1 text-sm text-suave">Elija la parroquia para esta sesión.</p>
+      <p v-if="sesion.parroquias.length || sesion.esEmpresa" class="mt-1 text-sm text-suave">Elija {{ queElegir }} para esta sesión.</p>
       <ul class="mt-6 space-y-3">
         <li v-for="(p, i) in sesion.parroquias" :key="p.id_parroquia">
           <button
@@ -11,7 +11,7 @@
             :style="{ animationDelay: `${i * 50}ms` }"
             @click="elegir(p.id_parroquia)"
           >
-            <PcIcono nombre="church" :tamano="24" class="text-acento" />
+            <PcIcono :nombre="p.tipo === 'MOVIMIENTO' ? 'groups' : 'church'" :tamano="24" class="text-acento" />
             <span class="min-w-0 flex-1">
               <span class="block truncate font-semibold">{{ p.nombre }}</span>
               <span class="block truncate text-sm text-suave">{{ p.perfiles.join(', ') }}</span>
@@ -30,19 +30,30 @@
         <span class="min-w-0 flex-1 font-semibold">{{ sesion.entregasRecibidas === 1 ? 'Le entregan una parroquia' : `Le entregan ${sesion.entregasRecibidas} parroquias` }}</span>
         <PcIcono nombre="chevron_right" class="text-suave" />
       </RouterLink>
-      <PcEmptyState v-else-if="!sesion.parroquias.length && !sesion.esEmpresa" class="mt-6" icono="church" titulo="Su usuario no tiene parroquias asignadas" />
-      <PcBoton variante="fantasma" bloque class="mt-4" icono="logout" @click="salir">Cerrar sesión</PcBoton>
+      <PcEmptyState v-else-if="!sesion.parroquias.length && !sesion.esEmpresa" class="mt-6" icono="person_off" titulo="Su usuario no tiene acceso a ningún lugar por ahora">
+        <p class="text-sm text-suave">No necesita pertenecer a una parroquia. Quien organiza su viaje, o el responsable de su parroquia o movimiento, puede darle acceso. Mientras tanto puede administrar su cuenta.</p>
+      </PcEmptyState>
+      <RouterLink to="/mi-cuenta" class="mt-4 flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm font-semibold text-acento hover:bg-hover">
+        <PcIcono nombre="manage_accounts" :tamano="20" />Mi cuenta
+      </RouterLink>
+      <PcBoton variante="fantasma" bloque class="mt-2" icono="logout" @click="salir">Cerrar sesión</PcBoton>
     </div>
   </main>
 </template>
 
 <script setup>
-import { onMounted } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useSesion } from '@/stores/sesion';
 
 const sesion = useSesion();
 const router = useRouter();
+
+const queElegir = computed(() => {
+  const tipos = new Set(sesion.parroquias.map((p) => p.tipo));
+  if (tipos.size > 1) return 'la parroquia o el movimiento';
+  return tipos.has('MOVIMIENTO') ? 'el movimiento' : 'la parroquia';
+});
 
 onMounted(() => sesion.cargarInicio().catch(() => {}));
 

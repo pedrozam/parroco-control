@@ -1,5 +1,5 @@
 <template>
-  <PcDialog v-model="abierto" :titulo="idPersona ? 'Datos del feligrés' : 'Registrar feligrés'" :descripcion="idPersona ? null : 'Sólo los nombres y un apellido son obligatorios'" ancho="amplio" formulario>
+  <PcDialog v-model="abierto" :titulo="idPersona ? `Datos de${sesion.esMovimiento ? ' la persona' : 'l feligrés'}` : `Registrar ${sesion.esMovimiento ? 'persona' : 'feligrés'}`" :descripcion="idPersona ? null : 'Sólo los nombres y un apellido son obligatorios'" ancho="amplio" formulario>
     <PcSkeleton v-if="!listo" class="h-96" />
     <form v-else :id="idFormulario" class="space-y-8" @submit.prevent="guardar()">
       <section class="space-y-4">
@@ -94,8 +94,10 @@
 import { computed, onMounted, reactive, ref, useId } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
+import { useSesion } from '@/stores/sesion';
 import { useToasts } from '@/stores/toasts';
 
+const sesion = useSesion();
 const VACIO = {
   nombres: '', primer_apellido: '', segundo_apellido: '', id_sexo: null, id_estado_civil: null,
   fecha_nacimiento: '', precision_nacimiento: 'EXACTA', celular: '', correo: '', direccion: '', id_territorio_residencia: null,

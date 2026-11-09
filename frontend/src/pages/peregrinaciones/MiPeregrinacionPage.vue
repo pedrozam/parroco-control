@@ -2,7 +2,7 @@
   <PcPageHeader titulo="Mi peregrinación" descripcion="Tu inscripción, tus pagos, tus documentos, tu ficha médica, las reuniones y el itinerario" />
   <PcSkeleton v-if="cargando && !viajes.length" class="h-48" />
   <PcEmptyState v-else-if="!viajes.length" icono="hiking" titulo="No tienes inscripciones aquí">
-    <p class="text-sm text-suave">Si te inscribiste en un viaje de otra parroquia o movimiento, elígelo arriba, en el cambio de parroquia.</p>
+    <p class="text-sm text-suave">Si te inscribiste en un viaje de otra parroquia o movimiento, elígelo arriba, junto a tu nombre.</p>
   </PcEmptyState>
   <div v-else class="space-y-8">
     <PcDescargaViaje />

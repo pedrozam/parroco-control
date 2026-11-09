@@ -49,8 +49,10 @@
 import { onMounted, ref } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
+import { useSesion } from '@/stores/sesion';
 import { useToasts } from '@/stores/toasts';
 
+const sesion = useSesion();
 const columnas = [
   { campo: 'persona', titulo: 'Persona' },
   { campo: 'coincidente', titulo: 'Coincide con' },
@@ -77,7 +79,7 @@ const fechaDe = (p) => {
 };
 
 const datosDe = (p) => [
-  { titulo: 'Parroquia', valor: p.parroquia },
+  { titulo: sesion.esMovimiento ? 'Registrado en' : 'Parroquia', valor: p.parroquia },
   { titulo: 'Nacimiento', valor: fechaDe(p) },
   { titulo: 'Documentos', valor: p.documentos.map((d) => d.numero).join(', ') || '—' },
   { titulo: 'Celular', valor: p.celular ?? '—' },

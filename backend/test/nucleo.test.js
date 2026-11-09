@@ -998,6 +998,102 @@ describe('peregrinaciones', () => {
     assert.equal((await q(`SELECT empresa.f_modulo_habilitado('PEREGRINACIONES') a`))[0].a, true, 'toda parroquia tiene peregrinaciones');
   });
 
+  it('la sesión y el menú distinguen un movimiento de una parroquia', async () => {
+    await comoApp(responsable, mov);
+    const [lugar] = await q('SELECT tipo, perfiles FROM workflow.f_mis_parroquias($1)', [responsable]);
+    assert.equal(lugar.tipo, 'MOVIMIENTO');
+    const nombres = (await q('SELECT nombre FROM workflow.f_menu_usuario()')).map((x) => x.nombre);
+    assert.ok(nombres.includes('Mi movimiento') && nombres.includes('Personas'), nombres.join(','));
+    assert.ok(!nombres.includes('Mi parroquia') && !nombres.includes('Feligreses'), nombres.join(','));
+    const accesos = await q('SELECT titulo, descripcion FROM workflow.f_accesos_usuario()');
+    assert.ok(accesos.some((x) => x.titulo === 'Personas'), 'el acceso directo usa el nombre del movimiento');
+    assert.ok(!JSON.stringify(accesos).includes('parroquia'), JSON.stringify(accesos));
+    await comoApp(parroco, p);
+    const deParroquia = (await q('SELECT nombre FROM workflow.f_menu_usuario()')).map((x) => x.nombre);
+    assert.ok(deParroquia.includes('Mi parroquia') && deParroquia.includes('Feligreses'), deParroquia.join(','));
+    assert.equal((await q('SELECT tipo FROM workflow.f_mis_parroquias($1)', [parroco]))[0].tipo, 'PARROQUIA');
+  });
+
+  it('la empresa cambia al responsable con motivo; el anterior se queda sin acceso hasta que lo reactiven', async () => {
+    const cambiar = (d) => llamar('peregrinaciones.p_gestion_movimiento', { transaccion: 'CAMBIAR_RESPONSABLE', id: mov, motivo: 'Lo pidió el movimiento', ...d });
+    const perfiles = async (u) => {
+      await comoDueno();
+      return (await q(`SELECT perfil FROM workflow.wf_perfiles_usuario WHERE id_usuario = $1 AND id_parroquia = $2 AND estado_wf = 'ACTIVO' ORDER BY perfil`, [u, mov])).map((x) => x.perfil);
+    };
+    const titular = async () => {
+      await comoDueno();
+      return (await q(`SELECT s.id_titular t FROM empresa.suscripciones s JOIN parroquia.parroquias pa ON pa.id_suscripcion = s.id_suscripcion WHERE pa.id_parroquia = $1`, [mov]))[0].t;
+    };
+
+    await comoApp(responsable, mov);
+    assert.match((await cambiar({ correo: 'intruso@prueba.bo', nombres: 'In', apellidos: 'Truso', password_hash: 'x' })).notificacion, /denegada/, 'el propio movimiento no lo cambia');
+
+    await comoApp(admin, null);
+    assert.match((await cambiar({ motivo: 'no', correo: 'nuevo.resp@prueba.bo', nombres: 'Ana', apellidos: 'Rojas', password_hash: 'x' })).notificacion, /motivo/);
+    assert.match((await cambiar({ correo: 'mal', nombres: 'Ana', apellidos: 'Rojas', password_hash: 'x' })).notificacion, /correo/);
+    assert.match((await cambiar({ correo: 'resp.mov@prueba.bo', nombres: 'Luis', apellidos: 'Vargas' })).notificacion, /ya es la responsable/);
+    const ajeno = await usuario('ajeno.mov@prueba.bo');
+    await comoApp(admin, null);
+    assert.match((await cambiar({ id_usuario: ajeno })).notificacion, /persona del movimiento/, 'de la lista sólo se elige a gente del movimiento');
+
+    // Persona nueva: se crea su cuenta.
+    await comoApp(admin, null);
+    const a = await cambiar({ correo: 'nuevo.resp@prueba.bo', nombres: 'Ana', apellidos: 'Rojas', password_hash: 'x' });
+    assert.equal(a.correcto, true, a.notificacion);
+    assert.equal(a.codigoresultado, 201);
+    const ana = await idPorCorreo('nuevo.resp@prueba.bo');
+    assert.equal(await titular(), ana);
+    assert.deepEqual(await perfiles(ana), ['RESPONSABLE_MOVIMIENTO']);
+    assert.deepEqual(await perfiles(responsable), [], 'el anterior se queda sin acceso');
+    assert.equal(await comoApp(responsable, mov), false, 'ni con una sesión abierta entra al movimiento');
+
+    // El nuevo responsable lo ve retirado en Usuarios y lo reactiva como organizador.
+    await comoApp(ana, mov);
+    const retirado = (await q('SELECT id_perfil_usuario, perfil, estado FROM workflow.f_listar_usuarios_parroquia() WHERE id_usuario = $1', [responsable]))[0];
+    assert.deepEqual([retirado.perfil, retirado.estado], ['ORGANIZADOR', 'INACTIVO']);
+    const re = await llamar('workflow.p_gestion_usuario_parroquia', { transaccion: 'REACTIVAR_USUARIO', id_perfil_usuario: retirado.id_perfil_usuario });
+    assert.equal(re.correcto, true, re.notificacion);
+    assert.deepEqual(await perfiles(responsable), ['ORGANIZADOR']);
+
+    await comoApp(admin, null);
+    const [{ a: aviso }] = await q('SELECT peregrinaciones.f_aviso_cambio_responsable($1) a', [a.datoadicional]);
+    assert.equal(aviso.nuevo.correo, 'nuevo.resp@prueba.bo');
+    assert.equal(aviso.anterior.correo, 'resp.mov@prueba.bo');
+    const [{ d }] = await q('SELECT peregrinaciones.f_movimientos() d');
+    const fila = d.find((x) => x.id === mov);
+    assert.equal(fila.responsable.correo, 'nuevo.resp@prueba.bo');
+    assert.equal(fila.cambios[0].motivo, 'Lo pidió el movimiento');
+    assert.deepEqual(fila.usuarios.map((x) => x.id), [responsable], 'la lista son quienes trabajan en el movimiento');
+
+    await comoApp(ana, mov);
+    assert.equal((await q('SELECT peregrinaciones.f_aviso_cambio_responsable($1) a', [a.datoadicional]))[0].a, null, 'el aviso es sólo para la empresa');
+
+    // Se elige a alguien del movimiento, y el titular no se toca desde Usuarios.
+    await comoApp(admin, null);
+    const b = await cambiar({ id_usuario: responsable, motivo: 'Vuelve el anterior' });
+    assert.equal(b.correcto, true, b.notificacion);
+    assert.equal(b.codigoresultado, 200);
+    assert.equal(await titular(), responsable);
+    assert.deepEqual(await perfiles(responsable), ['RESPONSABLE_MOVIMIENTO'], 'deja de figurar como organizador');
+    assert.deepEqual(await perfiles(ana), [], 'la que sale también se queda sin acceso');
+
+    await comoApp(responsable, mov);
+    const [{ id_perfil_usuario: propio }] = await q(`SELECT id_perfil_usuario FROM workflow.f_listar_usuarios_parroquia() WHERE perfil = 'RESPONSABLE_MOVIMIENTO'`);
+    assert.match((await llamar('workflow.p_gestion_usuario_parroquia', { transaccion: 'RETIRAR_USUARIO', id_perfil_usuario: propio })).notificacion, /lo cambia la empresa/);
+  });
+
+  it('el aviso de acceso sólo se lee dentro del lugar', async () => {
+    await comoApp(responsable, mov);
+    const nuevo = await llamar('workflow.p_gestion_usuario_parroquia', { transaccion: 'ASIGNAR_USUARIO', correo: 'secretaria.acceso@prueba.bo', nombres: 'Eva', apellidos: 'Paz', perfil: 'ORGANIZADOR', password_hash: 'x' });
+    assert.equal(nuevo.correcto, true, nuevo.notificacion);
+    const [{ a }] = await q('SELECT workflow.f_aviso_acceso($1) a', [nuevo.datoadicional]);
+    assert.equal(a.correo, 'secretaria.acceso@prueba.bo');
+    assert.equal(a.lugar, 'Renovación Carismática');
+    assert.equal(a.perfil, 'Organizador de peregrinaciones');
+    await comoApp(parroco, p);
+    assert.equal((await q('SELECT workflow.f_aviso_acceso($1) a', [nuevo.datoadicional]))[0].a, null);
+  });
+
   it('arma un viaje con varios destinos y valida las fechas', async () => {
     await comoApp(responsable, mov);
     assert.match((await viaje({ fecha_regreso: dia(29) })).notificacion, /regreso no puede ser antes/);
