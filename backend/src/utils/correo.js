@@ -195,7 +195,12 @@ export const enviarBienvenida = (destino, nombre, password) =>
 
 // ---------------------------------------------------------------- suscripción
 const bs = (v) => `Bs ${Number(v ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const dmy = (v) => (v ? String(v).slice(0, 10).split('-').reverse().join('/') : '');
+// pg entrega un date como Date a la medianoche local; un texto llega como AAAA-MM-DD.
+const dmy = (v) => {
+  if (!v) return '';
+  if (v instanceof Date) return `${String(v.getDate()).padStart(2, '0')}/${String(v.getMonth() + 1).padStart(2, '0')}/${v.getFullYear()}`;
+  return String(v).slice(0, 10).split('-').reverse().join('/');
+};
 const enlace = (ruta, texto) => `<p><a style="color:#5fe0f5" href="${env.frontUrl}${ruta}">${escapar(texto)}</a></p>`;
 
 export const avisarComprobante = (a) =>
@@ -240,6 +245,35 @@ export const recordarVencimiento = (r) => {
   return enviar(r.correo, asunto, plantilla(`Estimado P. ${r.nombre}`, `${cuerpo}${enlace('/parroquia/suscripcion', 'Ver suscripción')}`),
     `${asunto}. Renueve en ${env.frontUrl}/parroquia/suscripcion`);
 };
+
+// ---------------------------------------------------------------- servicios extra
+const queExtra = (a) => `${a.concepto}${a.cuotas > 1 ? ` (cuota ${a.nro} de ${a.cuotas})` : ''}`;
+const AVISOS_EXTRA = {
+  PLAZO: (a) => [`Vence el pago de un servicio extra: ${sinSaltos(a.parroquia)}`,
+    `<p>El pago de <b>${escapar(queExtra(a))}</b>, de ${bs(a.monto)}, vence el <b>${dmy(a.vence)}</b>.</p>
+     <p>Puede pagarlo aparte desde la suscripción; si no, se suma a la mensualidad de esa fecha.</p>`],
+  ANTES_SUSPENSION: (a) => [`Se suspenderá el acceso a los libros transcritos: ${sinSaltos(a.parroquia)}`,
+    `<p>El pago de <b>${escapar(queExtra(a))}</b>, de ${bs(a.monto)}, venció el ${dmy(a.vence)}.</p>
+     <p>Si no se paga, el <b>${dmy(a.suspende_el)}</b> se suspende el acceso a los libros transcritos: no se podrán buscar, ver, exportar ni certificar. Al pagar, vuelve.</p>`],
+  SUSPENDIDO: (a) => [`Acceso suspendido a los libros transcritos: ${sinSaltos(a.parroquia)}`,
+    `<p>Por el pago pendiente de <b>${escapar(queExtra(a))}</b>, de ${bs(a.monto)}, se suspendió el acceso a los libros transcritos de la parroquia.</p>
+     <p>Al pagar, el acceso vuelve.</p>`],
+};
+
+export const recordarServicioExtra = (destino, nombre, a) => {
+  const [asunto, cuerpo] = AVISOS_EXTRA[a.tipo](a);
+  return enviar(destino, asunto, plantilla(`Hola, ${nombre}`, `${cuerpo}${enlace('/parroquia/suscripcion', 'Ver la suscripción')}`),
+    `${asunto}. ${queExtra(a)}: ${bs(a.monto)}. Vea su suscripción en ${env.frontUrl}/parroquia/suscripcion`);
+};
+
+export const avisarSuspensionExtraEmpresa = (a) =>
+  enviar(
+    env.correo.avisos,
+    `Suspensión por servicio extra impago: ${sinSaltos(a.parroquia)}`,
+    plantilla('Acceso suspendido por falta de pago', `<p>Se suspendió el acceso a los libros transcritos de <b>${escapar(a.parroquia)}</b>.</p>
+      <p>${escapar(queExtra(a))}: ${bs(a.monto)}, vencido el ${dmy(a.vence)}.</p>${enlace('/empresa/suscripciones', 'Ver suscripciones')}`),
+    `Se suspendió el acceso a los libros transcritos de ${a.parroquia}. ${queExtra(a)}: ${bs(a.monto)}, vencido el ${dmy(a.vence)}.`,
+  );
 
 // ---------------------------------------------------------------- entrega de parroquia
 export const invitarEntrega = (a) =>

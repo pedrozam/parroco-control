@@ -700,7 +700,8 @@ figuraba en el sitio) y "Personal".
 - Regla para todo servicio extra; por ahora, la transcripción. Al concluir queda un cargo que se puede pagar desde ese momento hasta el cobro de la siguiente mensualidad; si no, se suma solo a esa mensualidad.
 - En cuotas: las pide la parroquia (3 por defecto, hasta 12) y las aprueba la empresa, que puede cambiar la cantidad; cada cuota va con una mensualidad.
 - A los 15 días del plazo impago se suspende el acceso a los libros transcritos: no se buscan, no se ven, no se exportan ni se certifican. Al pagar, vuelve. Los días y las cuotas se configuran.
-- Pendiente: avisos por correo antes del plazo y de la suspensión; hoy se ve en la suscripción.
+- Avisos por correo (2026-11-09), por cada cuota impaga y una sola vez cada uno: 7 días antes del plazo (`SUSCRIPCION_DIAS_AVISO`), 3 días antes de la suspensión (`SERVICIO_EXTRA_DIAS_PREVIO_SUSPENSION`) y el día de la suspensión. Los reciben el titular y los administradores de la parroquia; el de suspensión también llega al correo de avisos de la empresa. Una cuota con su pago enviado y por confirmar no se recuerda. Se revisa cada 6 horas.
+- Corrección: los recordatorios de la suscripción mostraban mal la fecha (pg entrega un Date y se cortaba como texto). Ahora salen como día/mes/año.
 
 ### Privacidad
 - La versión 2 queda como borrador: agrega viajes, ficha médica, casas de acogida, uso sin internet, compradores, solicitudes de movimientos y soporte. La empresa la revisa y la publica; conviene que la vea un abogado porque la ficha médica son datos de salud.
@@ -760,5 +761,5 @@ figuraba en el sitio) y "Personal".
 - Soporte: desbloquear, cerrar sesiones y enviar el enlace de recuperación. Superadministrador, además: suspender o reactivar, corregir el correo y quitar los dos pasos, con motivo obligatorio. La empresa nunca ve ni escribe contraseñas.
 - Suspender cierra las sesiones en el acto; la cuenta no entra a ningún lugar hasta que la reactiven. Corregir el correo cierra las sesiones, anula los códigos pendientes y avisa al correo anterior y al nuevo. Quitar los dos pasos avisa por correo; no se puede si el perfil la exige.
 - Equipo de la empresa (sólo Superadministrador): agrega, quita o devuelve el acceso de Soporte y Superadministrador. Nadie se quita su propio acceso y el sistema nunca queda sin un Superadministrador.
-- Decisiones mías a confirmar: Soporte no atiende cuentas de Superadministrador; suspender no avisa por correo a la persona; Soporte, que antes no tenía ninguna pantalla, ahora ve sólo Usuarios y Auditoría.
+- Confirmado el 2026-11-09: Soporte no atiende cuentas de Superadministrador; suspender no avisa por correo a la persona; Soporte, que antes no tenía ninguna pantalla, ve sólo Usuarios y Auditoría.
 - Corrección: una cuenta suspendida pierde la sesión aunque la hubiera abierto en el mismo segundo.

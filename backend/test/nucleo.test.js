@@ -6066,6 +6066,37 @@ describe('cobro de servicios extra', () => {
     assert.equal((await q('SELECT empresa.f_libro_bloqueado($1) b', [libro]))[0].b, false);
     assert.equal((await cargoDe(trabajo)).estado, 'ANULADO');
   });
+  it('avisa antes del plazo, antes de suspender y al suspender, una sola vez, al titular y a los administradores', async () => {
+    const { trabajo } = await concluido();
+    const k = await cargoDe(trabajo);
+    const [cuota] = await cuotas(k.id_cargo_extra);
+    const admParroquia = await usuario('adm.extra@prueba.bo');
+    await asignar(admParroquia, 'ADMINISTRADOR', p);
+    const avisos = async () => { await comoDueno(); return q('SELECT * FROM empresa.f_avisos_extra_pendientes() WHERE id_cuota = $1', [cuota.id_cuota]); };
+    const vence = async (dias) => { await comoDueno(); await q('UPDATE empresa.cargos_extra_cuotas SET vence = current_date + $2::integer WHERE id_cuota = $1', [cuota.id_cuota, dias]); };
+    const mora = async () => (await q('SELECT empresa.f_cargo_en_mora($1) m', [k.id_cargo_extra]))[0].m;
+
+    await vence(20);
+    assert.deepEqual(await avisos(), [], 'lejos del plazo no avisa');
+    await vence(5);
+    const [a] = await avisos();
+    assert.equal(a.tipo, 'PLAZO');
+    assert.deepEqual(a.destinos.map((d) => d.correo).sort(), ['adm.extra@prueba.bo', 'parroco.extra@prueba.bo']);
+    await q('SELECT empresa.f_marcar_aviso_extra($1, $2)', [cuota.id_cuota, 'PLAZO']);
+    assert.deepEqual(await avisos(), [], 'cada aviso sale una sola vez');
+
+    await vence(-14);
+    assert.equal((await avisos())[0].tipo, 'ANTES_SUSPENSION');
+    await vence(-15);
+    assert.equal(await mora(), false);
+    assert.equal((await avisos())[0].tipo, 'ANTES_SUSPENSION', 'el día anterior todavía no está suspendido');
+    await vence(-16);
+    assert.equal((await avisos())[0].tipo, 'SUSPENDIDO');
+    assert.equal(await mora(), true, 'el aviso coincide con la suspensión real');
+
+    await q("UPDATE empresa.cargos_extra_cuotas SET estado = 'PAGADA' WHERE id_cuota = $1", [cuota.id_cuota]);
+    assert.deepEqual(await avisos(), [], 'pagada, no avisa');
+  });
 });
 
 describe('auditoría y usuarios globales', () => {
