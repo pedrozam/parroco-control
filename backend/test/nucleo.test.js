@@ -6067,3 +6067,179 @@ describe('cobro de servicios extra', () => {
     assert.equal((await cargoDe(trabajo)).estado, 'ANULADO');
   });
 });
+
+describe('auditoría y usuarios globales', () => {
+  let admin, soporte, p, parroco, secretaria, otra, otroParroco;
+  const falla = async (fn, re) => { await c.query('SAVEPOINT falla'); await assert.rejects(fn(), re); await c.query('ROLLBACK TO SAVEPOINT falla'); };
+  const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+  const cuenta = (d) => llamar('workflow.p_gestion_cuenta', d);
+  const estado = async (u) => { await comoDueno(); return (await q('SELECT estado_wf, mfa_activo, correo::text, bloqueado_hasta, sesiones_desde FROM workflow.wf_usuario WHERE id_usuario = $1', [u]))[0]; };
+
+  beforeEach(async () => {
+    admin = await usuario('admin.audit@prueba.bo', 'SUPERADMIN');
+    soporte = await usuario('soporte.audit@prueba.bo', 'SOPORTE');
+    p = await crearParroquia(admin, 'Parroquia Auditada', 'parroco.audit@prueba.bo');
+    parroco = await idPorCorreo('parroco.audit@prueba.bo');
+    otra = await crearParroquia(admin, 'Parroquia Vecina', 'parroco.vecina@prueba.bo');
+    otroParroco = await idPorCorreo('parroco.vecina@prueba.bo');
+    secretaria = await usuario('secre.audit@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', p);
+  });
+
+  it('la empresa ve todos los cambios; el párroco sólo los de su parroquia; la secretaria nada', async () => {
+    await comoApp(otroParroco, otra);
+    const nuevo = await llamar('workflow.p_gestion_usuario_parroquia', { transaccion: 'ASIGNAR_USUARIO', correo: 'ayuda.vecina@prueba.bo', nombres: 'Ayu', apellidos: 'Da', perfil: 'SECRETARIA', password_hash: 'x' });
+    assert.equal(nuevo.correcto, true, nuevo.notificacion);
+
+    await comoApp(admin, null);
+    const todo = (await q('SELECT workflow.f_auditoria($1) r', [{}]))[0].r;
+    assert.equal(todo.alcance, 'EMPRESA');
+    const soloVecina = (await q('SELECT workflow.f_auditoria($1) r', [{ id_parroquia: otra }]))[0].r;
+    assert.ok(soloVecina.filas.length && soloVecina.filas.every((f) => f.lugar === 'Parroquia Vecina'));
+    assert.ok(soloVecina.filas.some((f) => f.tabla === 'Accesos de usuarios' && f.modulo === 'Usuarios'), 'usa los nombres legibles');
+    const porTabla = (await q('SELECT workflow.f_auditoria($1) r', [{ tabla: 'workflow.wf_perfiles_usuario', operacion: 'INSERT' }]))[0].r;
+    assert.ok(porTabla.filas.length && porTabla.filas.every((f) => f.tabla === 'Accesos de usuarios' && f.operacion === 'INSERT'));
+
+    await comoApp(parroco, p);
+    const suya = (await q('SELECT workflow.f_auditoria($1) r', [{ id_parroquia: otra }]))[0].r;
+    assert.equal(suya.alcance, 'PARROQUIA');
+    assert.ok(suya.filas.every((f) => f.lugar === null), 'el párroco no ve el nombre de los lugares');
+    await comoDueno();
+    const ids = (await q('SELECT id_auditoria FROM workflow.wf_auditoria WHERE id_parroquia = $1', [otra])).map((x) => String(x.id_auditoria));
+    assert.ok(!suya.filas.some((f) => ids.includes(String(f.id))), 'aunque pida otra parroquia, sólo ve la suya');
+
+    await comoApp(secretaria, p);
+    await falla(() => q('SELECT workflow.f_auditoria($1) r', [{}]), /denegada/);
+    await comoApp(soporte, null);
+    assert.equal((await q('SELECT workflow.f_auditoria($1) r', [{}]))[0].r.alcance, 'EMPRESA', 'Soporte también consulta');
+  });
+
+  it('las fechas van de lo que se guarda a hoy', async () => {
+    await comoApp(admin, null);
+    const [{ r }] = await q('SELECT workflow.f_filtros_auditoria() r');
+    const minimo = new Date(r.desde_minimo).toISOString().slice(0, 10);
+    await falla(() => q('SELECT workflow.f_auditoria($1) r', [{ hasta: '2999-01-01' }]), /posterior a hoy/);
+    await falla(() => q('SELECT workflow.f_auditoria($1) r', [{ desde: '2000-01-01' }]), /Sólo se guarda desde/);
+    await falla(() => q('SELECT workflow.f_auditoria($1) r', [{ desde: hoy(), hasta: minimo }]), /anterior a la fecha hasta/);
+    await falla(() => q('SELECT workflow.f_auditoria($1) r', [{ desde: 'ayer' }]), /Revise la fecha/);
+    assert.ok((await q('SELECT workflow.f_auditoria($1) r', [{ desde: minimo, hasta: hoy() }]))[0].r.filas);
+  });
+
+  it('los ingresos: la empresa con IP; el párroco sólo de su gente y sin IP', async () => {
+    await comoDueno();
+    await q(`SELECT workflow.f_registrar_acceso('secre.audit@prueba.bo', $1, 'CREDENCIAL_INVALIDA', '10.1.1.1', 'Prueba')`, [secretaria]);
+    await q(`SELECT workflow.f_registrar_acceso('parroco.vecina@prueba.bo', $1, 'EXITOSO', '10.2.2.2', 'Prueba')`, [otroParroco]);
+    await comoApp(admin, null);
+    const e = (await q('SELECT workflow.f_ingresos($1) r', [{ correo: 'audit@prueba.bo' }]))[0].r;
+    const fila = e.filas.find((f) => f.correo === 'secre.audit@prueba.bo');
+    assert.equal(fila.resultado, 'Contraseña equivocada');
+    assert.equal(fila.ip, '10.1.1.1');
+    await comoApp(parroco, p);
+    const s = (await q('SELECT workflow.f_ingresos($1) r', [{}]))[0].r;
+    assert.ok(s.filas.some((f) => f.correo === 'secre.audit@prueba.bo'), 've a su secretaria');
+    assert.ok(!s.filas.some((f) => f.correo === 'parroco.vecina@prueba.bo'), 'no ve a gente de otra parroquia');
+    assert.ok(s.filas.every((f) => f.ip === null && f.agente === null), 'sin IP ni navegador');
+    const f = (await q('SELECT workflow.f_filtros_auditoria() r'))[0].r;
+    assert.ok(f.usuarios.some((u) => u.id === secretaria) && !f.usuarios.some((u) => u.id === otroParroco));
+  });
+
+  it('Soporte desbloquea, cierra sesiones y envía el enlace; no suspende ni toca a un Superadministrador', async () => {
+    await comoDueno();
+    await q(`UPDATE workflow.wf_usuario SET bloqueado_hasta = now() + interval '1 hour', intentos_fallidos = 5 WHERE id_usuario = $1`, [secretaria]);
+    await comoApp(soporte, null);
+    assert.equal((await cuenta({ transaccion: 'DESBLOQUEAR_CUENTA', id_usuario: secretaria })).correcto, true);
+    assert.equal((await estado(secretaria)).bloqueado_hasta, null);
+    await comoApp(soporte, null);
+    assert.equal((await cuenta({ transaccion: 'CERRAR_SESIONES', id_usuario: secretaria })).correcto, true);
+    assert.ok((await estado(secretaria)).sesiones_desde);
+    await comoApp(soporte, null);
+    const env = await cuenta({ transaccion: 'ENVIAR_RECUPERACION', id_usuario: secretaria, token_hash: 'a'.repeat(64) });
+    assert.equal(env.correcto, true, env.notificacion);
+    assert.equal(env.datoadicional, 60, 'devuelve los minutos del enlace');
+    assert.match((await cuenta({ transaccion: 'ENVIAR_RECUPERACION', id_usuario: secretaria, token_hash: 'b'.repeat(64) })).notificacion, /menos de un minuto/);
+    assert.match((await cuenta({ transaccion: 'SUSPENDER_CUENTA', id_usuario: secretaria, motivo: 'Lo pidió el párroco' })).notificacion, /denegada/);
+    assert.match((await cuenta({ transaccion: 'DESBLOQUEAR_CUENTA', id_usuario: admin })).notificacion, /denegada/, 'no toca a un Superadministrador');
+    const d = (await q('SELECT workflow.f_detalle_cuenta($1) r', [secretaria]))[0].r;
+    assert.deepEqual(d.puede, { basicas: true, avanzadas: false });
+    assert.equal(d.acciones.length, 3);
+    assert.ok(d.lugares.some((l) => l.nombre === 'Parroquia Auditada' && /Secretar/.test(l.perfiles)), JSON.stringify(d.lugares));
+    await comoApp(parroco, p);
+    await falla(() => q('SELECT workflow.f_detalle_cuenta($1) r', [secretaria]), /denegada/);
+    assert.match((await cuenta({ transaccion: 'CERRAR_SESIONES', id_usuario: secretaria })).notificacion, /denegada/);
+  });
+
+  it('el Superadministrador suspende, corrige el correo y quita los dos pasos, con motivo', async () => {
+    await comoApp(admin, null);
+    assert.match((await cuenta({ transaccion: 'SUSPENDER_CUENTA', id_usuario: secretaria, motivo: 'no' })).notificacion, /motivo/);
+    assert.equal((await cuenta({ transaccion: 'SUSPENDER_CUENTA', id_usuario: secretaria, motivo: 'Dejó de trabajar aquí' })).correcto, true);
+    const s = await estado(secretaria);
+    assert.equal(s.estado_wf, 'SUSPENDIDO');
+    assert.ok(s.sesiones_desde, 'se cierran sus sesiones');
+    await comoApp(admin, null);
+    assert.match((await cuenta({ transaccion: 'ENVIAR_RECUPERACION', id_usuario: secretaria, token_hash: 'c'.repeat(64) })).notificacion, /suspendida/);
+    assert.equal((await cuenta({ transaccion: 'REACTIVAR_CUENTA', id_usuario: secretaria })).correcto, true);
+
+    assert.match((await cuenta({ transaccion: 'CORREGIR_CORREO', id_usuario: secretaria, correo: 'parroco.audit@prueba.bo', motivo: 'Perdió su correo' })).notificacion, /otra cuenta/);
+    assert.equal((await cuenta({ transaccion: 'CORREGIR_CORREO', id_usuario: secretaria, correo: 'Nueva.Secre@prueba.bo', motivo: 'Perdió su correo' })).correcto, true);
+    assert.equal((await estado(secretaria)).correo, 'nueva.secre@prueba.bo');
+    await comoApp(admin, null);
+    const [{ a }] = await q('SELECT workflow.f_aviso_cuenta($1) a', [secretaria]);
+    assert.deepEqual(a.ultima.detalle, { anterior: 'secre.audit@prueba.bo', nuevo: 'nueva.secre@prueba.bo' });
+
+    assert.match((await cuenta({ transaccion: 'QUITAR_MFA', id_usuario: secretaria, motivo: 'Perdió su correo' })).notificacion, /no tiene/);
+    await comoDueno();
+    await q('UPDATE workflow.wf_usuario SET mfa_activo = true WHERE id_usuario = $1', [secretaria]);
+    await comoApp(admin, null);
+    assert.equal((await cuenta({ transaccion: 'QUITAR_MFA', id_usuario: secretaria, motivo: 'Perdió su correo' })).correcto, true);
+    assert.equal((await estado(secretaria)).mfa_activo, false);
+    await comoApp(admin, null);
+    assert.match((await cuenta({ transaccion: 'QUITAR_MFA', id_usuario: soporte, motivo: 'Perdió su correo' })).notificacion, /exige/, 'Soporte la tiene obligatoria');
+    assert.match((await cuenta({ transaccion: 'SUSPENDER_CUENTA', id_usuario: admin, motivo: 'Probando a mí mismo' })).notificacion, /denegada/, 'no se suspende a sí mismo');
+    const [{ r }] = await q('SELECT workflow.f_usuarios_globales($1) r', [{ buscar: 'audit@prueba', filtro: 'EMPRESA' }]);
+    assert.deepEqual(r.filas.map((x) => x.correo).sort(), ['admin.audit@prueba.bo', 'soporte.audit@prueba.bo']);
+  });
+
+  it('usuarios de la empresa: sólo el Superadministrador, sin quedarse sin ninguno', async () => {
+    await comoApp(soporte, null);
+    await falla(() => q('SELECT workflow.f_usuarios_empresa() r'), /denegada/);
+    assert.match((await llamar('workflow.p_gestion_usuario_empresa', { transaccion: 'AGREGAR_USUARIO_EMPRESA', perfil: 'SOPORTE', correo: 'x.audit@prueba.bo', nombres: 'Xx', apellidos: 'Yy' })).notificacion, /denegada/);
+
+    await comoApp(admin, null);
+    const n = await llamar('workflow.p_gestion_usuario_empresa', { transaccion: 'AGREGAR_USUARIO_EMPRESA', perfil: 'SOPORTE', correo: 'Nuevo.Soporte@prueba.bo', nombres: 'Nuevo', apellidos: 'Soporte', password_hash: 'x' });
+    assert.equal(n.codigoresultado, 201, n.notificacion);
+    const e = await llamar('workflow.p_gestion_usuario_empresa', { transaccion: 'AGREGAR_USUARIO_EMPRESA', perfil: 'SUPERADMIN', correo: 'parroco.audit@prueba.bo', nombres: 'Juan', apellidos: 'Pérez' });
+    assert.equal(e.codigoresultado, 200, 'una cuenta que ya existía conserva su contraseña');
+    assert.match((await llamar('workflow.p_gestion_usuario_empresa', { transaccion: 'AGREGAR_USUARIO_EMPRESA', perfil: 'SOPORTE', correo: 'nuevo.soporte@prueba.bo', nombres: 'Nuevo', apellidos: 'Soporte' })).notificacion, /ya tiene/);
+
+    const lista = (await q('SELECT workflow.f_usuarios_empresa() r'))[0].r;
+    const propio = lista.find((x) => x.propio && x.perfil === 'SUPERADMIN');
+    assert.match((await llamar('workflow.p_gestion_usuario_empresa', { transaccion: 'RETIRAR_USUARIO_EMPRESA', id: propio.id })).notificacion, /propio/);
+    const delParroco = lista.find((x) => x.id_usuario === parroco);
+    assert.equal((await llamar('workflow.p_gestion_usuario_empresa', { transaccion: 'RETIRAR_USUARIO_EMPRESA', id: delParroco.id })).correcto, true);
+    assert.equal((await llamar('workflow.p_gestion_usuario_empresa', { transaccion: 'REACTIVAR_USUARIO_EMPRESA', id: delParroco.id })).correcto, true);
+
+    // Con sólo dos Superadministradores, uno suspende al otro y ya no se puede dejar al último sin acceso.
+    await comoDueno();
+    await q(`UPDATE workflow.wf_perfiles_usuario SET estado_wf = 'INACTIVO' WHERE perfil = 'SUPERADMIN' AND id_parroquia IS NULL AND id_usuario NOT IN ($1, $2)`, [admin, parroco]);
+    await comoApp(parroco, null);
+    assert.equal((await cuenta({ transaccion: 'SUSPENDER_CUENTA', id_usuario: admin, motivo: 'Prueba del último' })).correcto, true);
+    await comoDueno();
+    await q(`UPDATE workflow.wf_usuario SET estado_wf = 'ACTIVO' WHERE id_usuario = $1`, [admin]);
+    await q(`UPDATE workflow.wf_perfiles_usuario SET estado_wf = 'INACTIVO' WHERE perfil = 'SUPERADMIN' AND id_usuario = $1`, [admin]);
+    await comoApp(parroco, null);
+    const ultimo = (await q('SELECT workflow.f_usuarios_empresa() r'))[0].r.find((x) => x.id_usuario === parroco && x.perfil === 'SUPERADMIN');
+    assert.match((await llamar('workflow.p_gestion_usuario_empresa', { transaccion: 'RETIRAR_USUARIO_EMPRESA', id: ultimo.id })).notificacion, /propio/);
+  });
+
+  it('borra lo más antiguo que el plazo de retención', async () => {
+    await comoDueno();
+    await q(`UPDATE parametricas.par_configuracion SET valor = '30' WHERE clave = 'AUDITORIA_RETENCION_DIAS'`);
+    await q(`INSERT INTO workflow.wf_auditoria (fecha, esquema, tabla, operacion) VALUES (now() - interval '40 days', 'x', 'vieja', 'INSERT'), (now() - interval '10 days', 'x', 'nueva', 'INSERT')`);
+    await q(`INSERT INTO workflow.wf_accesos_log (fecha, correo, resultado) VALUES (now() - interval '40 days', 'vieja@prueba.bo', 'EXITOSO')`);
+    await comoApp(admin, null);
+    assert.ok((await q('SELECT workflow.f_depurar_auditoria() n'))[0].n >= 2);
+    await comoDueno();
+    assert.deepEqual((await q(`SELECT tabla FROM workflow.wf_auditoria WHERE esquema = 'x' ORDER BY tabla`)).map((x) => x.tabla), ['nueva']);
+    assert.equal((await q(`SELECT count(*)::int n FROM workflow.wf_accesos_log WHERE correo = 'vieja@prueba.bo'`))[0].n, 0);
+  });
+});

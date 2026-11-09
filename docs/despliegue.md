@@ -217,3 +217,11 @@ UPDATE workflow.wf_perfiles SET requiere_mfa = false WHERE perfil IN ('SUPERADMI
 -- Al terminar:
 UPDATE workflow.wf_perfiles SET requiere_mfa = true WHERE perfil IN ('SUPERADMIN', 'SOPORTE');
 ```
+
+## Auditoría y usuarios
+
+La migración `1836300000000` agrega Administración > Usuarios y Administración > Auditoría, y Mi parroquia > Auditoría para el
+párroco o el responsable del movimiento. La auditoría se guarda 2 años (`AUDITORIA_RETENCION_DIAS` en Configuración); la API
+borra lo anterior una vez al día, así que la primera vez puede tardar unos segundos. Los usuarios de Soporte y de
+Superadministrador ahora se crean desde Administración > Usuarios > Equipo de la empresa; el comando
+`crear-superadmin.mjs` sigue sirviendo para el primero.

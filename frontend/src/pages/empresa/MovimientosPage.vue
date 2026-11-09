@@ -176,7 +176,7 @@
           <PcInput v-model="resp.telefono" etiqueta="Celular" tipo="tel" ayuda="Opcional" />
         </div>
       </template>
-      <PcTextarea v-model="resp.motivo" etiqueta="Motivo" :largo="300" ayuda="Queda en el historial del movimiento" requerido />
+      <PcTextarea v-model="resp.motivo" etiqueta="Motivo" :largo="300" requerido />
     </form>
     <template #pie>
       <PcBotonLimpiar class="sm:mr-auto" @click="limpiarResponsable" />

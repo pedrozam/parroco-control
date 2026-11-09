@@ -746,3 +746,19 @@ figuraba en el sitio) y "Personal".
 
 ### Página del viaje
 - Se muestra cuando ya llegaron los países, monedas y usuarios. Antes, si se abría Editar destinos muy rápido, el País aparecía vacío y faltaba el Municipio.
+
+## Auditoría y usuarios globales (2026-11-09)
+
+### Auditoría
+- Administración > Auditoría (Superadministrador y Soporte) muestra todos los cambios y todos los ingresos, con IP y navegador. Mi parroquia > Auditoría (párroco o responsable del movimiento) muestra sólo los cambios de su lugar y los ingresos de su gente, sin IP ni navegador. Los demás perfiles no la ven.
+- Cambios: quién, cuándo, en qué lugar, qué se cambió (con nombre legible y módulo) y el antes y después de cada campo. Los datos cifrados y las contraseñas nunca se guardan.
+- Filtros: desde y hasta (de lo que se guarda a hoy; por defecto los últimos 7 días), persona, lugar (sólo la empresa), qué se cambió, tipo de cambio; en ingresos, el resultado y el correo escrito (sólo la empresa). Se ven de a 50.
+- Se guarda 2 años (`AUDITORIA_RETENCION_DIAS`, mínimo 30, se cambia en Configuración); una tarea diaria borra lo anterior.
+
+### Usuarios globales
+- Administración > Usuarios: todas las cuentas, con búsqueda y filtros (bloqueadas, suspendidas, de la empresa, sin parroquia ni movimiento). El detalle muestra dónde trabaja, los últimos ingresos y lo que la empresa hizo con la cuenta.
+- Soporte: desbloquear, cerrar sesiones y enviar el enlace de recuperación. Superadministrador, además: suspender o reactivar, corregir el correo y quitar los dos pasos, con motivo obligatorio. La empresa nunca ve ni escribe contraseñas.
+- Suspender cierra las sesiones en el acto; la cuenta no entra a ningún lugar hasta que la reactiven. Corregir el correo cierra las sesiones, anula los códigos pendientes y avisa al correo anterior y al nuevo. Quitar los dos pasos avisa por correo; no se puede si el perfil la exige.
+- Equipo de la empresa (sólo Superadministrador): agrega, quita o devuelve el acceso de Soporte y Superadministrador. Nadie se quita su propio acceso y el sistema nunca queda sin un Superadministrador.
+- Decisiones mías a confirmar: Soporte no atiende cuentas de Superadministrador; suspender no avisa por correo a la persona; Soporte, que antes no tenía ninguna pantalla, ahora ve sólo Usuarios y Auditoría.
+- Corrección: una cuenta suspendida pierde la sesión aunque la hubiera abierto en el mismo segundo.

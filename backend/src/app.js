@@ -27,6 +27,7 @@ import { rutas as pastoral, rutasPublicas as calendarioPublico } from './modulos
 import { rutas as web } from './modulos/web.rutas.js';
 import { rutas as campanas } from './modulos/campanas.rutas.js';
 import { rutas as peregrinaciones } from './modulos/peregrinaciones.rutas.js';
+import { rutas as auditoria } from './modulos/auditoria.rutas.js';
 import { rutasEmpresa as cobroEmpresa, rutasParroco as cobroParroco } from './modulos/cobroSuscripcion.rutas.js';
 import { rutasEmpresa as entregaEmpresa, rutasParroquia as entregaParroquia, rutasSucesor as entregaSucesor } from './modulos/entregas.rutas.js';
 
@@ -70,6 +71,7 @@ app.use('/api/calendario', calendarioPublico);
 app.use('/api/web', web);
 app.use('/api/campanas', campanas);
 app.use('/api/peregrinaciones', peregrinaciones);
+app.use('/api/auditoria', auditoria);
 
 app.use('/api', (_req, res) => res.status(404).json({ mensaje: 'Recurso no encontrado' }));
 app.use(manejarErrores);

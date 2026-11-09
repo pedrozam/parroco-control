@@ -102,6 +102,25 @@ export const avisarFinResponsable = (a) =>
     `La empresa registró a otra persona como responsable de ${a.movimiento}, a pedido del movimiento. Desde ahora ya no tiene acceso al movimiento; si debe seguir colaborando, el nuevo responsable puede habilitarlo como organizador. Si no estaba al tanto de este cambio, avise a soporte.`,
   );
 
+export const avisarCorreoCorregido = (destino, nombres, anterior, nuevo) =>
+  enviar(
+    destino,
+    'Cambió el correo de su cuenta de Párroco Control',
+    plantilla(`Hola, ${nombres}`, `<p>A su pedido, la empresa cambió el correo con el que ingresa a Párroco Control.</p>
+      <p>Antes: <b>${escapar(anterior)}</b><br>Ahora: <b>${escapar(nuevo)}</b></p>
+      <p>Se cerraron sus sesiones abiertas. Si no lo pidió, avise a soporte de inmediato.</p>`),
+    `A su pedido, la empresa cambió el correo con el que ingresa a Párroco Control. Antes: ${anterior}. Ahora: ${nuevo}. Se cerraron sus sesiones abiertas. Si no lo pidió, avise a soporte de inmediato.`,
+  );
+
+export const avisarMfaQuitado = (destino, nombres) =>
+  enviar(
+    destino,
+    'Se quitó la verificación en dos pasos de su cuenta',
+    plantilla(`Hola, ${nombres}`, `<p>A su pedido, la empresa quitó la verificación en dos pasos de su cuenta. Desde ahora ingresa sólo con su contraseña.</p>
+      <p>Puede volver a activarla en <b>Mi cuenta</b>. Si no lo pidió, avise a soporte de inmediato.</p>`),
+    'A su pedido, la empresa quitó la verificación en dos pasos de su cuenta. Puede volver a activarla en Mi cuenta. Si no lo pidió, avise a soporte de inmediato.',
+  );
+
 export const enviarEnlaceRecuperacion = (destino, nombres, token, minutos) => {
   const ruta = `/restablecer?token=${encodeURIComponent(token)}`;
   return enviar(
