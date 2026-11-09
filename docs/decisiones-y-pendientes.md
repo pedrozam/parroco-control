@@ -305,7 +305,7 @@ esta fase: `git show desarrollo:app-pc/src/pages/pagina_principal/QuienesSomosPa
 
 ## Pendiente de la Fase 2
 
-- Script para cambiar `PC_CLAVE_MAESTRA` reenvolviendo las claves de todas las parroquias.
+- Hecho el 2026-11-09: `backend/scripts/rotar-clave-maestra.mjs` (ver "Respaldo y seguridad" y docs/despliegue.md).
 
 ## Regla para la Fase 3
 
@@ -763,3 +763,23 @@ figuraba en el sitio) y "Personal".
 - Equipo de la empresa (sólo Superadministrador): agrega, quita o devuelve el acceso de Soporte y Superadministrador. Nadie se quita su propio acceso y el sistema nunca queda sin un Superadministrador.
 - Confirmado el 2026-11-09: Soporte no atiende cuentas de Superadministrador; suspender no avisa por correo a la persona; Soporte, que antes no tenía ninguna pantalla, ve sólo Usuarios y Auditoría.
 - Corrección: una cuenta suspendida pierde la sesión aunque la hubiera abierto en el mismo segundo.
+
+## Respaldo y seguridad (2026-11-09)
+
+### Respaldo descargable
+- El respaldo nocturno ahora lleva la base y los archivos subidos en un solo archivo cifrado. Antes no incluía los archivos.
+- Se descarga desde Administración > Respaldos (sólo Superadministrador, sin código adicional). Cada descarga queda registrada. Pasados 7 días sin descargar (`RESPALDO_DIAS_RECORDATORIO`), correo a los Superadministradores, que se repite cada 7 días, y el acceso directo de Inicio muestra los días.
+- La descarga se envía por partes, sin cargar el archivo en memoria.
+
+### Clave maestra
+- `rotar-clave-maestra.mjs` vuelve a cifrar con la nueva las claves de cada parroquia (dentro de PostgreSQL) y los permisos de Google Calendar, en una sola transacción, y comprueba que todo se lee. Sin `--aplicar` sólo prueba. Con una clave actual equivocada no cambia nada.
+
+### Uso sin internet
+- Lo guardado en el celular va cifrado con un PIN de 6 dígitos que elige la persona (AES-GCM, clave derivada con PBKDF2 de 310.000 vueltas). Se pide al abrir sin internet; en la misma visita no se vuelve a pedir. Tras 5 PIN equivocados se borra. Si lo olvida, con internet elige uno nuevo y se vuelve a guardar.
+- Lo guardado antes sin cifrar se borra solo: hay que volver a guardarlo con PIN.
+- Limitación: un PIN de 6 dígitos frena a quien toma el celular, no a quien copie los datos y los pruebe con una computadora.
+
+### Acuerdos de confidencialidad
+- Tres acuerdos: equipo de la empresa (Superadministrador, Soporte, operadores y transcriptores), personal de parroquias y movimientos (todos los perfiles de la parroquia menos el titular y los participantes) y equipo de viaje (organizadores y equipo de viaje). El grupo de cada perfil está en `wf_perfiles.grupo_confidencialidad`.
+- La empresa redacta, publica y retira versiones en Administración > Confidencialidad. Quien tenga uno publicado sin aceptar no usa el sistema (ni con la sesión abierta) hasta aceptarlo; queda quién, cuándo, la versión y la IP.
+- Los tres textos iniciales son borradores sin publicar: no se pide nada hasta que la empresa los revise y publique. Conviene que los revise un abogado.

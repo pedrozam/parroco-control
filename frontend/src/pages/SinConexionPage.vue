@@ -6,7 +6,15 @@
       <RouterLink v-if="enLinea" to="/inicio" class="mt-1 inline-block text-sm text-acento">Volver a Párroco Control</RouterLink>
     </header>
 
-    <div v-if="!viajes.length" class="rounded-2xl border border-borde bg-superficie p-4 text-sm">
+    <form v-if="resumen && !d" class="max-w-sm space-y-4 rounded-2xl border border-borde bg-superficie p-4" @submit.prevent="abrir">
+      <p class="text-sm">Escribe el PIN con el que guardaste tus viajes en este dispositivo.</p>
+      <PcOtp v-model="pin" etiqueta="PIN" :largo="LARGO_PIN" oculto @completo="abrir" />
+      <p v-if="error" class="text-sm text-peligro" role="alert">{{ error }}</p>
+      <PcBoton tipo="submit" bloque :cargando="abriendo">Abrir</PcBoton>
+      <p class="text-xs text-suave">¿Lo olvidaste? Con internet, entra a tu peregrinación y vuelve a guardar con un PIN nuevo.</p>
+    </form>
+
+    <div v-else-if="!viajes.length" class="rounded-2xl border border-borde bg-superficie p-4 text-sm">
       <p class="font-semibold">No hay nada guardado en este dispositivo.</p>
       <p class="text-suave">Con internet, entra a tu peregrinación y elige «Guardar» en «Usar sin internet».</p>
     </div>
@@ -64,12 +72,30 @@
 </template>
 
 <script setup>
-// Abre sin sesión y sin internet: muestra sólo lo que la persona guardó en este dispositivo.
+// Abre sin sesión y sin internet: muestra sólo lo que la persona guardó en este dispositivo, después de su PIN.
 import { computed, ref } from 'vue';
-import { leerViajes } from '@/services/sinConexion';
+import { abrirViajes, LARGO_PIN, resumenGuardado } from '@/services/sinConexion';
 import { useSesion } from '@/stores/sesion';
 
-const d = ref(leerViajes());
+const resumen = ref(resumenGuardado());
+const d = ref(null);
+const pin = ref('');
+const error = ref('');
+const abriendo = ref(false);
+const abrir = async () => {
+  if (pin.value.length !== LARGO_PIN || abriendo.value) return;
+  abriendo.value = true;
+  error.value = '';
+  try {
+    d.value = await abrirViajes(pin.value);
+  } catch (e) {
+    error.value = e.message;
+    pin.value = '';
+    resumen.value = resumenGuardado();
+  } finally {
+    abriendo.value = false;
+  }
+};
 const viajes = computed(() => d.value?.viajes ?? []);
 const sesion = useSesion();
 const enLinea = !sesion.sinRed;

@@ -28,6 +28,11 @@ const pedir = async (metodo, ruta, cuerpo) => {
   const datos = await respuesta.json().catch(() => ({}));
   if (!respuesta.ok) {
     if (respuesta.status === 401 && !ruta.startsWith('/auth/')) sesion.expirar();
+    // Se publicó un acuerdo de confidencialidad mientras trabajaba: lo acepta antes de seguir.
+    if (respuesta.status === 428) {
+      sesion.confidencialidadPendiente = true;
+      window.location.assign('/confidencialidad');
+    }
     throw new ErrorApi(respuesta.status, datos.mensaje ?? 'Ocurrió un error inesperado');
   }
   return datos;

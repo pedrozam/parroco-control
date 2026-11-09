@@ -1,4 +1,6 @@
-import { readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
 import { Router } from 'express';
 import { env } from '../config/env.js';
@@ -202,3 +204,42 @@ rutas.get('/peregrinaciones/cargos/:id/comprobante', async (req, res) => {
 });
 
 rutas.post('/peregrinaciones/cargos', conAvisoCargo('peregrinaciones.p_gestion_cargo'));
+
+// ---------------------------------------------------------------- acuerdos de confidencialidad
+rutas.get('/confidencialidad', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_confidencialidad_admin() AS datos'));
+  res.json(f.datos);
+});
+
+rutas.post('/confidencialidad', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_confidencialidad', req.body)));
+});
+
+// ---------------------------------------------------------------- respaldos
+// Los crea docker/respaldo.sh; la API sólo los lista y los entrega. Se envían por partes: pueden pesar varios GB.
+const NOMBRE_RESPALDO = /^pc_[0-9]{8}_[0-9]{6}[.][a-z.]+$/;
+const listarRespaldos = async () => {
+  const nombres = await readdir(env.respaldosDir).catch(() => []);
+  const lista = await Promise.all(nombres.filter((n) => NOMBRE_RESPALDO.test(n)).map(async (n) => {
+    const s = await stat(path.join(env.respaldosDir, n));
+    return { archivo: n, tamano: s.size, fecha: s.mtime };
+  }));
+  return lista.sort((a, b) => b.fecha - a.fecha);
+};
+
+rutas.get('/respaldos', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_respaldos() AS d'));
+  res.json({ ...f.d, archivos: await listarRespaldos() });
+});
+
+rutas.get('/respaldos/:archivo', async (req, res) => {
+  const nombre = String(req.params.archivo);
+  if (!NOMBRE_RESPALDO.test(nombre)) throw new ErrorApi(404, 'No existe ese respaldo');
+  const ruta = path.join(env.respaldosDir, nombre);
+  const s = await stat(ruta).catch(() => null);
+  if (!s?.isFile()) throw new ErrorApi(404, 'No existe ese respaldo');
+  await enContexto(req.ctx, (c) => c.query('SELECT empresa.f_registrar_descarga_respaldo($1, $2)', [nombre, s.size]));
+  res.set({ 'Content-Type': 'application/octet-stream', 'Content-Length': String(s.size), 'Content-Disposition': `attachment; filename="${nombre}"`,
+    'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  await pipeline(createReadStream(ruta), res);
+});

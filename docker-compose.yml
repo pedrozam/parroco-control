@@ -66,6 +66,7 @@ services:
       CODIGO_SECRETO: ${CODIGO_SECRETO}
       FRONT_URL: ${FRONT_URL}
       ARCHIVOS_DIR: /datos/archivos
+      RESPALDOS_DIR: /datos/respaldos
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:-}
       BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:-Párroco Control}
@@ -78,6 +79,8 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     volumes:
       - pc_archivos:/datos/archivos
+      # Sólo lectura: la API lista y entrega los respaldos que crea docker/respaldo.sh.
+      - ${RESPALDO_DIR:-/var/backups/parroco-control}:/datos/respaldos:ro
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -27,6 +27,7 @@ export const useSesion = defineStore('sesion', () => {
   const parroquias = ref([]);
   const esEmpresa = ref(false);
   const debeCambiarPassword = ref(false);
+  const confidencialidadPendiente = ref(false);
   const idParroquia = ref(leerParroquia());
   const cargada = ref(false);
   const sinRed = ref(false);
@@ -46,6 +47,7 @@ export const useSesion = defineStore('sesion', () => {
     parroquias.value = datos.parroquias;
     esEmpresa.value = datos.esEmpresa;
     debeCambiarPassword.value = datos.debeCambiarPassword;
+    confidencialidadPendiente.value = Boolean(datos.confidencialidadPendiente);
     if (idParroquia.value && !parroquia.value) elegirParroquia(null);
     if (!idParroquia.value && !esEmpresa.value && parroquias.value.length === 1) elegirParroquia(parroquias.value[0].id_parroquia);
     cargada.value = true;
@@ -115,7 +117,7 @@ export const useSesion = defineStore('sesion', () => {
   };
 
   return {
-    sinRed, usuario, parroquias, esEmpresa, debeCambiarPassword, idParroquia, parroquia, esMovimiento, cargada, menu, accesos, avisoSuscripcion, entregasRecibidas, tareas, servicios,
+    sinRed, usuario, parroquias, esEmpresa, debeCambiarPassword, confidencialidadPendiente, idParroquia, parroquia, esMovimiento, cargada, menu, accesos, avisoSuscripcion, entregasRecibidas, tareas, servicios,
     cargar, recargar, ingresar, ingresarConGoogle, confirmarCodigo, salir, expirar, elegirParroquia, cargarInicio,
   };
 });

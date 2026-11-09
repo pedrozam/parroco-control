@@ -275,6 +275,15 @@ export const avisarSuspensionExtraEmpresa = (a) =>
     `Se suspendió el acceso a los libros transcritos de ${a.parroquia}. ${queExtra(a)}: ${bs(a.monto)}, vencido el ${dmy(a.vence)}.`,
   );
 
+export const recordarRespaldo = (destino, nombre, dias) =>
+  enviar(
+    destino,
+    'Descargue el respaldo de Párroco Control',
+    plantilla(`Hola, ${nombre}`, `<p>Hace <b>${dias} días</b> que nadie descarga el respaldo. Las copias del servidor se borran a los 14 días y, si se pierde el servidor, se pierden con él.</p>
+      <p>Descárguelo y guárdelo en otro lugar seguro. Se abre sólo con RESPALDO_CLAVE.</p>${enlace('/empresa/respaldos', 'Descargar el respaldo')}`),
+    `Hace ${dias} días que nadie descarga el respaldo de Párroco Control. Descárguelo en ${env.frontUrl}/empresa/respaldos y guárdelo en otro lugar seguro.`,
+  );
+
 // ---------------------------------------------------------------- entrega de parroquia
 export const invitarEntrega = (a) =>
   enviar(

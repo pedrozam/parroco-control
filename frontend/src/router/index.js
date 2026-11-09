@@ -15,6 +15,7 @@ const routes = [
   { path: '/peregrinacion/:codigo', component: () => import('@/pages/ViajePublicoPage.vue'), meta: { publica: true } },
   { path: '/cambiar-password', component: () => import('@/pages/CambiarPasswordPage.vue') },
   { path: '/elegir-parroquia', component: () => import('@/pages/ElegirParroquiaPage.vue') },
+  { path: '/confidencialidad', component: () => import('@/pages/ConfidencialidadPage.vue') },
   {
     path: '/',
     component: () => import('@/layouts/AppLayout.vue'),
@@ -106,6 +107,8 @@ const routes = [
       { path: 'empresa/movimientos', component: () => import('@/pages/empresa/MovimientosPage.vue') },
       { path: 'empresa/soporte', component: () => import('@/pages/empresa/SoportePage.vue') },
       { path: 'empresa/usuarios', component: () => import('@/pages/empresa/UsuariosPage.vue'), meta: { empresa: true } },
+      { path: 'empresa/respaldos', component: () => import('@/pages/empresa/RespaldosPage.vue'), meta: { empresa: true } },
+      { path: 'empresa/confidencialidad', component: () => import('@/pages/empresa/ConfidencialidadPage.vue'), meta: { empresa: true } },
       { path: 'empresa/auditoria', component: () => import('@/pages/AuditoriaPage.vue'), meta: { empresa: true } },
       { path: 'parroquia/auditoria', component: () => import('@/pages/AuditoriaPage.vue'), meta: { parroquia: true } },
       { path: 'parroquia/suscripcion', component: () => import('@/pages/parroquia/SuscripcionPage.vue'), meta: { parroquia: true } },
@@ -129,6 +132,9 @@ router.beforeEach(async (to) => {
   if (!sesion.usuario && sesion.sinRed) return '/sin-conexion';
   if (!sesion.usuario) return { path: '/login', query: { volver: to.fullPath } };
   if (sesion.debeCambiarPassword) return to.path === '/cambiar-password' ? true : '/cambiar-password';
+  // Un acuerdo de confidencialidad publicado y sin aceptar va antes que todo lo demás.
+  if (sesion.confidencialidadPendiente) return to.path === '/confidencialidad' ? true : '/confidencialidad';
+  if (to.path === '/confidencialidad') return '/inicio';
   // Un sucesor sin parroquias todavía entra a responder la entrega. Mi cuenta es de la persona: no depende de un lugar.
   if (['/cambiar-password', '/elegir-parroquia', '/entregas', '/mi-cuenta'].includes(to.path)) return true;
   if (!sesion.idParroquia && !sesion.esEmpresa) return '/elegir-parroquia';

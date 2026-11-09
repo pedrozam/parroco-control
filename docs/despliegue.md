@@ -90,15 +90,50 @@ sudo crontab -e
 # 0 3 * * * /var/www/parroco-control/docker/respaldo.sh >> /var/log/pc-respaldo.log 2>&1
 ```
 
-Los respaldos quedan en el mismo Droplet, de modo que todavía no protegen contra la pérdida del servidor.
-Copie ese directorio a otro lugar con regularidad.
+Cada noche se crea `pc_AAAAMMDD_HHMMSS.tar.gz.enc` con la base y los archivos subidos, cifrado con `RESPALDO_CLAVE`. El
+servidor guarda 14 días. **Para que proteja contra la pérdida del servidor, un Superadministrador debe descargarlo** desde
+Administración > Respaldos y guardarlo en otro lugar; si pasan 7 días sin descargar (`RESPALDO_DIAS_RECORDATORIO`), el
+sistema avisa por correo. La API lee esa carpeta en sólo lectura: después de actualizar, `docker compose up -d` monta
+`RESPALDO_DIR` en el contenedor.
 
-Restaurar:
+Los respaldos anteriores a esta versión (`pc_*.sql.gz.enc`) sólo tienen la base, sin los archivos.
+
+Restaurar (en el servidor, con la API detenida):
 
 ```bash
-openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:'<RESPALDO_CLAVE>' -in archivo.sql.gz.enc | gunzip \
-  | docker exec -i pc_db psql -U <POSTGRES_USER> -d <POSTGRES_DB>
+mkdir -p /tmp/restaurar
+openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:'<RESPALDO_CLAVE>' -in pc_AAAAMMDD_HHMMSS.tar.gz.enc | tar -xz -C /tmp/restaurar
+docker exec -i pc_db psql -U <POSTGRES_USER> -d <POSTGRES_DB> < /tmp/restaurar/base.sql
+docker run --rm -v parroco-control_pc_archivos:/datos -v /tmp/restaurar:/r alpine sh -c 'tar -xf /r/archivos.tar -C /datos && chown -R 1000:1000 /datos'
+rm -rf /tmp/restaurar
 ```
+
+La base restaurada usa la misma `PC_CLAVE_MAESTRA` que tenía al respaldarse: guarde juntas, fuera del servidor, la
+`RESPALDO_CLAVE` y cada `PC_CLAVE_MAESTRA` que haya usado.
+
+## Cambiar la clave maestra
+
+`PC_CLAVE_MAESTRA` protege las claves de cifrado de cada parroquia y los permisos de Google Calendar. Para cambiarla (por
+ejemplo, si se filtró):
+
+1. Descargue un respaldo desde Administración > Respaldos.
+2. Genere la nueva con `openssl rand -hex 32` y guárdela en el gestor de contraseñas.
+3. Pruebe (no guarda nada; confirma que la clave actual es la correcta):
+
+```bash
+docker compose run --rm -e PC_CLAVE_MAESTRA_NUEVA='<nueva>' \
+  -e PGHOST=db -e PGUSER="$(grep ^POSTGRES_USER .env | cut -d= -f2)" \
+  -e PGPASSWORD="$(grep ^POSTGRES_PASSWORD .env | cut -d= -f2)" \
+  -e PGDATABASE="$(grep ^POSTGRES_DB .env | cut -d= -f2)" \
+  -e PC_CLAVE_MAESTRA="$(grep ^PC_CLAVE_MAESTRA .env | cut -d= -f2)" \
+  migrate node scripts/rotar-clave-maestra.mjs
+```
+
+4. Si dice "Prueba correcta", repita el mismo comando agregando `--aplicar` al final.
+5. Ponga la nueva en `PC_CLAVE_MAESTRA` del `.env`, reinicie con `docker compose up -d api` y limpie el historial con `history -c`.
+
+Entre el paso 4 y el 5 la API no puede leer los datos cifrados: hágalo seguido y en horario de poco uso. Los datos de las
+personas no se vuelven a cifrar; sólo las claves que los protegen.
 
 ## Observaciones del servidor
 
@@ -225,3 +260,10 @@ párroco o el responsable del movimiento. La auditoría se guarda 2 años (`AUDI
 borra lo anterior una vez al día, así que la primera vez puede tardar unos segundos. Los usuarios de Soporte y de
 Superadministrador ahora se crean desde Administración > Usuarios > Equipo de la empresa; el comando
 `crear-superadmin.mjs` sigue sirviendo para el primero.
+
+## Acuerdos de confidencialidad
+
+La migración `1836600000000` deja tres borradores en Administración > Confidencialidad (equipo de la empresa, personal de
+parroquias y movimientos, equipo de viaje). No se pide nada a nadie hasta que se publique una versión. Al publicar la del
+equipo de la empresa, el propio Superadministrador también tiene que aceptarla antes de seguir. Antes de publicar, complete
+la razón social, el domicilio y el correo de la empresa en Configuración: el texto los muestra.

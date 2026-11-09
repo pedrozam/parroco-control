@@ -4,6 +4,7 @@ import { pool } from '../db/pool.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 
 export const COOKIE_SESION = 'pc_sesion';
+const LIBRES_SIN_ACUERDO = ['/api/auth', '/api/confidencialidad'];
 
 // La sesión va en una cookie httpOnly. Exigir X-Requested-With en las escrituras complementa
 // SameSite=Strict contra CSRF. La parroquia activa llega por encabezado y la base valida que el
@@ -17,8 +18,10 @@ export const autenticar = async (req, _res, next) => {
   } catch {
     throw new ErrorApi(401, 'Su sesión venció, inicie sesión nuevamente');
   }
-  const { rows } = await pool.query('SELECT workflow.f_sesion_revocada($1, $2, $3) AS revocado', [datos.jti, Number(datos.sub), datos.iat]);
+  const { rows } = await pool.query('SELECT * FROM workflow.f_estado_sesion($1, $2, $3)', [datos.jti, Number(datos.sub), datos.iat]);
   if (rows[0].revocado) throw new ErrorApi(401, 'Su sesión fue cerrada');
+  // Con un acuerdo de confidencialidad sin aceptar sólo se usa la sesión y el acuerdo mismo.
+  if (rows[0].pendiente && !LIBRES_SIN_ACUERDO.includes(req.baseUrl)) throw new ErrorApi(428, 'Acepte el acuerdo de confidencialidad para continuar');
   if (req.method !== 'GET' && req.get('X-Requested-With') !== 'parroco-control') {
     throw new ErrorApi(403, 'Solicitud no permitida');
   }
