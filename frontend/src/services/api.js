@@ -1,4 +1,5 @@
 import { useSesion } from '@/stores/sesion';
+import { useVisor } from '@/stores/visor';
 
 export class ErrorApi extends Error {
   constructor(estado, mensaje) {
@@ -43,16 +44,27 @@ const blob = async (respuesta) => {
   throw new ErrorApi(respuesta.status, datos.mensaje ?? 'Ocurrió un error inesperado');
 };
 
-const abrir = (b) => window.open(URL.createObjectURL(b), '_blank');
+// Nombre que el servidor le dio al archivo, si lo indicó.
+const nombreDe = (respuesta) => {
+  const d = respuesta.headers.get('Content-Disposition') ?? '';
+  const m = d.match(/filename\*=UTF-8''([^;]+)/i) ?? d.match(/filename="?([^";]+)"?/i);
+  try { return m ? decodeURIComponent(m[1]) : undefined; } catch { return m?.[1]; }
+};
+
+// Los archivos se ven dentro del sistema, en el visor, y no en otra pestaña.
+const abrir = async (respuesta) => useVisor().mostrarBlob(await blob(respuesta), nombreDe(respuesta));
+
+export const verBlob = (b, nombre) => useVisor().mostrarBlob(b, nombre);
+export const verUrl = (url, tipo, nombre) => useVisor().mostrar({ url, tipo, nombre });
 
 // Los archivos requieren los encabezados de sesión, por eso no se abren con un enlace directo.
 export const urlArchivo = async (ruta) => URL.createObjectURL(await blob(await fetch(`/api${ruta}`, { headers: encabezados() })));
 
-export const abrirArchivo = async (ruta) => abrir(await blob(await fetch(`/api${ruta}`, { headers: encabezados() })));
+export const abrirArchivo = async (ruta) => abrir(await fetch(`/api${ruta}`, { headers: encabezados() }));
 
-export const abrirArchivoPost = async (ruta, cuerpo) => abrir(await blob(await fetch(`/api${ruta}`, {
+export const abrirArchivoPost = async (ruta, cuerpo) => abrir(await fetch(`/api${ruta}`, {
   method: 'POST', headers: { ...encabezados(), 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
-})));
+}));
 
 export const guardarBlob = (b, nombre) => {
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(b), download: nombre });

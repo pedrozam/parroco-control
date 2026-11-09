@@ -31,6 +31,12 @@
   <input ref="entradaXml" type="file" accept=".xml" class="sr-only" @change="subirXml" />
 
   <section class="mt-10">
+    <h2 class="font-titulo text-lg font-semibold">Servicios extra</h2>
+    <p class="mb-3 text-sm text-suave">Cargos de transcripciones concluidas. Se pagan aparte o con la mensualidad; aquí se aprueban las cuotas que piden. Un pago aparte se registra desde la suscripción.</p>
+    <PcServiciosExtra :extras="extras" :ruta="`${BASE}/extras`" @cambio="cargar" />
+  </section>
+
+  <section class="mt-10">
     <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="font-titulo text-lg font-semibold">Cuentas para cobrar</h2>
@@ -119,6 +125,7 @@ const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();
 const { cargando: guardando, ejecutar: ejecutarGuardado } = useCarga();
 const pagos = ref([]);
+const extras = ref([]);
 const cuentas = ref([]);
 const actual = ref(null);
 const dialogoFactura = ref(false);
@@ -134,11 +141,12 @@ const entradaQr = ref(null);
 
 const bs = (v) => Number(v ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dmy = (v) => (v ? String(v).slice(0, 10).split('-').reverse().join('/') : '');
-const concepto = (p) => (p.modalidad === 'CUOTA' ? `Cuota ${p.cuota_nro} de 3` : p.modalidad === 'ANUAL' ? 'Un año' : `${p.meses} ${p.meses === 1 ? 'mes' : 'meses'}`);
+const concepto = (p) => (p.modalidad === 'EXTRA' ? 'Servicio extra' : p.modalidad === 'CUOTA' ? `Cuota ${p.cuota_nro} de 3` : p.modalidad === 'ANUAL' ? 'Un año' : `${p.meses} ${p.meses === 1 ? 'mes' : 'meses'}`);
 const puede = (f, t) => f.acciones.some((a) => a.transaccion === t);
 
 const cargar = () => ejecutar(async () => {
-  [pagos.value, cuentas.value] = await Promise.all([api.get(`${BASE}/pagos`).then((r) => r.datos), api.get(`${BASE}/cuentas`).then((r) => r.datos)]);
+  [pagos.value, cuentas.value, extras.value] = await Promise.all([api.get(`${BASE}/pagos`).then((r) => r.datos), api.get(`${BASE}/cuentas`).then((r) => r.datos),
+    api.get(`${BASE}/extras`).then((r) => r.datos)]);
 });
 const ver = (ruta) => ejecutar(() => abrirArchivo(`${BASE}${ruta}`));
 

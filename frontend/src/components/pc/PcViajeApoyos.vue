@@ -63,6 +63,7 @@
               <PcAccionesWorkflow :acciones="r.acciones" @accion="(ac) => accionRegistro(r, ac)" />
             </li>
           </ul>
+          <PcVentasActividad v-if="x.estado !== 'CANCELADA'" :id-actividad="x.id" @cambio="$emit('cambio')" />
           <div v-if="x.acciones.length" class="mt-3 flex flex-wrap justify-end gap-2">
             <PcBoton v-if="x.estado === 'ABIERTA' && a.maneja" variante="secundario" icono="add" @click="abrirRegistro(x)">Ingreso o gasto</PcBoton>
             <PcAccionesWorkflow :acciones="x.acciones" @accion="(ac) => accionActividad(x, ac)" />

@@ -84,7 +84,8 @@ const dmy = (x) => String(x ?? '').slice(0, 10).split('-').reverse().join('/');
 const mes = (x) => new Date(`${String(x).slice(0, 10)}T12:00:00`).toLocaleDateString('es-BO', { month: 'long', year: 'numeric' });
 const bs = (x) => `Bs ${Number(x ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const detalle = (x) => (x ? [`${x.participantes} participante(s)`, `${x.organizadores} organizador(es)`,
-  Number(x.descuento) ? `descuento ${Number(x.descuento_pct)} % ${x.descuento_tipo === 'PARROQUIA' ? 'de parroquia' : 'por cantidad'}` : null].filter(Boolean).join(' · ') : '');
+  Number(x.descuento) ? `descuento ${Number(x.descuento_pct)} % ${x.descuento_tipo === 'PARROQUIA' ? 'de parroquia' : 'por cantidad'}` : null,
+  Number(x.pagina) ? `página pública ${bs(x.pagina)}` : null].filter(Boolean).join(' · ') : '');
 const cuenta = computed(() => cuentas.value.find((c) => c.id === idCuenta.value) ?? null);
 
 watch(cuenta, async (c) => {

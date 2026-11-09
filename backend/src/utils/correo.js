@@ -95,6 +95,27 @@ export const avisarSolicitud = (s) =>
     `${s.nombre} (${s.correo}) ${s.telefono ?? ''}\n${s.parroquia ?? ''}\n${s.mensaje ?? ''}`,
   );
 
+export const avisarRechazoSolicitud = (a) =>
+  enviar(
+    a.correo,
+    'Sobre su solicitud a Párroco Control',
+    plantilla('Su solicitud no pudo ser habilitada', `<p>Hola, ${escapar(a.nombre)}.</p>
+      <p>Revisamos su solicitud de ${escapar(a.que ?? 'acceso')} y por ahora no podemos habilitarla, por este motivo:</p>
+      <p style="padding:12px;border-radius:8px;background:#1b2024">${escapar(a.motivo ?? '')}</p>
+      <p>Si quiere aclarar algo, responda a este correo o escríbanos desde <a style="color:#5fe0f5" href="${env.frontUrl}">${escapar(env.frontUrl)}</a>.</p>`),
+    `Hola, ${a.nombre}. Revisamos su solicitud de ${a.que ?? 'acceso'} y por ahora no podemos habilitarla. Motivo: ${a.motivo ?? ''}`,
+  );
+
+export const avisarConsultaSoporte = (k) =>
+  enviar(
+    env.correo.avisos,
+    `Consulta de soporte: ${String(k.nombre).replace(/[\r\n]+/g, ' ')}`,
+    plantilla('Nueva consulta de soporte', `<p><b>${escapar(k.nombre)}</b> (${escapar(k.correo)}) ${k.telefono ? `· ${escapar(k.telefono)}` : ''}</p>
+      <p>${escapar(k.mensaje ?? '')}</p>
+      <p><a style="color:#5fe0f5" href="${env.frontUrl}/empresa/soporte">Ver consultas</a></p>`),
+    `${k.nombre} (${k.correo}) ${k.telefono ?? ''}\n${k.mensaje ?? ''}`,
+  );
+
 export const enviarBienvenida = (destino, nombre, password) =>
   enviar(
     destino,
@@ -125,9 +146,9 @@ export const avisarResultadoPago = (a) => {
     a.correo,
     confirmado ? 'Pago confirmado' : 'Su comprobante de pago fue observado',
     plantilla(`Estimado P. ${a.nombre}`, confirmado
-      ? `<p>Confirmamos su pago de <b>${bs(a.monto)}</b>. Su suscripción queda vigente hasta el <b>${dmy(a.hasta)}</b>.</p><p>Le enviaremos la factura por este medio.</p>${enlace('/parroquia/suscripcion', 'Ver suscripción')}`
+      ? `<p>Confirmamos su pago de <b>${bs(a.monto)}</b>.${a.hasta ? ` Su suscripción queda vigente hasta el <b>${dmy(a.hasta)}</b>.` : ''}</p><p>Le enviaremos la factura por este medio.</p>${enlace('/parroquia/suscripcion', 'Ver suscripción')}`
       : `<p>No pudimos confirmar su pago de <b>${bs(a.monto)}</b>.</p><p>${escapar(a.motivo ?? '')}</p><p>Puede enviar el comprobante de nuevo desde su suscripción.</p>${enlace('/parroquia/suscripcion', 'Ver suscripción')}`),
-    confirmado ? `Confirmamos su pago de ${bs(a.monto)}. Vigente hasta el ${dmy(a.hasta)}.` : `No pudimos confirmar su pago de ${bs(a.monto)}: ${a.motivo ?? ''}`,
+    confirmado ? `Confirmamos su pago de ${bs(a.monto)}.${a.hasta ? ` Vigente hasta el ${dmy(a.hasta)}.` : ''}` : `No pudimos confirmar su pago de ${bs(a.monto)}: ${a.motivo ?? ''}`,
   );
 };
 
@@ -197,17 +218,19 @@ export const avisarSolicitudSacramento = (a) =>
 
 // ---------------------------------------------------------------- campañas: entradas y rifas
 const numeros = (a) => (a.tipo === 'RIFA' ? `Números: ${a.numeros.join(', ')}` : `${a.numeros.length} entrada(s)`);
-const enlaceCompra = (a) => `/p/${a.slug}/compra/${a.codigo}`;
+const enlaceCompra = (a) => a.enlace ?? `/p/${a.slug}/compra/${a.codigo}`;
+// Las compras de un viaje van en su moneda; las de una campaña, en bolivianos.
+const totalCompra = (a) => (a.moneda ? `${a.moneda} ${Number(a.monto ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : bs(a.monto));
 const sinSaltos = (t) => String(t ?? '').replace(/[\r\n]+/g, ' ');
 
 export const avisarReserva = (a) =>
   enviar(
     a.correo,
     `Su reserva: ${sinSaltos(a.oferta)}`,
-    plantilla(`Hola, ${a.nombre}`, `<p>Reservamos su compra de <b>${escapar(a.oferta)}</b> (${escapar(a.campana)}). ${escapar(numeros(a))}. Total: <b>${bs(a.monto)}</b>.</p>
+    plantilla(`Hola, ${a.nombre}`, `<p>Reservamos su compra de <b>${escapar(a.oferta)}</b> (${escapar(a.campana)}). ${escapar(numeros(a))}. Total: <b>${totalCompra(a)}</b>.</p>
       <p>Pague por QR y suba el comprobante antes del <b>${new Date(a.reserva_hasta).toLocaleString('es-BO', { timeZone: 'America/La_Paz', dateStyle: 'short', timeStyle: 'short' })}</b>; si no, la reserva se libera.</p>
       ${enlace(enlaceCompra(a), 'Pagar y subir el comprobante')}`),
-    `Reservamos su compra de ${a.oferta} (${a.campana}). ${numeros(a)}. Total: ${bs(a.monto)}. Pague y suba el comprobante en ${env.frontUrl}${enlaceCompra(a)}`,
+    `Reservamos su compra de ${a.oferta} (${a.campana}). ${numeros(a)}. Total: ${totalCompra(a)}. Pague y suba el comprobante en ${env.frontUrl}${enlaceCompra(a)}`,
   );
 
 export const enviarTickets = (a, pdf) =>
@@ -224,18 +247,18 @@ export const avisarRechazoCompra = (a) =>
   enviar(
     a.correo,
     `Su pago no se pudo confirmar: ${sinSaltos(a.oferta)}`,
-    plantilla(`Hola, ${a.nombre}`, `<p>La parroquia no pudo confirmar el pago de su compra de <b>${escapar(a.oferta)}</b> (${escapar(a.campana)}).</p>
-      <p>${escapar(a.motivo ?? '')}</p><p>Los tickets quedaron libres. Si cree que es un error, comuníquese con la parroquia${a.correo_parroquia ? ` (${escapar(a.correo_parroquia)})` : ''}.</p>`),
-    `La parroquia no pudo confirmar el pago de su compra de ${a.oferta}: ${a.motivo ?? ''}`,
+    plantilla(`Hola, ${a.nombre}`, `<p>${escapar(a.quien ?? 'La parroquia')} no pudo confirmar el pago de su compra de <b>${escapar(a.oferta)}</b> (${escapar(a.campana)}).</p>
+      <p>${escapar(a.motivo ?? '')}</p><p>Los tickets quedaron libres. Si cree que es un error, comuníquese con ${a.quien ? escapar(a.quien) : 'la parroquia'}${a.correo_parroquia ? ` (${escapar(a.correo_parroquia)})` : ''}.</p>`),
+    `${a.quien ?? 'La parroquia'} no pudo confirmar el pago de su compra de ${a.oferta}: ${a.motivo ?? ''}`,
   );
 
 export const avisarComprobanteCompra = (a) =>
   enviar(
     a.correo_parroquia,
     `Comprobante por confirmar: ${sinSaltos(a.oferta)}`,
-    plantilla('Comprobante por confirmar', `<p><b>${escapar(a.nombre)}</b> subió el comprobante de su compra de <b>${escapar(a.oferta)}</b> (${escapar(a.campana)}) por ${bs(a.monto)}.</p>
-      ${enlace('/campanas', 'Ver las campañas')}`),
-    `${a.nombre} subió el comprobante de ${a.oferta} (${a.campana}) por ${bs(a.monto)}. ${env.frontUrl}/campanas`,
+    plantilla('Comprobante por confirmar', `<p><b>${escapar(a.nombre)}</b> subió el comprobante de su compra de <b>${escapar(a.oferta)}</b> (${escapar(a.campana)}) por ${totalCompra(a)}.</p>
+      ${enlace(a.enlace_gestion ?? '/campanas', a.enlace_gestion ? 'Ver el viaje' : 'Ver las campañas')}`),
+    `${a.nombre} subió el comprobante de ${a.oferta} (${a.campana}) por ${totalCompra(a)}. ${env.frontUrl}${a.enlace_gestion ?? '/campanas'}`,
   );
 
 export const avisarGanador = (a) =>

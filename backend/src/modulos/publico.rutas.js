@@ -7,7 +7,7 @@ import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
 import { borrarArchivo, carpeta, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
 import {
-  avisarAporteRecibido, avisarComprobanteCompra, avisarEnlaceAyuda, avisarNuevaInscripcion, avisarPreinscripcion, avisarReserva, avisarSolicitud, avisarSolicitudSacramento,
+  avisarAporteRecibido, avisarComprobanteCompra, avisarConsultaSoporte, avisarEnlaceAyuda, avisarNuevaInscripcion, avisarPreinscripcion, avisarReserva, avisarSolicitud, avisarSolicitudSacramento,
 } from '../utils/correo.js';
 import { avisarCompra } from './campanas.rutas.js';
 import { ticketsPdf } from '../utils/ticketsPdf.js';
@@ -31,13 +31,14 @@ const LIMITE_CV = '5mb';
 const PDF = Buffer.from('%PDF-');
 
 rutas.get('/portal', async (_req, res) => {
-  const [plan, servicios, modulos, configuracion, paises, colaboradores] = await Promise.all([
+  const [plan, servicios, modulos, configuracion, paises, colaboradores, grupos] = await Promise.all([
     pool.query('SELECT empresa.f_portal_plan() AS datos'),
     pool.query('SELECT empresa.f_portal_servicios() AS datos'),
     pool.query('SELECT id, titulo, descripcion, imagen, estado, incluido_base, precio_mensual, funciones FROM empresa.f_portal_modulos()'),
     pool.query('SELECT parametricas.f_portal_configuracion() AS datos'),
     pool.query('SELECT * FROM empresa.f_portal_paises()'),
     pool.query('SELECT empresa.f_portal_colaboradores() AS datos'),
+    pool.query('SELECT empresa.f_portal_grupos() AS datos'),
   ]);
   res.set('Cache-Control', 'public, max-age=300');
   res.json({
@@ -47,6 +48,7 @@ rutas.get('/portal', async (_req, res) => {
     configuracion: configuracion.rows[0].datos,
     paises: paises.rows,
     colaboradores: colaboradores.rows[0].datos,
+    grupos: grupos.rows[0].datos,
   });
 });
 
@@ -221,7 +223,26 @@ rutas.post('/contacto', limiteContacto, async (req, res) => {
   const { rows } = await pool.query('CALL empresa.p_registrar_solicitud($1)', [JSON.stringify(datos)]);
   if (!rows[0].correcto) throw new ErrorApi(400, rows[0].notificacion);
   // La solicitud ya quedó guardada: un fallo del correo no debe rechazarla.
-  avisarSolicitud({ ...datos, parroquia: (datos.parroquias ?? []).map((p) => p.nombre).join(', ') }).catch((e) => console.error('Aviso de solicitud:', e.message));
+  const donde = datos.tipo === 'PEREGRINACIONES'
+    ? `Peregrinaciones para ${datos.grupo_nombre ?? datos.grupo_nuevo ?? 'un movimiento'}`
+    : (datos.parroquias ?? []).map((p) => p.nombre).join(', ');
+  avisarSolicitud({ ...datos, parroquia: donde }).catch((e) => console.error('Aviso de solicitud:', e.message));
+  res.json({ mensaje: rows[0].notificacion });
+});
+
+// Soporte: quién atiende ahora, por tema, y la consulta que se deja fuera de horario.
+rutas.get('/soporte', async (_req, res) => {
+  const { rows } = await pool.query('SELECT empresa.f_soporte_publico() AS datos');
+  res.set('Cache-Control', 'no-store');
+  res.json({ temas: rows[0].datos });
+});
+
+const limiteConsulta = limite(5, 'Recibimos varias consultas desde esta conexión. Intente más tarde.');
+rutas.post('/soporte/consulta', limiteConsulta, async (req, res) => {
+  if (req.body?.sitio_web) return res.json({ mensaje: 'Recibimos su consulta. Le responderemos en el próximo horario de atención.' });
+  const { rows } = await pool.query('CALL empresa.p_registrar_consulta_soporte($1)', [JSON.stringify({ ...req.body, ip: req.ip })]);
+  if (!rows[0].correcto) throw new ErrorApi(400, rows[0].notificacion);
+  avisarConsultaSoporte(req.body).catch((e) => console.error('Aviso de consulta de soporte:', e.message));
   res.json({ mensaje: rows[0].notificacion });
 });
 
@@ -313,6 +334,52 @@ rutas.get('/peregrinacion/aporte/:token/qr/:cuenta', async (req, res) => {
 rutas.get('/peregrinacion/:codigo/becas/qr/:cuenta', async (req, res) => {
   const { rows: [f] } = await pool.query('SELECT * FROM peregrinaciones.f_qr_donacion(NULL, $1, $2)', [codigoViaje(req.params.codigo), Number(req.params.cuenta) || 0]);
   await enviarQr(res, f);
+});
+
+// Venta de entradas y rifas de las actividades del viaje.
+rutas.get('/peregrinacion/:codigo/ventas/qr/:cuenta', async (req, res) => {
+  const { rows: [f] } = await pool.query('SELECT * FROM peregrinaciones.f_qr_venta($1, $2)', [codigoViaje(req.params.codigo), Number(req.params.cuenta) || 0]);
+  await enviarQr(res, f);
+});
+
+rutas.post('/peregrinacion/:codigo/ventas/reservar', limiteReserva, async (req, res) => {
+  if (req.body?.sitio_web) return res.json({ mensaje: 'Reservado' });
+  const { r, tickets } = await conClave(async (c) => {
+    const [{ r: x }] = (await c.query('SELECT peregrinaciones.f_reservar_venta($1, $2, $3) AS r', [codigoViaje(req.params.codigo), req.body ?? {}, req.ip ?? null])).rows;
+    const t = x.correcto && x.aviso.estado === 'CONFIRMADA' ? (await c.query('SELECT peregrinaciones.f_tickets_venta($1) AS t', [x.aviso.codigo])).rows[0].t : null;
+    return { r: x, tickets: t };
+  });
+  if (!r.correcto) throw new ErrorApi(400, r.mensaje);
+  if (r.aviso.estado === 'CONFIRMADA') avisarCompra(r.aviso, tickets).catch(registrarViaje);
+  else avisarReserva(r.aviso).catch(registrarViaje);
+  res.json({ mensaje: r.mensaje, codigo: r.aviso.codigo });
+});
+
+rutas.get('/peregrinacion/compra/:codigo', async (req, res) => {
+  const datos = await conClave(async (c) => (await c.query('SELECT peregrinaciones.f_compra_publica($1) AS d', [codigo(req.params.codigo)])).rows[0].d);
+  if (!datos) throw new ErrorApi(404, 'No encontramos la compra');
+  res.set('Cache-Control', 'no-store');
+  res.json(datos);
+});
+
+rutas.post('/peregrinacion/compra/:codigo/comprobante', limiteArchivo, express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
+  const a = await guardarArchivo(req.body, ['pdf', 'jpg', 'png'], ['peregrinaciones', 'ventas']);
+  let r;
+  try {
+    r = await conClave(async (c) => (await c.query('SELECT peregrinaciones.f_comprobante_compra($1, $2, $3) AS r', [codigo(req.params.codigo), a.nombre, a.tipo])).rows[0].r);
+  } catch (e) {
+    await borrarArchivo(a.ruta);
+    throw e;
+  }
+  if (r.antes) await borrarArchivo(carpeta('peregrinaciones', 'ventas', r.antes));
+  if (r.aviso.correo_parroquia) avisarComprobanteCompra(r.aviso).catch(registrarViaje);
+  res.json({ mensaje: 'Comprobante recibido: la organización confirmará su pago' });
+});
+
+rutas.get('/peregrinacion/compra/:codigo/tickets', async (req, res) => {
+  const t = await conClave(async (c) => (await c.query('SELECT peregrinaciones.f_tickets_venta($1) AS t', [codigo(req.params.codigo)])).rows[0].t);
+  if (!t) throw new ErrorApi(404, 'La compra todavía no está confirmada');
+  enviarArchivo(res, Buffer.from(await ticketsPdf(t)), 'application/pdf', 'tickets.pdf');
 });
 
 // El comprobante llega crudo; los datos, en la dirección. Si la base lo rechaza, el archivo se borra.

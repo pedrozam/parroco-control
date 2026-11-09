@@ -86,16 +86,21 @@ rutasParroco.post('/contrato', async (req, res) => {
 });
 
 rutasParroco.post('/pagos', crudo, async (req, res) => {
-  const { modalidad, meses, id_cuenta_cobro: cuenta, referencia } = req.query;
+  const { modalidad, meses, id_cuenta_cobro: cuenta, referencia, id_cargo_extra: cargo } = req.query;
   const r = await conArchivo(req, ['pdf', 'jpg', 'png'], 'pagos', (a) => enContexto(req.ctx, async (c) => {
     const resultado = await gestionar(c, 'empresa.p_gestion_pago', {
-      transaccion: 'ENVIAR_PAGO', modalidad, meses, id_cuenta_cobro: cuenta, referencia, comprobante_archivo: a.nombre, comprobante_tipo: a.tipo,
+      transaccion: 'ENVIAR_PAGO', modalidad, meses, id_cuenta_cobro: cuenta, referencia, id_cargo_extra: cargo, comprobante_archivo: a.nombre, comprobante_tipo: a.tipo,
     });
     const [{ aviso }] = await filas(c, 'SELECT empresa.f_aviso_pago($1) AS aviso', [resultado.id]);
     return { resultado, aviso };
   }));
   avisar(avisarComprobante(r.aviso), 'comprobante');
   res.json(r.resultado);
+});
+
+// Servicios extra: el párroco pide pagarlos en cuotas.
+rutasParroco.post('/extras', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_cargo_extra', req.body)));
 });
 
 // ---------------------------------------------------------------- empresa
@@ -107,6 +112,15 @@ rutasEmpresa.get('/suscripciones/:id', async (req, res) => {
   const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_cobro($1) AS datos', [id(req.params.id)]));
   if (!f.datos) throw new ErrorApi(404, 'La suscripción no existe');
   res.json(f.datos);
+});
+
+rutasEmpresa.get('/extras', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_listar_extras() AS d'));
+  res.json({ datos: f.d ?? [] });
+});
+
+rutasEmpresa.post('/extras', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_cargo_extra', req.body)));
 });
 
 rutasEmpresa.get('/pagos', async (req, res) => {

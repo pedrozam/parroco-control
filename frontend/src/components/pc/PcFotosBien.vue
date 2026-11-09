@@ -19,7 +19,7 @@
 <script setup>
 // Fotos de un inmueble o un activo (hasta 6, JPG o PNG de hasta 5 MB).
 import { onBeforeUnmount, ref, watch } from 'vue';
-import { api, subirArchivo, urlArchivo } from '@/services/api';
+import { api, subirArchivo, urlArchivo, verUrl } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
@@ -41,7 +41,7 @@ watch(() => props.fotos, async (lista) => {
 }, { immediate: true });
 onBeforeUnmount(liberar);
 
-const abrir = (url) => window.open(url, '_blank');
+const abrir = (url) => verUrl(url, 'image/jpeg', 'foto.jpg');
 const agregar = (e) => ejecutar(async () => {
   const a = e.target.files?.[0];
   e.target.value = '';

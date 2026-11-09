@@ -5,9 +5,11 @@ import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
 import { borrarArchivo, carpeta, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
 import {
-  avisarAporteResultado, avisarEquipo, avisarInscripcion, avisarPagoEnviado, avisarPagoServicio, avisarResultadoPagoViaje, avisarReunion, enviarBienvenida,
+  avisarAporteResultado, avisarEquipo, avisarGanador, avisarInscripcion, avisarPagoEnviado, avisarPagoServicio, avisarResultadoPagoViaje, avisarReunion, enviarBienvenida,
 } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
+import { ticketsPdf } from '../utils/ticketsPdf.js';
+import { avisarCompra } from './campanas.rutas.js';
 import { reporteExcel, reportePdf } from '../utils/reportesContabilidad.js';
 import { armarReporteViaje, paraPdf, TIPOS_REPORTE_VIAJE } from '../utils/reportesViaje.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
@@ -295,6 +297,56 @@ rutas.post('/actividades/registros/:id/comprobante', crudo, async (req, res) => 
 
 procedimiento('/apoyos', 'peregrinaciones.p_gestion_apoyos');
 procedimiento('/fondos', 'peregrinaciones.p_gestion_fondo');
+// Venta de entradas y rifas de una actividad.
+rutas.get('/actividades/:id/ventas', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_ventas_actividad($1) AS d', [id(req.params.id)]));
+  if (!f.d) throw new ErrorApi(403, 'No tiene acceso a las ventas de esta actividad');
+  res.json(f.d);
+});
+
+rutas.post('/ofertas', async (req, res) => {
+  const { r, ganadores } = await enContexto(req.ctx, async (c) => {
+    const x = await gestionar(c, 'peregrinaciones.p_gestion_oferta', req.body);
+    const avisa = ['GANADORES_OFERTA_VIAJE', 'SORTEAR_OFERTA_VIAJE'].includes(req.body?.transaccion);
+    return { r: x, ganadores: avisa ? (await filas(c, 'SELECT peregrinaciones.f_avisos_ganadores($1) AS d', [x.id]))[0].d : [] };
+  });
+  for (const g of ganadores) avisarGanador(g).catch(registrar);
+  res.json(r);
+});
+
+rutas.post('/ventas', async (req, res) => {
+  const { r, aviso, tickets } = await enContexto(req.ctx, async (c) => {
+    const x = await gestionar(c, 'peregrinaciones.p_gestion_venta', req.body);
+    const [{ d }] = await filas(c, 'SELECT peregrinaciones.f_aviso_venta_ve($1) AS d', [x.id]);
+    const [{ t }] = d?.estado === 'CONFIRMADA' ? await filas(c, 'SELECT peregrinaciones.f_tickets_venta($1) AS t', [d.codigo]) : [{ t: null }];
+    return { r: x, aviso: d, tickets: t };
+  });
+  avisarCompra(aviso, tickets).catch(registrar);
+  res.json(r);
+});
+
+rutas.get('/ventas/:id/comprobante', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM peregrinaciones.f_comprobante_venta($1)', [id(req.params.id)]));
+  if (!f) throw new ErrorApi(404, 'La compra no tiene comprobante');
+  enviarArchivo(res, await leerArchivo(['peregrinaciones', 'ventas'], f.archivo), f.tipo, `comprobante-${id(req.params.id)}.${ext(f.archivo)}`);
+});
+
+rutas.get('/ventas/:id/tickets', async (req, res) => {
+  const t = await enContexto(req.ctx, async (c) => {
+    const [{ d }] = await filas(c, 'SELECT peregrinaciones.f_aviso_venta_ve($1) AS d', [id(req.params.id)]);
+    return d ? (await filas(c, 'SELECT peregrinaciones.f_tickets_venta($1) AS t', [d.codigo]))[0].t : null;
+  });
+  if (!t) throw new ErrorApi(404, 'La compra no está confirmada');
+  enviarArchivo(res, Buffer.from(await ticketsPdf(t)), 'application/pdf', `tickets-${id(req.params.id)}.pdf`);
+});
+
+rutas.get('/tickets/:codigo', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_ticket($1) AS d', [String(req.params.codigo).toLowerCase().replace(/[^0-9a-f]/g, '').slice(0, 48)]));
+  if (!f.d) throw new ErrorApi(404, 'No encontramos el ticket. Puede ser de otro viaje o no estar a su cargo.');
+  res.json(f.d);
+});
+procedimiento('/tickets/usar', 'peregrinaciones.p_usar_ticket');
+
 procedimiento('/actividades', 'peregrinaciones.p_gestion_actividad');
 procedimiento('/actividades/registros', 'peregrinaciones.p_gestion_registro');
 

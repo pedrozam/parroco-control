@@ -4,7 +4,7 @@ import { Router } from 'express';
 import { env } from '../config/env.js';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereRolEmpresa } from '../middlewares/autenticar.js';
-import { avisarResultadoServicio, entregarBienvenida } from '../utils/correo.js';
+import { avisarRechazoSolicitud, avisarResultadoServicio, entregarBienvenida } from '../utils/correo.js';
 import { enviarArchivo, leerArchivo } from '../utils/archivos.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
@@ -24,8 +24,46 @@ rutas.get('/solicitudes', async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM empresa.f_listar_solicitudes()')) });
 });
 
+// Al rechazar una solicitud (o una de sus parroquias) se le envía el motivo a quien la hizo.
 rutas.post('/solicitudes', async (req, res) => {
-  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_solicitud', req.body)));
+  const rechazo = ['RECHAZAR_SOLICITUD', 'RECHAZAR_PARROQUIA_SOLICITUD'].includes(req.body?.transaccion);
+  const { r, aviso } = await enContexto(req.ctx, async (c) => {
+    const x = await gestionar(c, 'empresa.p_gestion_solicitud', req.body);
+    const indice = req.body.transaccion === 'RECHAZAR_PARROQUIA_SOLICITUD' ? Number(req.body.indice) : null;
+    return { r: x, aviso: rechazo ? (await filas(c, 'SELECT empresa.f_aviso_rechazo($1, $2) AS a', [x.id, indice]))[0].a : null };
+  });
+  if (aviso) {
+    try {
+      await avisarRechazoSolicitud(aviso);
+    } catch {
+      return res.json({ ...r, mensaje: `${r.mensaje.split('.')[0]}, pero no se pudo enviar el correo. Avísele a ${aviso.correo}.` });
+    }
+  }
+  res.json(r);
+});
+
+// ---------------------------------------------------------------- grupos de la Iglesia
+rutas.get('/grupos-iglesia', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_grupos_iglesia() AS d'));
+  res.json(f.d);
+});
+
+rutas.post('/grupos-iglesia', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_grupo_iglesia', req.body)));
+});
+
+// ---------------------------------------------------------------- soporte
+rutas.get('/soporte', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_soporte_admin() AS d'));
+  res.json(f.d);
+});
+
+rutas.post('/soporte/lineas', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_linea_soporte', req.body)));
+});
+
+rutas.post('/soporte/consultas', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_consulta_soporte', req.body)));
 });
 
 rutas.get('/suscripciones', async (req, res) => {

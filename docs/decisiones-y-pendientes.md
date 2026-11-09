@@ -663,3 +663,48 @@ figuraba en el sitio) y "Personal".
 - Decisiones mías a confirmar: fecha de los encargos entre la salida y el regreso; desde cuándo se borra lo guardado (una semana).
 - Pendiente de decidir: página pública de los movimientos como adicional pagado (monto, y si condiciona también la inscripción en línea, la ayuda por código y las becas, que hoy funcionan para todos) y la venta en línea de actividades con tickets, rifas y QR.
 - Pendiente: la política de privacidad v2 debe mencionar a quienes acogen peregrinos, la ficha médica y lo que se guarda en el dispositivo.
+
+### Peregrinaciones: página pública como adicional (2026-11-09)
+- Publicar un viaje le da su página con inscripción en línea, ayuda por código y becas. Un movimiento paga Bs 89 al mes por ella. Una parroquia con el módulo de página web no paga nada adicional; sin el módulo, paga Bs 39 al mes. Los montos se configuran en la tarifa.
+- Se cobra el mes completo en cada mes en que el viaje estuvo publicado con el viaje en curso: desde que se publica con las inscripciones abiertas hasta que el viaje se finaliza o se cancela, o se deja de publicar. Se suma al cobro mensual del viaje y no tiene descuentos. Los viajes que ya estaban publicados al desplegar empiezan a pagar desde ese día, no hacia atrás.
+- Marcar "Publicar" es lo que contrata la página: el formulario del viaje muestra el costo. El portal la muestra en los precios y la calculadora.
+
+### Peregrinaciones: venta en línea de actividades (2026-11-09)
+- Una actividad vende entradas y rifas numeradas en la página del viaje: el comprador reserva, paga por QR a una cuenta de banco del viaje y sube el comprobante dentro de las horas de reserva (24 por defecto). También se registran ventas en efectivo o por transferencia.
+- Funciona igual que las campañas, con tablas propias del viaje, porque el dinero va a las cuentas del viaje y no a Contabilidad directamente. Un movimiento vende sin tener el módulo de campañas.
+- Al confirmar, entra como ingreso de la actividad y cuenta para su reparto. El comprador recibe sus tickets con QR (dirección /tv/código); los controlan el equipo y los responsables de la actividad.
+- La rifa se sortea a mano (se registran los números) o al azar en el sistema (entre lo vendido y confirmado, una sola vez), a elección de quien la configura. Sólo desde el día del sorteo y sin compras por resolver.
+- Fechas: la venta abre desde que se creó la actividad y termina, como tarde, el día del evento o sorteo, que no pasa del regreso del viaje.
+
+## Ajustes del portal, solicitudes y servicios extra (2026-11-09)
+
+### Archivos dentro del sistema
+- Las fotos y los PDF se abren en un visor en la misma página, con descargar y cerrar. El PDF se dibuja con pdf.js porque Android no muestra un PDF incrustado. Dependencia nueva del frontend: pdfjs-dist; hay que correr npm install al desplegar.
+
+### Solicitudes
+- Hay dos tipos: de parroquia y de movimiento (módulo de peregrinaciones). Cada parroquia tiene su botón Habilitar, que abre el formulario lleno; la solicitud queda atendida sola cuando ninguna parroquia está pendiente, y rechazada si se rechazaron todas.
+- Se rechaza toda la solicitud o una de sus parroquias, con motivo, y a quien la hizo le llega por correo.
+- Las parroquias de una solicitud tienen un solo párroco titular: la segunda copia sus datos, avisa que no se puede poner a otra persona, y lo que se corrige vale para todas. Si el correo corregido es de otro usuario, se rechaza.
+- "Marcar como atendida" queda sólo para solicitudes antiguas sin parroquias en la lista.
+
+### Grupos de la Iglesia
+- Son un clasificador que administra la empresa (Movimientos y peregrinaciones, pestaña Grupos de la Iglesia), con su tipo. Quien solicita elige uno o pide que se cree; al habilitar se crea y queda en la lista. La lista inicial es una propuesta que la empresa debe revisar.
+- El departamento es opcional. La cantidad de participantes de la solicitud es sólo una estimación: se cobra cada mes por los que se activen.
+
+### Portal
+- La solicitud es un diálogo que cambia según sea de parroquia o de movimiento. En la calculadora de peregrinaciones, una parroquia ve el mensaje para que su párroco inicie la solicitud; sólo un movimiento tiene el botón Pedir el servicio.
+- Colaboradores pasa a Trabaja con nosotros, con explicación y un botón que abre el formulario ("Ofrecer mis servicios como").
+
+### Soporte
+- Botón flotante en el portal. Por tema (clasificador TEMA_SOPORTE) muestra por WhatsApp a quienes estén en horario, para que la persona elija. Fuera de horario, los horarios y una consulta escrita, que llega por correo y a Soporte en la administración.
+- La empresa elige de sus colaboradores aceptados quién atiende, con su celular, sus días y horarios, y sus temas (Administración, Soporte). La zona horaria es la configuración SOPORTE_ZONA_HORARIA.
+
+### Cobro de servicios extra
+- Regla para todo servicio extra; por ahora, la transcripción. Al concluir queda un cargo que se puede pagar desde ese momento hasta el cobro de la siguiente mensualidad; si no, se suma solo a esa mensualidad.
+- En cuotas: las pide la parroquia (3 por defecto, hasta 12) y las aprueba la empresa, que puede cambiar la cantidad; cada cuota va con una mensualidad.
+- A los 15 días del plazo impago se suspende el acceso a los libros transcritos: no se buscan, no se ven, no se exportan ni se certifican. Al pagar, vuelve. Los días y las cuotas se configuran.
+- Pendiente: avisos por correo antes del plazo y de la suspensión; hoy se ve en la suscripción.
+
+### Privacidad
+- La versión 2 queda como borrador: agrega viajes, ficha médica, casas de acogida, uso sin internet, compradores, solicitudes de movimientos y soporte. La empresa la revisa y la publica; conviene que la vea un abogado porque la ficha médica son datos de salud.
+- Los datos para usar sin internet quedan en el dispositivo sin cifrar, y la política lo dice. Se podría mejorar.

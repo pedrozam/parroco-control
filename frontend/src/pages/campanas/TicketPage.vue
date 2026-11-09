@@ -2,7 +2,7 @@
   <PcPageHeader titulo="Control de ticket" descripcion="Escanee el QR del ticket con la cámara del celular para abrir esta página" />
   <PcSkeleton v-if="cargando && !t" class="h-48" />
   <PcEmptyState v-else-if="!t" icono="confirmation_number" titulo="No encontramos el ticket">
-    <p class="text-sm text-suave">{{ error || 'Puede ser de otra parroquia o de una campaña que no está a su cargo.' }}</p>
+    <p class="text-sm text-suave">{{ error || (route.meta.ticketsDeViaje ? 'Puede ser de otro viaje o no estar a su cargo.' : 'Puede ser de otra parroquia o de una campaña que no está a su cargo.') }}</p>
   </PcEmptyState>
   <section v-else class="mx-auto max-w-md rounded-2xl border-2 p-5 text-center" :class="estado.borde">
     <PcIcono :nombre="estado.icono" :tamano="56" :class="estado.color" />
@@ -24,6 +24,8 @@ import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
 const route = useRoute();
+// Los tickets de las actividades de un viaje llegan por /tv; los de las campañas, por /t.
+const base = computed(() => (route.meta.ticketsDeViaje ? '/peregrinaciones' : '/campanas'));
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();
 const { cargando: guardando, ejecutar: ejecutarGuardado } = useCarga();
@@ -40,13 +42,13 @@ const estado = computed(() => {
 
 const cargar = async () => {
   try {
-    t.value = await api.get(`/campanas/tickets/${encodeURIComponent(route.params.codigo)}`);
+    t.value = await api.get(`${base.value}/tickets/${encodeURIComponent(route.params.codigo)}`);
   } catch (e) {
     error.value = e.message;
   }
 };
 const usar = () => ejecutarGuardado(async () => {
-  const { mensaje } = await api.post('/campanas/tickets/usar', { codigo: route.params.codigo });
+  const { mensaje } = await api.post(`${base.value}/tickets/usar`, { codigo: route.params.codigo });
   await cargar();
   toasts.exito(mensaje);
 });

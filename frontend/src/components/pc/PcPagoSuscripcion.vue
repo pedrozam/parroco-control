@@ -1,12 +1,13 @@
 <template>
-  <PcDialog v-model="abierto" :titulo="empresa ? 'Registrar pago' : 'Pagar la suscripción'" ancho="amplio" formulario>
+  <PcDialog v-model="abierto" :titulo="extra ? 'Pagar el servicio extra' : empresa ? 'Registrar pago' : 'Pagar la suscripción'" ancho="amplio" formulario>
     <form id="form-pago-suscripcion" class="space-y-4" @submit.prevent="enviar">
-      <PcSelect v-model="form.modalidad" etiqueta="Qué paga" :opciones="modalidades" :buscable="false" requerido />
+      <PcSelect v-if="!extra" v-model="form.modalidad" etiqueta="Qué paga" :opciones="modalidades" :buscable="false" requerido />
       <PcSelect v-if="form.modalidad === 'MESES'" v-model="form.meses" etiqueta="Meses" :opciones="listaMeses" :buscable="false" requerido />
 
       <div v-if="resumen" class="rounded-xl bg-hover p-3 text-sm">
         <p class="flex justify-between gap-3"><span>{{ resumen.texto }}</span><span class="font-titulo text-lg font-semibold">Bs {{ bs(resumen.monto) }}</span></p>
-        <p class="mt-1 text-xs text-suave">Cubre del {{ dmy(cobro.desde) }} al {{ dmy(hasta) }} si se confirma hoy.</p>
+        <p v-if="Number(resumen.extras)" class="mt-1 flex justify-between gap-3 text-suave"><span>Incluye los servicios extra que vencen</span><span>Bs {{ bs(resumen.extras) }}</span></p>
+        <p v-if="!extra" class="mt-1 text-xs text-suave">Cubre del {{ dmy(cobro.desde) }} al {{ dmy(hasta) }} si se confirma hoy.</p>
       </div>
 
       <PcSelect v-model="form.id_cuenta_cobro" etiqueta="Cuenta a la que pagó" :opciones="cuentas" :buscable="false" :requerido="!empresa" />
@@ -47,6 +48,7 @@ const props = defineProps({
   cobro: { type: Object, required: true },
   base: { type: String, required: true },
   empresa: { type: Boolean, default: false },
+  extra: { type: Object, default: null }, // un servicio extra que se paga aparte
 });
 const emit = defineEmits(['enviado']);
 
@@ -68,14 +70,25 @@ const modalidades = computed(() => [
 const cuentas = computed(() => props.cobro.cuentas.map((c) => ({ id: c.id, nombre: `${c.banco} · ${c.numero}` })));
 const cuenta = computed(() => props.cobro.cuentas.find((c) => c.id === form.id_cuenta_cobro) ?? null);
 
-const resumen = computed(() => {
+// A una mensualidad se le suman los servicios extra que ya vencen; un servicio extra se paga solo.
+const resumenBase = computed(() => {
   const c = props.cobro;
+  if (props.extra) {
+    const cuota = props.extra.cuotas.find((x) => x.estado === 'PENDIENTE' && !x.por_confirmar);
+    return { texto: props.extra.cuotas.length > 1 ? `${props.extra.concepto}, cuota ${cuota?.nro}` : props.extra.concepto, monto: Number(cuota?.monto ?? 0), meses: 0 };
+  }
   if (form.modalidad === 'MESES') return { texto: `${form.meses} ${form.meses === 1 ? 'mes' : 'meses'}`, monto: Number(c.monto_mensual) * form.meses, meses: form.meses };
   if (form.modalidad === 'ANUAL') return { texto: `Un año, ${12 - c.meses_anual} meses sin costo`, monto: c.monto_anual, meses: 12 };
   if (form.modalidad === 'CUOTA' && c.cuotas) {
     return { texto: `Cuota ${c.cuotas.cuota_nro} de 3 (${c.cuotas.montos.map(bs).join(' + ')}), cubre 4 meses`, monto: c.cuotas.monto, meses: 4 };
   }
   return null;
+});
+const resumen = computed(() => {
+  const r = resumenBase.value;
+  if (!r || props.extra) return r;
+  const extras = Number(props.cobro.extras_a_sumar ?? 0);
+  return { ...r, extras, monto: Number(r.monto) + extras };
 });
 const hasta = computed(() => {
   if (!resumen.value || !props.cobro.desde) return null;
@@ -106,8 +119,9 @@ const elegir = (e) => {
 
 const enviar = () => ejecutar(async () => {
   if (!props.empresa && !archivo.value) { toasts.error('Suba el comprobante del pago'); return; }
-  const p = new URLSearchParams({ modalidad: form.modalidad, referencia: form.referencia });
-  if (form.modalidad === 'MESES') p.set('meses', String(form.meses));
+  const p = new URLSearchParams({ modalidad: props.extra ? 'EXTRA' : form.modalidad, referencia: form.referencia });
+  if (props.extra) p.set('id_cargo_extra', String(props.extra.id));
+  if (!props.extra && form.modalidad === 'MESES') p.set('meses', String(form.meses));
   if (form.id_cuenta_cobro) p.set('id_cuenta_cobro', String(form.id_cuenta_cobro));
   if (props.empresa) p.set('id_suscripcion', String(props.cobro.id));
   const { mensaje } = await subirArchivo(`${props.base}/pagos?${p}`, archivo.value ?? new Blob([]), { tipo: 'application/octet-stream' });

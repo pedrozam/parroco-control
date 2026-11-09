@@ -8,7 +8,7 @@
     <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones.filter((a) => a.transaccion !== 'EDITAR_PARROQUIA')" @accion="(a) => accion(fila, a)" /></template>
   </PcTable>
 
-  <PcDialog v-model="dialogo" :titulo="solicitud ? 'Dar de alta desde la solicitud' : 'Nueva parroquia'">
+  <PcDialog v-model="dialogo" :titulo="solicitud ? 'Habilitar parroquia de la solicitud' : 'Nueva parroquia'">
     <form id="form-parroquia" class="space-y-4" @submit.prevent="guardar">
       <p v-if="solicitud" class="rounded-xl bg-hover p-3 text-sm">
         Solicitud de {{ solicitud.nombre }}<span v-if="solicitud.plan">: {{ solicitud.plan }}</span>.
@@ -22,6 +22,13 @@
       <PcInput v-model="form.telefono_parroquia" etiqueta="Teléfono de la parroquia" tipo="tel" />
       <PcInput v-model="form.correo_parroquia" etiqueta="Correo de la parroquia" tipo="email" />
       <p class="pt-2 text-sm font-semibold">Párroco titular de la suscripción</p>
+      <p v-if="solicitud?.titular" class="rounded-xl border border-alerta/40 bg-alerta/10 p-3 text-sm">
+        Otra parroquia de esta solicitud ya se habilitó con este párroco titular. La suscripción tiene un solo titular para todas sus parroquias:
+        si corrige sus datos aquí, se corrigen también en las demás. No se puede poner a otra persona.
+      </p>
+      <p v-else-if="solicitud && solicitud.parroquias.length > 1" class="rounded-xl border border-borde bg-hover p-3 text-sm">
+        Esta solicitud pide {{ solicitud.parroquias.length }} parroquias y todas tendrán este mismo párroco titular: al habilitar las demás, sus datos se copiarán.
+      </p>
       <PcInput v-model="form.correo" etiqueta="Correo del párroco" tipo="email" requerido />
       <PcInput v-model="form.nombres" etiqueta="Nombres" requerido />
       <PcInput v-model="form.apellidos" etiqueta="Apellidos" requerido />
@@ -80,7 +87,8 @@ const autocompletar = (sede) => {
   Object.assign(form, { nombre: sede.nombre, id_circunscripcion: sede.id_circunscripcion, direccion: sede.direccion ?? '', telefono_parroquia: telefonoValido(sede.telefono) });
 };
 
-const limpiar = () => Object.assign(form, VACIO);
+// Con un titular ya fijado por la solicitud, limpiar no lo borra.
+const limpiar = () => Object.assign(form, VACIO, solicitud.value?.titular ? { correo: form.correo, nombres: form.nombres, apellidos: form.apellidos } : {});
 
 const abrir = () => {
   solicitud.value = null;
@@ -92,16 +100,19 @@ const abrir = () => {
 const abrirDesdeSolicitud = async (id, indice) => {
   const s = (await api.get('/empresa/solicitudes')).datos.find((x) => x.id_solicitud === id);
   const p = s?.parroquias?.[indice];
-  if (!p || p.id_parroquia || s.estado !== 'NUEVA') {
-    toasts.error('Esa parroquia de la solicitud ya fue dada de alta');
+  if (!p || p.id_parroquia || p.rechazada || s.estado !== 'NUEVA') {
+    toasts.error('Esa parroquia de la solicitud ya fue atendida');
     return;
   }
   limpiar();
   const palabras = String(s.nombre).trim().split(/\s+/);
   const corte = palabras.length > 2 ? palabras.length - 2 : 1;
+  // Si otra parroquia de la solicitud ya se habilitó, el titular es el mismo.
   Object.assign(form, {
-    nombre: p.nombre, id_sede: p.id_sede ?? null, id_circunscripcion: s.id_circunscripcion, correo: s.correo,
-    nombres: palabras.slice(0, corte).join(' '), apellidos: palabras.slice(corte).join(' '),
+    nombre: p.nombre, id_sede: p.id_sede ?? null, id_circunscripcion: s.id_circunscripcion,
+    ...(s.titular
+      ? { correo: s.titular.correo, nombres: s.titular.nombres, apellidos: s.titular.apellidos }
+      : { correo: s.correo, nombres: palabras.slice(0, corte).join(' '), apellidos: palabras.slice(corte).join(' ') }),
   });
   solicitud.value = { ...s, indice };
   dialogo.value = true;

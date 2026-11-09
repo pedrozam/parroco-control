@@ -375,7 +375,7 @@ describe('política de privacidad', () => {
     assert.equal((await publica()).version, antes.version, 'el borrador no se publica solo');
     assert.equal((await llamar('empresa.p_gestion_privacidad_version', { transaccion: 'PUBLICAR_VERSION', id: v.datoadicional })).correcto, true);
     const nueva = await publica();
-    assert.equal(nueva.version, antes.version + 1);
+    assert.ok(nueva.version > antes.version, 'puede haber otro borrador en medio');
     assert.equal(nueva.texto, 'Cuidamos los datos. Escriba a privacidad@empresa.bo para cualquier consulta sobre privacidad.');
     assert.equal((await llamar('empresa.p_gestion_privacidad_version', { transaccion: 'EDITAR_VERSION', id: v.datoadicional, titulo: 'Otra', texto })).correcto, false, 'lo publicado no se edita');
 
@@ -1521,6 +1521,148 @@ describe('peregrinaciones', () => {
   });
 
   // ---------------------------------------------------------------- etapa 5: logística
+  // ---------------------------------------------------------------- venta de actividades
+  it('vende entradas y rifas en la página del viaje: reserva, comprobante, ingreso a la actividad, control y sorteo', async () => {
+    await comoApp(responsable, mov);
+    const v = await abierto();
+    const banco = (await cuenta({ id_viaje: v.id, tipo: 'BANCO', id_moneda: moneda, nombre: 'Banco', banco: 'BNB', numero: '1000200030', titular: 'Renovación' })).datoadicional;
+    const a = await inscribir(v, { documento: '7776661', correo: 'vende@correo.bo' });
+    await comoApp(responsable, mov);
+    const tipo = (await q('SELECT peregrinaciones.f_apoyos($1) d', [v.id]))[0].d.tipos[0].id;
+    const act = (await llamar('peregrinaciones.p_gestion_actividad', { transaccion: 'CREAR_ACTIVIDAD', id_viaje: v.id, titulo: 'Rifa pro viaje', tipo, fecha: dia(0), reparto: 'IGUALES',
+      miembros: [{ id_inscripcion: a.id_inscripcion, responsable: true }] })).datoadicional;
+    const oferta = (d) => llamar('peregrinaciones.p_gestion_oferta', { transaccion: 'CREAR_OFERTA_VIAJE', id_actividad: act, tipo: 'RIFA', nombre: 'Rifa de una canasta', precio: '10', cupo: '50', max_por_compra: '5',
+      fecha_evento: dia(10), venta_desde: dia(0), venta_hasta: dia(10), horas_reserva: '24', modo_sorteo: 'AZAR', premios: ['Canasta', 'Torta'], ...d });
+    // Límites de fechas: el evento no pasa del regreso; la venta abre desde la actividad y termina, como tarde, el día del evento.
+    assert.match((await oferta({ fecha_evento: dia(60), venta_hasta: dia(60) })).notificacion, /regreso del viaje/);
+    assert.match((await oferta({ venta_desde: dia(-3) })).notificacion, /abre desde/);
+    assert.match((await oferta({ venta_hasta: dia(11) })).notificacion, /como tarde/);
+    assert.match((await oferta({ modo_sorteo: '' })).notificacion, /cómo se sortea/);
+    assert.match((await oferta({ premios: [] })).notificacion, /premios/);
+    const rifa = (await oferta({})).datoadicional;
+    const entrada = (await oferta({ tipo: 'ENTRADA', nombre: 'Kermesse', precio: '25', cupo: '3', premios: undefined, modo_sorteo: undefined })).datoadicional;
+    const gratis = (await oferta({ tipo: 'ENTRADA', nombre: 'Charla', precio: '0', cupo: '3', premios: undefined, modo_sorteo: undefined })).datoadicional;
+    const reservar = (d) => q('SELECT peregrinaciones.f_reservar_venta($1, $2, null) r', [v.codigo, { nombre: 'Rosa Quispe', telefono: '71112222', correo: 'rosa@correo.bo', id_cuenta: banco, ...d }]);
+    const compra = async (c) => { await comoDueno(); return (await q('SELECT * FROM peregrinaciones.oferta_compras WHERE codigo = $1', [c]))[0]; };
+
+    // Sin QR no hay cuenta para pagar.
+    await anonimo();
+    assert.match((await reservar({ id_oferta: rifa, numeros: [1] }))[0].r.mensaje, /cuenta/);
+    await comoDueno();
+    await q(`UPDATE peregrinaciones.cuentas SET qr_archivo = 'q.png', qr_tipo = 'image/png' WHERE id_cuenta = $1`, [banco]);
+    await anonimo();
+    const pub = (await q('SELECT peregrinaciones.f_viaje_publico($1) d', [v.codigo]))[0].d.ventas;
+    assert.equal(pub.ofertas.length, 3);
+    assert.equal(pub.cuentas[0].id, banco);
+    assert.equal(JSON.stringify(pub).includes('Rosa'), false);
+
+    // Reserva: aparta los números y guarda el nombre cifrado.
+    const r1 = (await reservar({ id_oferta: rifa, numeros: [1, 2] }))[0].r;
+    assert.equal(r1.correcto, true, r1.mensaje);
+    assert.deepEqual([r1.aviso.nombre, Number(r1.aviso.monto), r1.aviso.estado, r1.aviso.moneda.length > 0], ['Rosa Quispe', 20, 'RESERVADA', true]);
+    assert.ok(r1.aviso.enlace.startsWith(`/peregrinacion/${v.codigo}/compra/`));
+    await falla(() => reservar({ id_oferta: rifa, numeros: [2, 3] }), /Ya no están libres: 2/);
+    await falla(() => reservar({ id_oferta: rifa, numeros: [1, 2, 3, 4, 5, 6] }), /Ya no están libres|hasta 5/);
+    // Una reserva vencida libera los números.
+    const r2 = (await reservar({ id_oferta: rifa, numeros: [7] }))[0].r;
+    await comoDueno();
+    await q(`UPDATE peregrinaciones.oferta_compras SET reserva_hasta = now() - interval '1 minute' WHERE codigo = $1`, [r2.aviso.codigo]);
+    await anonimo();
+    assert.equal((await q('SELECT peregrinaciones.f_compra_publica($1) d', [r2.aviso.codigo]))[0].d.estado, 'VENCIDA');
+    assert.equal((await reservar({ id_oferta: rifa, numeros: [7] }))[0].r.correcto, true);
+
+    // Comprobante, y no se cierra la actividad mientras haya por revisar.
+    assert.equal((await q('SELECT peregrinaciones.f_comprobante_compra($1, $2, $3) r', [r1.aviso.codigo, 'c.pdf', 'application/pdf']))[0].r.aviso.estado, 'ENVIADA');
+    await comoApp(responsable, mov);
+    assert.match((await llamar('peregrinaciones.p_gestion_actividad', { transaccion: 'REPARTIR_ACTIVIDAD', id: act })).notificacion, /por revisar/);
+    const venta = (d) => llamar('peregrinaciones.p_gestion_venta', d);
+    const total = async () => Number((await q(`SELECT peregrinaciones.f_actividad_total($1, 'INGRESO') t`, [act]))[0].t);
+    const saldo = async () => Number((await q('SELECT peregrinaciones.f_saldo_cuenta($1) s', [banco]))[0].s);
+    const k1 = await compra(r1.aviso.codigo);
+    await comoApp(responsable, mov);
+    assert.equal(await total(), 0, 'hasta confirmar no es ingreso');
+    assert.equal((await venta({ id: k1.id_compra, transaccion: 'CONFIRMAR_COMPRA_VIAJE' })).correcto, true);
+    assert.equal(await total(), 20);
+    assert.equal(await saldo(), 20);
+    const t = (await q('SELECT peregrinaciones.f_tickets_venta($1) t', [r1.aviso.codigo]))[0].t;
+    assert.deepEqual([t.ruta_ticket, t.tickets.map((x) => x.numero), t.nombre], ['tv', [1, 2], 'Rosa Quispe']);
+
+    // Rechazar libera; anular revierte el ingreso.
+    await anonimo();
+    const r3 = (await reservar({ id_oferta: rifa, numeros: [9] }))[0].r;
+    await q('SELECT peregrinaciones.f_comprobante_compra($1, $2, $3)', [r3.aviso.codigo, 'd.pdf', 'application/pdf']);
+    const k3 = await compra(r3.aviso.codigo);
+    await comoApp(responsable, mov);
+    assert.match((await venta({ id: k3.id_compra, transaccion: 'RECHAZAR_COMPRA_VIAJE', motivo: 'No' })).notificacion, /motivo/);
+    assert.equal((await venta({ id: k3.id_compra, transaccion: 'RECHAZAR_COMPRA_VIAJE', motivo: 'El comprobante no se lee' })).correcto, true);
+    assert.ok(!(await q('SELECT peregrinaciones.f_ocupados_venta($1) o', [rifa]))[0].o.includes(9));
+    const loc = await venta({ transaccion: 'VENDER_LOCAL_VIAJE', id_oferta: rifa, nombre: 'Juan Paz', numeros: [9], id_cuenta: banco });
+    assert.equal(loc.correcto, true, loc.notificacion);
+    assert.equal(await total(), 30);
+    assert.equal((await venta({ id: loc.datoadicional, transaccion: 'ANULAR_COMPRA_VIAJE', motivo: 'Se equivocó de rifa' })).correcto, true);
+    assert.equal(await total(), 20);
+    assert.equal(await saldo(), 20);
+
+    // Entrada: cantidad y control de una sola vez; también lo controla la responsable de la actividad.
+    await anonimo();
+    await falla(() => reservar({ id_oferta: entrada, cantidad: '4' }), /Quedan 3/);
+    assert.equal((await reservar({ id_oferta: gratis, cantidad: '1', id_cuenta: null }))[0].r.aviso.estado, 'CONFIRMADA', 'lo gratis se confirma solo');
+    await comoApp(responsable, mov);
+    const lv = await venta({ transaccion: 'VENDER_LOCAL_VIAJE', id_oferta: entrada, nombre: 'Ana Rojas', cantidad: '1', id_cuenta: banco });
+    assert.equal(lv.correcto, true, lv.notificacion);
+    await comoDueno();
+    const [{ codigo }] = await q('SELECT codigo FROM peregrinaciones.oferta_tickets WHERE id_compra = $1', [lv.datoadicional]);
+    await comoApp(a.id_usuario, mov);
+    assert.equal((await q('SELECT peregrinaciones.f_ticket($1) d', [codigo]))[0].d.valido, true);
+    assert.equal((await llamar('peregrinaciones.p_usar_ticket', { codigo })).correcto, true);
+    assert.match((await llamar('peregrinaciones.p_usar_ticket', { codigo })).notificacion, /ya se usó/);
+    assert.equal((await q('SELECT peregrinaciones.f_ventas_actividad($1) d', [act]))[0].d.puede_crear, false, 'la responsable ve pero no gestiona');
+    assert.equal((await venta({ transaccion: 'VENDER_LOCAL_VIAJE', id_oferta: entrada, nombre: 'Ana Rojas', cantidad: '1', id_cuenta: banco })).correcto, false);
+
+    // Sorteo al azar: desde el día del sorteo, entre lo confirmado y una sola vez.
+    await comoApp(responsable, mov);
+    const sortear = () => llamar('peregrinaciones.p_gestion_oferta', { id: rifa, transaccion: 'SORTEAR_OFERTA_VIAJE' });
+    assert.match((await sortear()).notificacion, /sólo desde ese día/);
+    await comoDueno();
+    await q('UPDATE peregrinaciones.ofertas SET fecha_evento = current_date, venta_hasta = current_date WHERE id_oferta = $1', [rifa]);
+    await q(`UPDATE peregrinaciones.oferta_compras SET reserva_hasta = now() - interval '1 minute' WHERE id_oferta = $1 AND estado = 'RESERVADA'`, [rifa]);
+    await comoApp(responsable, mov);
+    assert.match((await llamar('peregrinaciones.p_gestion_oferta', { id: rifa, transaccion: 'GANADORES_OFERTA_VIAJE', ganadores: [] })).notificacion, /al azar/);
+    const so = await sortear();
+    assert.equal(so.correcto, true, so.notificacion);
+    await comoDueno();
+    const gan = (await q('SELECT numero_ganador n FROM peregrinaciones.oferta_premios WHERE id_oferta = $1 ORDER BY orden', [rifa])).map((x) => x.n);
+    assert.equal(gan.length, 2);
+    assert.ok(gan.every((x) => [1, 2].includes(x)) && gan[0] !== gan[1], `sólo números confirmados y distintos: ${gan}`);
+    await comoApp(responsable, mov);
+    assert.equal((await sortear()).correcto, false, 'una sola vez');
+    assert.equal((await q('SELECT peregrinaciones.f_avisos_ganadores($1) d', [rifa]))[0].d.length, 2);
+    await anonimo();
+    assert.ok((await q('SELECT peregrinaciones.f_viaje_publico($1) d', [v.codigo]))[0].d.ventas.ofertas.find((o) => o.id === rifa).premios[0].numero_ganador, 'la página muestra los ganadores');
+
+    // Sorteo a mano: sólo números vendidos.
+    await comoApp(responsable, mov);
+    const manual = (await oferta({ nombre: 'Rifa a mano', modo_sorteo: 'MANUAL', premios: ['Radio'] })).datoadicional;
+    await venta({ transaccion: 'VENDER_LOCAL_VIAJE', id_oferta: manual, nombre: 'Luz Mamani', numeros: [4], id_cuenta: banco });
+    await comoDueno();
+    await q('UPDATE peregrinaciones.ofertas SET fecha_evento = current_date, venta_hasta = current_date WHERE id_oferta = $1', [manual]);
+    const [{ id: premio }] = await q('SELECT id_premio id FROM peregrinaciones.oferta_premios WHERE id_oferta = $1', [manual]);
+    await comoApp(responsable, mov);
+    const ganadores = (numero) => llamar('peregrinaciones.p_gestion_oferta', { id: manual, transaccion: 'GANADORES_OFERTA_VIAJE', ganadores: [{ id_premio: premio, numero }] });
+    await falla(() => ganadores('8'), /No se vendieron/);
+    assert.match((await llamar('peregrinaciones.p_gestion_oferta', { id: manual, transaccion: 'SORTEAR_OFERTA_VIAJE' })).notificacion, /a mano/);
+    assert.equal((await ganadores('4')).correcto, true);
+
+    // Lo vendido cuenta para el reparto de la actividad.
+    const antes = await total();
+    assert.ok(antes > 0);
+    const rep = await llamar('peregrinaciones.p_gestion_actividad', { transaccion: 'REPARTIR_ACTIVIDAD', id: act });
+    assert.equal(rep.correcto, true, rep.notificacion);
+    await comoDueno();
+    assert.equal(Number((await q(`SELECT COALESCE(sum(monto), 0) m FROM peregrinaciones.abonos WHERE id_inscripcion = $1 AND origen = 'ACTIVIDAD'`, [a.id_inscripcion]))[0].m), antes);
+    assert.equal((await q(`SELECT count(*)::int n FROM peregrinaciones.ofertas WHERE id_actividad = $1 AND estado = 'ACTIVA'`, [act]))[0].n, 0, 'al cerrar la actividad termina la venta');
+  });
+
   it('carga transporte y hospedaje, arma grupos con coordinador, pasa lista, confirma encargos y arma lo de sin conexión', async () => {
     await comoApp(responsable, mov);
     const v = await abierto();
@@ -1653,6 +1795,61 @@ describe('peregrinaciones', () => {
       assert.ok((await reportePdf(paraPdf(r))).length > 500, `PDF de ${tipo}`);
       assert.ok((await reporteExcel(r)).byteLength > 500, `Excel de ${tipo}`);
     }
+  });
+
+  it('cobra la página pública: al movimiento, a la parroquia sin módulo web, y a la que lo tiene no', async () => {
+    const pagina = async (v, n = 0) => Number((await q('SELECT peregrinaciones.f_pagina_mes($1, $2::date) x', [v, dia(n)]))[0].x);
+    const datos = (d) => ({ titulo: 'Peregrinación a Copacabana', objetivo: 'Visitar a la Virgen', id_moneda: moneda, fecha_salida: dia(30), fecha_regreso: dia(34), ...d });
+
+    // Movimiento: publicado con el viaje en curso, se suma al cobro del mes y sin descuento.
+    await comoApp(responsable, mov);
+    assert.equal(Number((await q('SELECT peregrinaciones.f_parametros() d'))[0].d.costo_pagina), 89);
+    const sinPublicar = await abierto({ publica: false });
+    await comoDueno();
+    assert.equal(await pagina(sinPublicar.id), 0, 'sin publicar no se cobra');
+    await comoApp(responsable, mov);
+    const v = await abierto();
+    await comoDueno();
+    assert.equal(await pagina(v.id), 89);
+    const cargo = (await q('SELECT peregrinaciones.f_cargo_mes($1, current_date) x', [v.id]))[0].x;
+    assert.deepEqual([Number(cargo.pagina), Number(cargo.monto)], [89, 149], 'cuota de 60 más la página');
+
+    // Deja de publicarse: ese mes se cobra, y el siguiente ya no.
+    await comoApp(responsable, mov);
+    assert.equal((await editar(v.id, 'DATOS', datos({ publica: false }))).correcto, true);
+    await comoDueno();
+    assert.equal(await pagina(v.id), 89, 'el mes en que estuvo publicado se cobra completo');
+    assert.equal(await pagina(v.id, 40), 0, 'el mes siguiente ya no');
+    await comoApp(responsable, mov);
+    assert.equal((await editar(v.id, 'DATOS', datos({ publica: true }))).correcto, true);
+    await comoDueno();
+    assert.equal((await q('SELECT count(*)::int n FROM peregrinaciones.pagina_periodos WHERE id_viaje = $1', [v.id]))[0].n, 1, 'volver a publicar el mismo día sigue el mismo período');
+    assert.equal(await pagina(v.id, 40), 89);
+
+    // Termina cuando el viaje concluye en el sistema.
+    await comoApp(responsable, mov);
+    assert.equal((await llamar('peregrinaciones.p_gestion_viaje', { transaccion: 'FINALIZAR_VIAJE', id: v.id })).correcto, true);
+    await comoDueno();
+    assert.equal(await pagina(v.id, 40), 0, 'al finalizar deja de cobrarse');
+
+    // Parroquia sin módulo de página web: el monto menor. Con el módulo: nada.
+    await q(`UPDATE empresa.suscripciones s SET modulos = array_remove(s.modulos, (SELECT id_portal_modulo FROM empresa.portal_modulos WHERE codigo = 'WEB'))
+      FROM parroquia.parroquias pa WHERE pa.id_suscripcion = s.id_suscripcion AND pa.id_parroquia = $1`, [p]);
+    await comoApp(parroco, p);
+    assert.equal(Number((await q('SELECT peregrinaciones.f_parametros() d'))[0].d.costo_pagina), 39);
+    const vp = await abierto();
+    await comoDueno();
+    assert.equal(await pagina(vp.id), 39);
+    await q(`UPDATE empresa.suscripciones s SET modulos = array_append(s.modulos, (SELECT id_portal_modulo FROM empresa.portal_modulos WHERE codigo = 'WEB'))
+      FROM parroquia.parroquias pa WHERE pa.id_suscripcion = s.id_suscripcion AND pa.id_parroquia = $1`, [p]);
+    assert.equal(await pagina(vp.id), 0, 'con el módulo de página web no paga nada adicional');
+
+    // Los montos se configuran en la tarifa.
+    await comoApp(admin, null);
+    const t = (await q('SELECT empresa.f_tarifa_peregrinacion() d'))[0].d;
+    assert.match((await llamar('peregrinaciones.p_gestion_tarifa', { ...t, transaccion: 'EDITAR_TARIFA', pagina_movimiento: 'x' })).notificacion, /página pública/);
+    assert.equal((await llamar('peregrinaciones.p_gestion_tarifa', { ...t, transaccion: 'EDITAR_TARIFA', pagina_movimiento: '100' })).correcto, true);
+    assert.equal(Number((await q('SELECT empresa.f_tarifa_peregrinacion() d'))[0].d.pagina_movimiento), 100);
   });
 });
 
@@ -5482,5 +5679,295 @@ describe('contabilidad', () => {
       assert.equal((await corregir(nuevo.datoadicional)).correcto, true, 'un cobro nuevo se corrige');
       assert.ok(await contar('movimientos') > 0);
     });
+  });
+});
+
+describe('solicitudes del portal y soporte', () => {
+  let admin;
+  const clas = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const estado = async (s) => (await q('SELECT estado, motivo, parroquias, id_movimiento FROM empresa.solicitudes_contacto WHERE id_solicitud = $1', [s]))[0];
+  const solicitar = (d) => llamar('empresa.p_registrar_solicitud', { nombre: 'Juan Pérez', correo: 'pide@prueba.bo', id_circunscripcion: 1, parroquias: [{ nombre: 'San Uno' }], ...d });
+  const gestion = (d) => llamar('empresa.p_gestion_solicitud', d);
+  const alta = (s, indice, d = {}) => llamar('parroquia.p_gestion_parroquia', {
+    transaccion: 'CREAR_PARROQUIA', nombre: `Parroquia ${indice}`, correo: 'pide@prueba.bo', nombres: 'Juan', apellidos: 'Pérez', password_hash: 'x', id_circunscripcion: 1, id_territorio: 157,
+    id_solicitud: s, solicitud_indice: indice, ...d });
+
+  beforeEach(async () => { admin = await usuario('admin.sol@prueba.bo', 'SUPERADMIN'); });
+
+  it('rechaza una parroquia de la solicitud y al habilitar la otra queda atendida; con un solo titular', async () => {
+    await comoDueno();
+    const s = (await solicitar({ parroquias: [{ nombre: 'San Uno' }, { nombre: 'San Dos' }, { nombre: 'San Tres' }] })).datoadicional;
+    await comoApp(admin, null);
+    assert.match((await gestion({ id_solicitud: s, transaccion: 'RECHAZAR_PARROQUIA_SOLICITUD', indice: 1, motivo: 'No' })).notificacion, /motivo/);
+    assert.equal((await gestion({ id_solicitud: s, transaccion: 'RECHAZAR_PARROQUIA_SOLICITUD', indice: 1, motivo: 'No pertenece a la diócesis' })).correcto, true);
+    assert.equal((await estado(s)).estado, 'NUEVA', 'quedan dos pendientes');
+    assert.match((await alta(s, 1)).notificacion, /ya fue dada de alta/, 'una rechazada no se habilita');
+    const r = await alta(s, 0);
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.match((await gestion({ id_solicitud: s, transaccion: 'RECHAZAR_SOLICITUD', motivo: 'Ya no se puede rechazar entera' })).notificacion, /una por una/);
+    // La segunda parroquia, con otro correo de titular: se rechaza; con el mismo y los nombres corregidos, se corrige el titular.
+    await usuario('otro.usuario@prueba.bo');
+    await comoApp(admin, null);
+    assert.match((await alta(s, 2, { correo: 'otro.usuario@prueba.bo' })).notificacion, /otro usuario/);
+    const r3 = await alta(s, 2, { nombres: 'Juan Carlos', apellidos: 'Pérez Rojas' });
+    assert.equal(r3.correcto, true, r3.notificacion);
+    await comoDueno();
+    const [x] = await q(`SELECT count(DISTINCT p.id_suscripcion)::int n, min(u.nombres) nombres FROM parroquia.parroquias p JOIN empresa.suscripciones su ON su.id_suscripcion = p.id_suscripcion
+                          JOIN workflow.wf_usuario u ON u.id_usuario = su.id_titular WHERE p.id_parroquia IN ($1, $2)`, [r.datoadicional, r3.datoadicional]);
+    assert.deepEqual(x, { n: 1, nombres: 'Juan Carlos' }, 'un titular, con los datos corregidos');
+    assert.equal((await estado(s)).estado, 'ATENDIDA');
+    await comoApp(admin, null);
+    const [l] = await q('SELECT titular, acciones FROM empresa.f_listar_solicitudes() WHERE id_solicitud = $1', [s]);
+    assert.equal(l.titular.nombres, 'Juan Carlos');
+  });
+
+  it('rechazar toda la solicitud guarda el motivo y prepara el correo', async () => {
+    await comoDueno();
+    const s = (await solicitar({})).datoadicional;
+    await comoApp(admin, null);
+    assert.equal((await gestion({ id_solicitud: s, transaccion: 'RECHAZAR_SOLICITUD', motivo: 'La parroquia ya está registrada' })).correcto, true);
+    assert.deepEqual([(await estado(s)).estado, (await estado(s)).motivo], ['RECHAZADA', 'La parroquia ya está registrada']);
+    const [{ a }] = await q('SELECT empresa.f_aviso_rechazo($1, NULL) a', [s]);
+    assert.deepEqual([a.correo, a.motivo], ['pide@prueba.bo', 'La parroquia ya está registrada']);
+    // Si se rechazan todas una por una, queda rechazada.
+    await comoDueno();
+    const s2 = (await solicitar({ parroquias: [{ nombre: 'San A' }, { nombre: 'San B' }] })).datoadicional;
+    await comoApp(admin, null);
+    await gestion({ id_solicitud: s2, transaccion: 'RECHAZAR_PARROQUIA_SOLICITUD', indice: 0, motivo: 'Duplicada en el sistema' });
+    await gestion({ id_solicitud: s2, transaccion: 'RECHAZAR_PARROQUIA_SOLICITUD', indice: 1, motivo: 'Duplicada en el sistema' });
+    assert.equal((await estado(s2)).estado, 'RECHAZADA');
+  });
+
+  it('un movimiento pide peregrinaciones con un grupo nuevo; al habilitarlo se crea el grupo y queda atendida', async () => {
+    await comoDueno();
+    const tipo = await clas('TIPO_GRUPO_IGLESIA', 'MOVIMIENTO');
+    const pedir = (d) => llamar('empresa.p_registrar_solicitud', { tipo: 'PEREGRINACIONES', nombre: 'Rosa Quispe', correo: 'rosa@prueba.bo', telefono: '71234567',
+      participantes: '45', organizadores: '3', con_pagina: true, ...d });
+    assert.match((await pedir({ grupo_nuevo: 'Jóvenes de San Juan' })).notificacion, /tipo de grupo/);
+    assert.match((await pedir({ grupo_nuevo: 'Jóvenes de San Juan', id_tipo_grupo: tipo, telefono: '' })).notificacion, /celular/);
+    const s = await pedir({ grupo_nuevo: 'Jóvenes de San Juan', id_tipo_grupo: tipo, id_departamento: (await q('SELECT id_parametro id FROM parametricas.par_territorial WHERE id_nivel = 1 LIMIT 1'))[0].id });
+    assert.equal(s.correcto, true, s.notificacion);
+    const [{ monto }] = await q(`SELECT (empresa.f_cotizar_peregrinacion(45, 3, false) ->> 'monto')::numeric + (SELECT pagina_movimiento FROM empresa.tarifa_peregrinacion LIMIT 1) monto`);
+    assert.equal(Number((await q('SELECT monto_estimado FROM empresa.solicitudes_contacto WHERE id_solicitud = $1', [s.datoadicional]))[0].monto_estimado), Number(monto));
+    await comoApp(admin, null);
+    const [l] = await q('SELECT grupo, plan FROM empresa.f_listar_solicitudes() WHERE id_solicitud = $1', [s.datoadicional]);
+    assert.deepEqual([l.grupo.nombre, l.grupo.nuevo, l.grupo.id_tipo], ['Jóvenes de San Juan', true, tipo]);
+    assert.match(l.plan, /45 participante/);
+    const m = await llamar('peregrinaciones.p_gestion_movimiento', { transaccion: 'CREAR_MOVIMIENTO', nombre: 'Jóvenes de San Juan', id_territorio: 157, correo: 'rosa@prueba.bo',
+      nombres: 'Rosa', apellidos: 'Quispe', password_hash: 'x', id_solicitud: s.datoadicional, grupo_nuevo: 'Jóvenes de San Juan', id_tipo_grupo: tipo });
+    assert.equal(m.correcto, true, m.notificacion);
+    assert.deepEqual([(await estado(s.datoadicional)).estado, (await estado(s.datoadicional)).id_movimiento], ['ATENDIDA', m.datoadicional]);
+    const [mv] = (await q('SELECT peregrinaciones.f_movimientos() d'))[0].d.filter((x) => x.id === m.datoadicional);
+    assert.equal(mv.grupo, 'Jóvenes de San Juan');
+    assert.ok((await q('SELECT empresa.f_portal_grupos() g'))[0].g.grupos.some((g) => g.nombre === 'Jóvenes de San Juan'), 'el grupo nuevo queda en la lista');
+    assert.match((await llamar('peregrinaciones.p_gestion_movimiento', { transaccion: 'CREAR_MOVIMIENTO', nombre: 'Otra vez', id_territorio: 157, correo: 'rosa2@prueba.bo',
+      nombres: 'Rosa', apellidos: 'Quispe', password_hash: 'x', id_solicitud: s.datoadicional })).notificacion, /ya fue atendida/);
+    // La empresa administra la lista.
+    const g = await llamar('empresa.p_gestion_grupo_iglesia', { transaccion: 'CREAR_GRUPO_IGLESIA', nombre: 'Hermandad del Señor', id_tipo: await clas('TIPO_GRUPO_IGLESIA', 'COFRADIA') });
+    assert.equal(g.correcto, true, g.notificacion);
+    assert.match((await llamar('empresa.p_gestion_grupo_iglesia', { transaccion: 'CREAR_GRUPO_IGLESIA', nombre: 'Hermandad del señor', id_tipo: tipo })).notificacion, /Ya existe/);
+    await llamar('empresa.p_gestion_grupo_iglesia', { transaccion: 'INHABILITAR_GRUPO_IGLESIA', id: g.datoadicional });
+    assert.ok(!(await q('SELECT empresa.f_portal_grupos() g'))[0].g.grupos.some((x) => x.id === g.datoadicional), 'inhabilitado, ya no se ofrece');
+  });
+
+  it('el botón de soporte muestra a quien atiende ahora y recibe consultas fuera de horario', async () => {
+    await comoDueno();
+    const [col] = await q(`INSERT INTO empresa.colaboradores (tipo, nombres, apellidos, correo, celular, estado, transaccion)
+      VALUES ((SELECT id FROM parametricas.f_clasificador('TIPO_COLABORADOR') LIMIT 1), 'Mario', 'Choque', 'mario@prueba.bo', '72345678', 'ACEPTADO', 'ACEPTAR_COLABORADOR') RETURNING id_colaborador id`);
+    const tecnico = await clas('TEMA_SOPORTE', 'TECNICO');
+    const pagos = await clas('TEMA_SOPORTE', 'PAGOS');
+    const [{ dia, ahora }] = await q(`SELECT extract(isodow FROM now() AT TIME ZONE 'America/La_Paz')::int dia, to_char(now() AT TIME ZONE 'America/La_Paz', 'HH24:MI') ahora`);
+    // Un horario que incluye este momento (todo el día) y otro que no (el día siguiente).
+    const horarios = [{ dia, desde: '00:00', hasta: '23:59' }, { dia: (dia % 7) + 1, desde: '08:00', hasta: '12:00' }];
+    await comoApp(admin, null);
+    const linea = (d) => llamar('empresa.p_gestion_linea_soporte', { transaccion: 'CREAR_LINEA_SOPORTE', id_colaborador: col.id, nombre_visible: 'Mario', celular: '72345678',
+      temas: [tecnico], horarios, ...d });
+    assert.match((await linea({ horarios: [{ dia: 1, desde: '10:00', hasta: '09:00' }] })).notificacion, /horarios/);
+    assert.match((await linea({ horarios: [{ dia: 1, desde: '08:00', hasta: '12:00' }, { dia: 1, desde: '11:00', hasta: '13:00' }] })).notificacion, /se cruzan/);
+    assert.match((await linea({ celular: '0123' })).notificacion, /8 dígitos/);
+    const l = await linea({});
+    assert.equal(l.correcto, true, l.notificacion);
+    await comoDueno();
+    const temas = (await q('SELECT empresa.f_soporte_publico() d'))[0].d;
+    const t = temas.find((x) => x.id === tecnico);
+    if (ahora < '23:59') assert.deepEqual(t.disponibles, [{ nombre: 'Mario', celular: '72345678' }]);
+    assert.equal(t.horarios.length, 2);
+    assert.deepEqual(temas.find((x) => x.id === pagos).disponibles, [], 'pagos no lo atiende nadie');
+    await comoApp(admin, null);
+    await llamar('empresa.p_gestion_linea_soporte', { transaccion: 'DESACTIVAR_LINEA_SOPORTE', id: l.datoadicional });
+    await comoDueno();
+    assert.deepEqual((await q('SELECT empresa.f_soporte_publico() d'))[0].d.find((x) => x.id === tecnico).disponibles, [], 'pausada no atiende');
+    assert.match((await llamar('empresa.p_registrar_consulta_soporte', { nombre: 'Ana', correo: 'ana@prueba.bo', id_tema: tecnico, mensaje: 'Hola' })).notificacion, /consulta/);
+    const k = await llamar('empresa.p_registrar_consulta_soporte', { nombre: 'Ana Rojas', correo: 'ana@prueba.bo', id_tema: tecnico, mensaje: 'No puedo entrar al sistema' });
+    assert.equal(k.correcto, true, k.notificacion);
+    await comoApp(admin, null);
+    const d = (await q('SELECT empresa.f_soporte_admin() d'))[0].d;
+    assert.equal(d.pendientes, 1);
+    assert.equal((await llamar('empresa.p_gestion_consulta_soporte', { id: k.datoadicional, transaccion: 'ATENDER_CONSULTA' })).correcto, true);
+  });
+});
+
+describe('cobro de servicios extra', () => {
+  let admin, p, parroco, susc, cuenta, operador, bautismo, libro;
+  const cargoDe = async (t) => { await comoDueno(); return (await q(`SELECT * FROM empresa.cargos_extra WHERE origen = 'TRANSCRIPCION' AND id_origen = $1`, [t]))[0]; };
+  const cuotas = async (k) => { await comoDueno(); return q('SELECT * FROM empresa.cargos_extra_cuotas WHERE id_cargo_extra = $1 ORDER BY nro', [k]); };
+  const gestion = (d) => llamar('empresa.p_gestion_cargo_extra', d);
+  const pago = (d) => llamar('empresa.p_gestion_pago', d);
+  const enviar = (d) => pago({ transaccion: 'ENVIAR_PAGO', id_cuenta_cobro: cuenta, comprobante_archivo: 'x.pdf', comprobante_tipo: 'application/pdf', ...d });
+  const confirmar = async (id) => { await comoApp(admin, null); const r = await pago({ transaccion: 'CONFIRMAR_PAGO', id_pago: id }); assert.equal(r.correcto, true, r.notificacion); return r; };
+  // Un trabajo concluido con tantas partidas transcritas.
+  const concluido = async (partidas = 3) => {
+    await comoApp(parroco, p);
+    const s = await llamar('empresa.p_gestion_transcripcion', { transaccion: 'SOLICITAR_TRANSCRIPCION', tipo: bautismo, libros: [libro], registros_estimados: 100, descripcion: 'Libro de bautismos' });
+    assert.equal(s.correcto, true, s.notificacion);
+    await comoApp(admin, null);
+    assert.equal((await llamar('empresa.p_gestion_transcripcion', { transaccion: 'ASIGNAR_OPERADORES', id_trabajo: s.datoadicional, operadores: [operador] })).correcto, true);
+    await comoApp(operador, p);
+    const imp = (await llamar('empresa.p_transcribir', { accion: 'EN_LINEA', id_trabajo: s.datoadicional })).datoadicional;
+    const ids = [];
+    for (let i = 1; i <= partidas; i += 1) {
+      const r = await llamar('sacramentos.p_importar_partida', { id_importacion: imp, fila: { libro: '1', folio: '1', partida: String(i), fecha_celebracion: '02/04/1950', s1_nombres: 'Teresa', s1_primer_apellido: 'Quispe' } });
+      assert.equal(r.correcto, true, r.notificacion);
+      ids.push(r.datoadicional);
+    }
+    await comoApp(admin, null);
+    const c = await llamar('empresa.p_gestion_transcripcion', { transaccion: 'CONCLUIR_TRANSCRIPCION', id_trabajo: s.datoadicional });
+    assert.equal(c.correcto, true, c.notificacion);
+    return { trabajo: s.datoadicional, ids };
+  };
+
+  beforeEach(async () => {
+    admin = await usuario('admin.extra@prueba.bo', 'SUPERADMIN');
+    p = await crearParroquia(admin, 'Parroquia Extra', 'parroco.extra@prueba.bo');
+    parroco = await idPorCorreo('parroco.extra@prueba.bo');
+    susc = (await q('SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1', [p]))[0].id_suscripcion;
+    bautismo = (await q(`SELECT id FROM parametricas.f_clasificador('TIPO_SACRAMENTO') WHERE codigo = 'BAUTISMO'`))[0].id;
+    await comoApp(admin, null);
+    cuenta = (await llamar('empresa.p_gestion_cuenta_cobro', { transaccion: 'CREAR_CUENTA_COBRO', banco: 'Banco Unión', titular: 'Párroco Control', numero: '1-234567' })).datoadicional;
+    operador = (await llamar('empresa.p_gestion_operador', { transaccion: 'CREAR_OPERADOR', correo: 'op.extra@prueba.bo', nombres: 'Olga', apellidos: 'Ticona', password_hash: 'x' })).datoadicional;
+    await comoDueno();
+    const [{ id }] = await q('SELECT id_version id FROM empresa.contrato_versiones WHERE version = 1');
+    await q(`UPDATE empresa.contrato_versiones SET estado = 'RETIRADA' WHERE estado = 'PUBLICADA'`);
+    await comoApp(admin, null);
+    assert.equal((await llamar('empresa.p_gestion_contrato_version', { transaccion: 'PUBLICAR_VERSION', id })).correcto, true);
+    await comoApp(parroco, p);
+    const g = await llamar('empresa.p_gestion_contrato', { transaccion: 'GENERAR_CONTRATO' });
+    assert.equal((await llamar('empresa.p_gestion_contrato', { transaccion: 'SUBIR_FIRMADO', id_contrato: g.datoadicional, firmado_archivo: 'f.pdf', firmado_tipo: 'application/pdf' })).correcto, true);
+    libro = (await llamar('sacramentos.p_gestion_libro', { transaccion: 'CREAR_LIBRO', tipo: bautismo, numero: '1' })).datoadicional;
+  });
+
+  it('al concluir queda el cargo hasta la siguiente mensualidad, y se puede pagar aparte sin mover la vigencia', async () => {
+    const { trabajo } = await concluido();
+    const k = await cargoDe(trabajo);
+    const [t] = await q('SELECT monto_final FROM empresa.transcripciones WHERE id_trabajo = $1', [trabajo]);
+    assert.equal(Number(k.monto), Number(t.monto_final));
+    const [{ prox, antes }] = await q(`SELECT empresa.f_proximo_cobro($1)::text prox, pagado_hasta::text antes FROM empresa.suscripciones WHERE id_suscripcion = $1`, [susc]);
+    assert.equal(k.vence.toLocaleDateString('en-CA'), prox);
+    await comoApp(parroco, p);
+    const [{ d }] = await q('SELECT empresa.f_cobro() d');
+    assert.equal(d.extras.length, 1);
+    assert.equal(d.extras[0].estado, 'PENDIENTE');
+    const e = await enviar({ modalidad: 'EXTRA', id_cargo_extra: k.id_cargo_extra });
+    assert.equal(e.correcto, true, e.notificacion);
+    assert.match((await enviar({ modalidad: 'EXTRA', id_cargo_extra: k.id_cargo_extra })).notificacion, /por confirmar/);
+    const r = await confirmar(e.datoadicional);
+    assert.match(r.notificacion, /servicio extra/);
+    assert.equal((await cargoDe(trabajo)).estado, 'PAGADO');
+    const [s] = await q('SELECT pagado_hasta::text ph FROM empresa.suscripciones WHERE id_suscripcion = $1', [susc]);
+    assert.equal(s.ph, antes, 'no cambia el período pagado');
+    await comoApp(parroco, p);
+    assert.match((await enviar({ modalidad: 'EXTRA', id_cargo_extra: k.id_cargo_extra })).notificacion, /por pagar/);
+  });
+
+  it('si no se paga aparte, se suma solo a la mensualidad de esa fecha', async () => {
+    const { trabajo } = await concluido();
+    const k = await cargoDe(trabajo);
+    const [{ mensual }] = await q('SELECT monto_mensual mensual FROM empresa.suscripciones WHERE id_suscripcion = $1', [susc]);
+    await comoApp(parroco, p);
+    assert.equal(Number((await q('SELECT empresa.f_cobro() d'))[0].d.extras_a_sumar), Number(k.monto));
+    const e = await enviar({ modalidad: 'MESES', meses: 1 });
+    assert.equal(e.correcto, true, e.notificacion);
+    await comoDueno();
+    const [g] = await q('SELECT monto, monto_extras FROM empresa.pagos WHERE id_pago = $1', [e.datoadicional]);
+    assert.deepEqual([Number(g.monto), Number(g.monto_extras)], [Number(mensual) + Number(k.monto), Number(k.monto)]);
+    assert.equal((await cargoDe(trabajo)).estado, 'PENDIENTE', 'hasta que se confirme');
+    await confirmar(e.datoadicional);
+    assert.equal((await cargoDe(trabajo)).estado, 'PAGADO');
+    await comoApp(parroco, p);
+    assert.equal(Number((await q('SELECT empresa.f_cobro() d'))[0].d.extras_a_sumar), 0, 'no se cobra dos veces');
+  });
+
+  it('un pago rechazado deja el cargo por pagar', async () => {
+    const { trabajo } = await concluido();
+    const k = await cargoDe(trabajo);
+    await comoApp(parroco, p);
+    const e = await enviar({ modalidad: 'EXTRA', id_cargo_extra: k.id_cargo_extra });
+    await comoApp(admin, null);
+    assert.equal((await pago({ transaccion: 'RECHAZAR_PAGO', id_pago: e.datoadicional, motivo: 'El comprobante no se lee' })).correcto, true);
+    assert.equal((await cuotas(k.id_cargo_extra))[0].estado, 'PENDIENTE');
+    await comoApp(parroco, p);
+    assert.equal((await enviar({ modalidad: 'EXTRA', id_cargo_extra: k.id_cargo_extra })).correcto, true, 'se puede enviar de nuevo');
+  });
+
+  it('en cuotas aprobadas por la empresa: 3 por defecto, que suman el total, una con cada mensualidad', async () => {
+    const { trabajo } = await concluido(7);
+    const k = await cargoDe(trabajo);
+    await comoApp(admin, null);
+    assert.equal((await gestion({ id: k.id_cargo_extra, transaccion: 'PEDIR_CUOTAS' })).correcto, false, 'las pide la parroquia');
+    await comoApp(parroco, p);
+    assert.equal((await gestion({ id: k.id_cargo_extra, transaccion: 'APROBAR_CUOTAS' })).correcto, false, 'las aprueba la empresa');
+    assert.match((await gestion({ id: k.id_cargo_extra, transaccion: 'PEDIR_CUOTAS', cuotas: '1' })).notificacion, /de 2 a/);
+    assert.equal((await gestion({ id: k.id_cargo_extra, transaccion: 'PEDIR_CUOTAS' })).correcto, true);
+    assert.equal((await cargoDe(trabajo)).cuotas_pedidas, 3);
+    await comoApp(admin, null);
+    assert.match((await gestion({ id: k.id_cargo_extra, transaccion: 'RECHAZAR_CUOTAS', motivo: 'No' })).notificacion, /motivo/);
+    assert.equal((await gestion({ id: k.id_cargo_extra, transaccion: 'APROBAR_CUOTAS' })).correcto, true);
+    const c = await cuotas(k.id_cargo_extra);
+    assert.equal(c.length, 3);
+    assert.equal(c.reduce((a, x) => a + Number(x.monto), 0).toFixed(2), Number(k.monto).toFixed(2));
+    const mes = (x) => x.vence.getFullYear() * 12 + x.vence.getMonth();
+    assert.deepEqual([mes(c[1]) - mes(c[0]), mes(c[2]) - mes(c[1])], [1, 1]);
+    // La mensualidad sólo lleva la cuota que toca.
+    await comoApp(parroco, p);
+    assert.equal(Number((await q('SELECT empresa.f_cobro() d'))[0].d.extras_a_sumar), Number(c[0].monto));
+    const e = await enviar({ modalidad: 'MESES', meses: 1 });
+    await confirmar(e.datoadicional);
+    assert.deepEqual((await cuotas(k.id_cargo_extra)).map((x) => x.estado), ['PAGADA', 'PENDIENTE', 'PENDIENTE']);
+    assert.equal((await cargoDe(trabajo)).estado, 'EN_CUOTAS');
+  });
+
+  it('a los 15 días del plazo se suspende el acceso a los libros transcritos, y al pagar vuelve', async () => {
+    const { trabajo, ids } = await concluido();
+    const k = await cargoDe(trabajo);
+    await comoApp(parroco, p);
+    const visibles = async () => (await q(`SELECT id_sacramento FROM sacramentos.f_buscar('', $1, NULL, NULL, NULL, 50, 0)`, [bautismo])).length;
+    const antes = await visibles();
+    assert.ok(antes > 0);
+    assert.ok((await q('SELECT sacramentos.f_detalle($1) d', [ids[0]]))[0].d);
+    await comoDueno();
+    await q(`UPDATE empresa.cargos_extra_cuotas SET vence = current_date - 15 WHERE id_cargo_extra = $1`, [k.id_cargo_extra]);
+    assert.equal((await q('SELECT empresa.f_libro_bloqueado($1) b', [libro]))[0].b, false, 'el día 15 todavía no');
+    await q(`UPDATE empresa.cargos_extra_cuotas SET vence = current_date - 16 WHERE id_cargo_extra = $1`, [k.id_cargo_extra]);
+    assert.equal((await q('SELECT empresa.f_libro_bloqueado($1) b', [libro]))[0].b, true);
+    await comoApp(parroco, p);
+    assert.equal(await visibles(), 0);
+    assert.equal((await q('SELECT sacramentos.f_detalle($1) d', [ids[0]]))[0].d, null);
+    assert.equal((await q('SELECT empresa.f_cobro() d'))[0].d.extras[0].en_mora, true);
+    const e = await enviar({ modalidad: 'EXTRA', id_cargo_extra: k.id_cargo_extra });
+    await confirmar(e.datoadicional);
+    await comoApp(parroco, p);
+    assert.equal(await visibles(), antes);
+  });
+
+  it('la empresa anula un cargo con motivo y deja de contar', async () => {
+    const { trabajo } = await concluido();
+    const k = await cargoDe(trabajo);
+    await comoDueno();
+    await q(`UPDATE empresa.cargos_extra_cuotas SET vence = current_date - 40 WHERE id_cargo_extra = $1`, [k.id_cargo_extra]);
+    await comoApp(admin, null);
+    assert.equal((await gestion({ id: k.id_cargo_extra, transaccion: 'ANULAR_CARGO_EXTRA', motivo: 'Se acordó sin costo' })).correcto, true);
+    await comoDueno();
+    assert.equal((await q('SELECT empresa.f_libro_bloqueado($1) b', [libro]))[0].b, false);
+    assert.equal((await cargoDe(trabajo)).estado, 'ANULADO');
   });
 });

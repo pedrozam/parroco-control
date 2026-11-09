@@ -33,9 +33,9 @@
 
       <section v-else-if="k.estado === 'CONFIRMADA'" class="mt-6 rounded-2xl border border-exito/40 bg-exito/10 p-5">
         <h2 class="font-semibold text-exito">¡Compra confirmada!</h2>
-        <p class="mt-1 text-sm">Descargue sus tickets. Cada uno tiene un código QR que se controla una sola vez.</p>
-        <a :href="`/api/publico/compras/${k.codigo}/tickets`" target="_blank" rel="noopener" class="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-acento px-4 text-sm font-semibold text-sobre-acento hover:bg-acento-fuerte">
-          <PcIcono nombre="download" :tamano="18" />Descargar mis tickets</a>
+        <p class="mt-1 text-sm">Vea o descargue sus tickets. Cada uno tiene un código QR que se controla una sola vez.</p>
+        <button type="button" class="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-acento px-4 text-sm font-semibold text-sobre-acento hover:bg-acento-fuerte" @click="verTickets">
+          <PcIcono nombre="confirmation_number" :tamano="18" />Ver mis tickets</button>
       </section>
 
       <section v-else class="mt-6 rounded-2xl border border-borde bg-superficie p-5">
@@ -51,7 +51,7 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { api, subirArchivo } from '@/services/api';
+import { abrirArchivo, api, subirArchivo } from '@/services/api';
 import { useToasts } from '@/stores/toasts';
 
 const route = useRoute();
@@ -65,6 +65,8 @@ const bs = (v) => `Bs ${Number(v ?? 0).toLocaleString('es-BO', { minimumFraction
 const dmy = (v) => String(v ?? '').slice(0, 10).split('-').reverse().join('/');
 const fechaHora = (v) => new Date(v).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' });
 const cargar = async () => { k.value = await api.get(`/publico/compras/${encodeURIComponent(route.params.codigo)}`); };
+
+const verTickets = () => abrirArchivo(`/publico/compras/${encodeURIComponent(k.value.codigo)}/tickets`).catch((e) => toasts.error(e.message));
 
 const subir = async (e) => {
   const a = e.target.files?.[0];

@@ -22,7 +22,8 @@
       </fieldset>
       <PcSelect v-if="(parametros.grupos ?? []).length" v-model="form.id_grupo" etiqueta="Grupo que lo organiza" :opciones="parametros.grupos" :buscable="false" ayuda="Opcional" />
       <label class="flex min-h-11 items-center gap-3 text-sm"><input v-model="form.publica" type="checkbox" class="size-5 accent-acento" />
-        Publicar el viaje: tiene su página con inscripción en línea{{ parametros.es_movimiento ? '' : ' y aparece en la página de la parroquia' }}</label>
+        Publicar el viaje: tiene su página con inscripción en línea, ayuda y becas{{ parametros.es_movimiento ? '' : ', y aparece en la página de la parroquia' }}</label>
+      <p class="-mt-2 text-xs" :class="form.publica && Number(parametros.costo_pagina) ? 'font-medium text-alerta' : 'text-suave'">{{ textoCostoPagina }}</p>
       <p v-if="!viaje" class="text-xs text-suave">Usted queda como organizador. El cobro del servicio empieza recién cuando abre las inscripciones.</p>
     </form>
     <template #pie>
@@ -50,6 +51,9 @@ const form = reactive({});
 const f = (v) => (v ? String(v).slice(0, 10) : '');
 const monedas = computed(() => (props.parametros.monedas ?? []).map((m) => ({ id: m.id, nombre: `${m.nombre} (${m.simbolo})` })));
 const bob = () => (props.parametros.monedas ?? []).find((m) => m.codigo === 'BOB')?.id ?? null;
+const textoCostoPagina = computed(() => (Number(props.parametros.costo_pagina)
+  ? `La página pública cuesta Bs ${Number(props.parametros.costo_pagina).toLocaleString('es-BO', { minimumFractionDigits: 2 })} al mes, sumados al cobro del viaje, mientras esté publicada y hasta que el viaje concluya.`
+  : 'La página pública está incluida en su módulo de página web: no tiene costo adicional.'));
 const vacio = () => ({ titulo: '', objetivo: '', condiciones: '', descripcion: '', fecha_salida: '', fecha_regreso: '', inscripcion_desde: '', inscripcion_hasta: '', cupo: '', id_moneda: bob(), id_grupo: null, publica: true });
 const limpiar = () => Object.assign(form, vacio());
 watch(abierto, (v) => {
