@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 import { api } from '@/services/api';
+import { borrarViajes } from '@/services/sinConexion';
 
 const CLAVE_PARROQUIA = 'pc-parroquia';
 
@@ -28,6 +29,7 @@ export const useSesion = defineStore('sesion', () => {
   const debeCambiarPassword = ref(false);
   const idParroquia = ref(leerParroquia());
   const cargada = ref(false);
+  const sinRed = ref(false);
   const menu = ref([]);
   const accesos = ref([]);
   const avisoSuscripcion = ref(null);
@@ -51,7 +53,9 @@ export const useSesion = defineStore('sesion', () => {
     if (cargada.value) return;
     try {
       aplicar(await api.get('/auth/sesion'));
-    } catch {
+    } catch (e) {
+      // Sin red no se sabe si hay sesión: es distinto de no tenerla.
+      sinRed.value = e.estado === 0;
       cargada.value = true;
     }
   };
@@ -76,6 +80,7 @@ export const useSesion = defineStore('sesion', () => {
 
   const salir = async () => {
     await api.post('/auth/logout').catch(() => {});
+    borrarViajes();
     limpiar();
   };
 
@@ -100,7 +105,7 @@ export const useSesion = defineStore('sesion', () => {
   };
 
   return {
-    usuario, parroquias, esEmpresa, debeCambiarPassword, idParroquia, parroquia, cargada, menu, accesos, avisoSuscripcion, entregasRecibidas, tareas, servicios,
+    sinRed, usuario, parroquias, esEmpresa, debeCambiarPassword, idParroquia, parroquia, cargada, menu, accesos, avisoSuscripcion, entregasRecibidas, tareas, servicios,
     cargar, recargar, ingresar, salir, expirar, elegirParroquia, cargarInicio,
   };
 });

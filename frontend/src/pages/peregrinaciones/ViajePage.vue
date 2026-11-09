@@ -140,6 +140,7 @@
 
     <!-- ---------------------------------------------------------------- pagos y cuentas -->
     <PcViajePreparacion v-else-if="ver === 'preparacion' && prep" :p="prep" :id-viaje="v.id" @cambio="cargar" />
+    <PcViajeLogistica v-else-if="ver === 'logistica' && log" :l="log" :id-viaje="v.id" @cambio="cargar" />
     <PcViajeApoyos v-else-if="ver === 'apoyos' && apo" :a="apo" :id-viaje="v.id" @cambio="cargar" />
     <PcViajePagos v-else-if="ver === 'pagos' && fin" :f="fin" :id-viaje="v.id" @cambio="cargar" />
     <PcViajeCuentas v-else-if="ver === 'cuentas' && fin" :f="fin" :id-viaje="v.id" :monedas="parametros.monedas ?? []" @cambio="cargar" />
@@ -354,6 +355,7 @@ const v = ref(null);
 const fin = ref(null);
 const prep = ref(null);
 const apo = ref(null);
+const log = ref(null);
 const parametros = ref({});
 const ver = ref('resumen');
 const filtro = ref('PREINSCRITA');
@@ -398,6 +400,7 @@ const pestanas = computed(() => [
   { id: 'precios', nombre: 'Precios y delegaciones' },
   { id: 'equipo', nombre: 'Equipo' },
   { id: 'inscritos', nombre: 'Inscritos', contador: (v.value?.inscripciones ?? []).filter((i) => i.estado === 'PREINSCRITA').length },
+  ...(log.value ? [{ id: 'logistica', nombre: 'Logística' }] : []),
   ...(prep.value ? [{ id: 'preparacion', nombre: 'Preparación', contador: prep.value.inscritos.reduce((n, i) => n + i.documentos.filter((d) => d.estado === 'ENVIADO').length, 0) }] : []),
   ...(fin.value ? [{ id: 'pagos', nombre: 'Pagos', contador: fin.value.pagos.filter((g) => g.estado === 'ENVIADO').length }, { id: 'cuentas', nombre: 'Cuentas' }] : []),
   ...(apo.value ? [{ id: 'apoyos', nombre: 'Apoyos', contador: apo.value.aportes.filter((x) => x.estado === 'ENVIADO' || x.excedente_destino === 'PENDIENTE').length
@@ -421,11 +424,15 @@ const esNacional = (idPais) => (parametros.value.paises ?? []).find((p) => p.id 
 
 const cargar = async () => {
   v.value = await api.get(`/peregrinaciones/${route.params.id}`);
-  const sinFinanzas = v.value.suspension === 'DEFINITIVA' || v.value.mi_rol === 'AGENCIA';
-  [fin.value, prep.value, apo.value] = sinFinanzas ? [null, null, null] : await Promise.all([
-    api.get(`/peregrinaciones/${route.params.id}/finanzas`).catch(() => null),
-    api.get(`/peregrinaciones/${route.params.id}/preparacion`).catch(() => null),
-    api.get(`/peregrinaciones/${route.params.id}/apoyos`).catch(() => null),
+  const ruta = `/peregrinaciones/${route.params.id}`;
+  const opcional = (parte) => api.get(`${ruta}/${parte}`).catch(() => null);
+  const definitiva = v.value.suspension === 'DEFINITIVA';
+  const sinFinanzas = definitiva || v.value.mi_rol === 'AGENCIA';
+  [log.value, fin.value, prep.value, apo.value] = await Promise.all([
+    definitiva ? null : opcional('logistica'),
+    sinFinanzas ? null : opcional('finanzas'),
+    sinFinanzas ? null : opcional('preparacion'),
+    sinFinanzas ? null : opcional('apoyos'),
   ]);
 };
 const enviar = (ruta, datos, cerrar) => ejecutarGuardado(async () => {

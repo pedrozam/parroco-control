@@ -2,6 +2,7 @@
   <PcPageHeader titulo="Peregrinaciones" descripcion="Viajes con sus destinos, itinerario, precios, delegaciones, equipo e inscritos">
     <PcBoton v-if="parametros.puede_crear" icono="add" @click="dialogo = true">Nuevo viaje</PcBoton>
   </PcPageHeader>
+  <PcDescargaViaje class="mb-5" />
 
   <PcSkeleton v-if="cargando && !viajes.length" class="h-48" />
   <PcEmptyState v-else-if="!viajes.length" icono="luggage" titulo="Todavía no hay viajes">

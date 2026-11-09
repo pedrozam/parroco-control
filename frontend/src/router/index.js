@@ -8,6 +8,7 @@ const routes = [
   { path: '/p/:slug', component: () => import('@/pages/ParroquiaPublicaPage.vue'), meta: { publica: true } },
   { path: '/p/:slug/campana/:id', component: () => import('@/pages/CampanaPublicaPage.vue'), meta: { publica: true } },
   { path: '/p/:slug/compra/:codigo', component: () => import('@/pages/CompraPublicaPage.vue'), meta: { publica: true } },
+  { path: '/sin-conexion', component: () => import('@/pages/SinConexionPage.vue'), meta: { publica: true } },
   { path: '/peregrinacion/aporte/:token', component: () => import('@/pages/AportePage.vue'), meta: { publica: true } },
   { path: '/peregrinacion/:codigo', component: () => import('@/pages/ViajePublicoPage.vue'), meta: { publica: true } },
   { path: '/cambiar-password', component: () => import('@/pages/CambiarPasswordPage.vue') },
@@ -42,6 +43,7 @@ const routes = [
       { path: 't/:codigo', component: () => import('@/pages/campanas/TicketPage.vue'), meta: { parroquia: true } },
       { path: 'peregrinaciones', component: () => import('@/pages/peregrinaciones/PeregrinacionesPage.vue'), meta: { parroquia: true } },
       { path: 'peregrinaciones/:id(\\d+)', component: () => import('@/pages/peregrinaciones/ViajePage.vue'), meta: { parroquia: true } },
+      { path: 'grupo-viaje/:id(\\d+)', component: () => import('@/pages/peregrinaciones/GrupoViajePage.vue'), meta: { parroquia: true } },
       { path: 'mi-peregrinacion', component: () => import('@/pages/peregrinaciones/MiPeregrinacionPage.vue'), meta: { parroquia: true } },
       { path: 'cobros', component: () => import('@/pages/cobros/CobrosPage.vue'), meta: { parroquia: true } },
       { path: 'cobros/ajustes', component: () => import('@/pages/cobros/AjustesPage.vue'), meta: { parroquia: true } },
@@ -115,6 +117,8 @@ router.beforeEach(async (to) => {
   await sesion.cargar();
 
   if (to.meta.publica) return to.path === '/login' && sesion.usuario ? '/inicio' : true;
+  // Sin internet no se puede validar la sesión: se abre lo que la persona guardó en su dispositivo.
+  if (!sesion.usuario && sesion.sinRed) return '/sin-conexion';
   if (!sesion.usuario) return { path: '/login', query: { volver: to.fullPath } };
   if (sesion.debeCambiarPassword) return to.path === '/cambiar-password' ? true : '/cambiar-password';
   // Un sucesor sin parroquias todavía entra a responder la entrega.

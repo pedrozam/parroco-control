@@ -8,6 +8,8 @@ import {
   avisarAporteResultado, avisarEquipo, avisarInscripcion, avisarPagoEnviado, avisarPagoServicio, avisarResultadoPagoViaje, avisarReunion, enviarBienvenida,
 } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
+import { reporteExcel, reportePdf } from '../utils/reportesContabilidad.js';
+import { armarReporteViaje, paraPdf, TIPOS_REPORTE_VIAJE } from '../utils/reportesViaje.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
 
 export const rutas = Router();
@@ -218,6 +220,54 @@ rutas.get('/:id/preparacion', async (req, res) => {
   const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_preparacion($1) AS datos', [id(req.params.id)]));
   if (!f.datos) throw new ErrorApi(404, 'No ve la preparación de este viaje');
   res.json(f.datos);
+});
+
+// ---------------------------------------------------------------- logística, grupos y reportes
+rutas.get('/mi-logistica', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_mi_logistica() AS datos'));
+  res.json({ datos: f.datos });
+});
+
+// Lo que la persona se lleva para usar sin conexión.
+rutas.get('/sin-conexion', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_sin_conexion() AS datos'));
+  res.set('Cache-Control', 'no-store');
+  res.json({ datos: f.datos });
+});
+
+rutas.get('/grupos/:id', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_grupo($1) AS datos', [id(req.params.id)]));
+  if (!f.datos) throw new ErrorApi(404, 'No coordina este grupo');
+  res.json(f.datos);
+});
+
+procedimiento('/transportes', 'peregrinaciones.p_gestion_transporte');
+procedimiento('/hospedajes', 'peregrinaciones.p_gestion_hospedaje');
+procedimiento('/grupos', 'peregrinaciones.p_gestion_grupo_viaje');
+procedimiento('/grupos/lista', 'peregrinaciones.p_pasar_lista');
+procedimiento('/encargos', 'peregrinaciones.p_gestion_encargo');
+
+rutas.get('/:id/logistica', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_logistica($1) AS datos', [id(req.params.id)]));
+  if (!f.datos) throw new ErrorApi(404, 'No ve la logística de este viaje');
+  res.json(f.datos);
+});
+
+rutas.get('/:id/reportes/:tipo', async (req, res) => {
+  const { tipo } = req.params;
+  if (!TIPOS_REPORTE_VIAJE.includes(tipo)) throw new ErrorApi(404, 'No existe ese reporte');
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT peregrinaciones.f_reporte($1, $2) AS datos', [id(req.params.id), tipo]));
+  if (!f.datos) throw new ErrorApi(403, 'No tiene acceso a este reporte');
+  const reporte = armarReporteViaje(tipo, f.datos);
+  const nombre = `${tipo}-viaje-${id(req.params.id)}`;
+  res.set('Cache-Control', 'no-store');
+  if (req.query.formato === 'xlsx') {
+    res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${nombre}.xlsx"` });
+    res.send(Buffer.from(await reporteExcel(reporte)));
+  } else {
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${nombre}.pdf"` });
+    res.send(Buffer.from(await reportePdf(paraPdf(reporte))));
+  }
 });
 
 // ---------------------------------------------------------------- ayudas, becas, fondos y actividades

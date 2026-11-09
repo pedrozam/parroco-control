@@ -57,14 +57,14 @@
 
     <!-- ---------------------------------------------------------------- reuniones -->
     <template v-else>
-      <div class="flex flex-wrap items-center gap-2"><p class="flex-1 text-sm text-suave">Para todo el viaje o una delegación. Si controla la asistencia, la marcan el equipo o cada participante desde su cuenta el día de la reunión.</p>
+      <div class="flex flex-wrap items-center gap-2"><p class="flex-1 text-sm text-suave">Para todo el viaje, una delegación o un grupo de viaje. Si controla la asistencia, la marcan el equipo o cada participante desde su cuenta el día de la reunión.</p>
         <PcBoton v-if="p.puede_reunir" icono="groups" @click="abrirReunion(null)">Nueva reunión</PcBoton></div>
       <PcEmptyState v-if="!p.reuniones.length" icono="groups" titulo="Todavía no hay reuniones" />
       <ul v-else class="space-y-3">
         <li v-for="r in p.reuniones" :key="r.id" class="rounded-2xl border border-borde bg-superficie p-4 text-sm">
           <div class="flex flex-wrap items-start gap-2">
             <div class="min-w-0 flex-1"><p class="font-semibold">{{ r.titulo }}</p>
-              <p class="text-suave">{{ fechaLarga(r.fecha) }}{{ r.hora_inicio ? `, ${r.hora_inicio}${r.hora_fin ? ` a ${r.hora_fin}` : ''}` : '' }} · {{ r.alcance === 'VIAJE' ? 'Todo el viaje' : r.delegacion }} · {{ r.modalidad === 'VIRTUAL' ? 'Virtual' : 'Presencial' }}</p>
+              <p class="text-suave">{{ fechaLarga(r.fecha) }}{{ r.hora_inicio ? `, ${r.hora_inicio}${r.hora_fin ? ` a ${r.hora_fin}` : ''}` : '' }} · {{ r.alcance === 'VIAJE' ? 'Todo el viaje' : (r.delegacion ?? r.grupo) }} · {{ r.modalidad === 'VIRTUAL' ? 'Virtual' : 'Presencial' }}</p>
               <p v-if="r.lugar" class="text-suave">{{ r.lugar }}</p>
               <a v-if="r.enlace" :href="r.enlace" target="_blank" rel="noopener" class="break-all text-acento">{{ r.enlace }}</a></div>
             <PcEstadoBadge :texto="r.estado_descripcion" :tono="r.estado_tono" />
@@ -168,6 +168,7 @@
       <div class="grid gap-4 sm:grid-cols-2">
         <PcSelect v-model="reunion.alcance" etiqueta="Para quién" :opciones="alcances" :buscable="false" :limpiable="false" requerido />
         <PcSelect v-if="reunion.alcance === 'DELEGACION'" v-model="reunion.id_delegacion" etiqueta="Delegación" :opciones="p.delegaciones" :buscable="false" requerido />
+        <PcSelect v-if="reunion.alcance === 'GRUPO'" v-model="reunion.id_grupo_viaje" etiqueta="Grupo de viaje" :opciones="p.grupos_viaje ?? []" :buscable="false" requerido />
       </div>
       <PcInput v-model="reunion.titulo" etiqueta="Tema" ayuda="Por ejemplo, Reunión informativa del viaje" requerido />
       <div class="grid gap-4 sm:grid-cols-3">
@@ -282,7 +283,7 @@ const resumenRequisito = (r) => {
   const cuenta = (e) => ds.filter((d) => d.estado === e).length;
   return `${ds.length} lo deben entregar · ${cuenta('APROBADO')} aprobado(s) · ${cuenta('ENVIADO')} por revisar · ${ds.length - cuenta('APROBADO') - cuenta('ENVIADO')} pendiente(s)`;
 };
-const alcances = computed(() => [...(props.p.puede_configurar ? [{ id: 'VIAJE', nombre: 'Todo el viaje' }] : []), ...(props.p.delegaciones.length ? [{ id: 'DELEGACION', nombre: 'Una delegación' }] : [])]);
+const alcances = computed(() => [...(props.p.puede_configurar ? [{ id: 'VIAJE', nombre: 'Todo el viaje' }] : []), ...(props.p.delegaciones.length ? [{ id: 'DELEGACION', nombre: 'Una delegación' }] : []), ...(props.p.grupos_viaje?.length ? [{ id: 'GRUPO', nombre: 'Un grupo de viaje' }] : [])]);
 const respuesta = (x, r) => (r === undefined || r === null || r === '' ? '—' : x.tipo === 'SI_NO' ? (r === 'SI' ? 'Sí' : 'No') : r);
 
 const enviar = (ruta, datos, cerrar) => ejecutar(async () => {
@@ -345,18 +346,18 @@ const editarFicha = () => { dialogoFicha.value = false; dialogoEditarFicha.value
 // ---------------------------------------------------------------- reuniones
 const limpiarReunion = () => Object.assign(reunion, {
   alcance: alcances.value[0]?.id ?? 'VIAJE', id_delegacion: props.p.delegaciones.length === 1 && !props.p.puede_configurar ? props.p.delegaciones[0].id : null,
-  titulo: '', fecha: props.p.hoy, hora_inicio: '', hora_fin: '', modalidad: 'PRESENCIAL', lugar: '', enlace: '', descripcion: '', controla_asistencia: false,
+  id_grupo_viaje: null, titulo: '', fecha: props.p.hoy, hora_inicio: '', hora_fin: '', modalidad: 'PRESENCIAL', lugar: '', enlace: '', descripcion: '', controla_asistencia: false,
 });
 const abrirReunion = (r) => {
   Object.assign(reunion, { id: r?.id ?? null });
   limpiarReunion();
-  if (r) Object.assign(reunion, { alcance: r.alcance, id_delegacion: r.id_delegacion, titulo: r.titulo, fecha: d10(r.fecha), hora_inicio: r.hora_inicio ?? '', hora_fin: r.hora_fin ?? '',
+  if (r) Object.assign(reunion, { alcance: r.alcance, id_delegacion: r.id_delegacion, id_grupo_viaje: r.id_grupo_viaje, titulo: r.titulo, fecha: d10(r.fecha), hora_inicio: r.hora_inicio ?? '', hora_fin: r.hora_fin ?? '',
     modalidad: r.modalidad, lugar: r.lugar ?? '', enlace: r.enlace ?? '', descripcion: r.descripcion ?? '', controla_asistencia: r.controla_asistencia });
   dialogoReunion.value = true;
 };
 const guardarReunion = () => enviar('/peregrinaciones/reuniones', {
   ...reunion, id_viaje: props.idViaje, transaccion: reunion.id ? 'EDITAR_REUNION' : 'CREAR_REUNION',
-  id_delegacion: reunion.alcance === 'DELEGACION' ? reunion.id_delegacion : null, lugar: reunion.modalidad === 'PRESENCIAL' ? reunion.lugar : '',
+  id_delegacion: reunion.alcance === 'DELEGACION' ? reunion.id_delegacion : null, id_grupo_viaje: reunion.alcance === 'GRUPO' ? reunion.id_grupo_viaje : null, lugar: reunion.modalidad === 'PRESENCIAL' ? reunion.lugar : '',
 }, () => (dialogoReunion.value = false));
 const accionReunion = (r, a) => {
   enReunion.value = r;

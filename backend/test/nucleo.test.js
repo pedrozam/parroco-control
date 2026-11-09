@@ -4,6 +4,8 @@
 import { after, before, beforeEach, afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
+import { reporteExcel, reportePdf } from '../src/utils/reportesContabilidad.js';
+import { armarReporteViaje, paraPdf, TIPOS_REPORTE_VIAJE } from '../src/utils/reportesViaje.js';
 
 const MAESTRA = process.env.PC_CLAVE_MAESTRA;
 const TOTAL_SEDES = 112;
@@ -1516,6 +1518,141 @@ describe('peregrinaciones', () => {
     assert.equal((await llamar('peregrinaciones.p_gestion_fondo', { transaccion: 'ANULAR_ABONO', id_abono: ab.id, motivo: 'Se retiró del viaje' })).correcto, true);
     const ap2 = (await apoyosDe()).aportes.find((x) => x.id === aporte.id);
     assert.deepEqual([Number(ap2.excedente), ap2.excedente_destino], [700, 'PENDIENTE']);
+  });
+
+  // ---------------------------------------------------------------- etapa 5: logística
+  it('carga transporte y hospedaje, arma grupos con coordinador, pasa lista, confirma encargos y arma lo de sin conexión', async () => {
+    await comoApp(responsable, mov);
+    const v = await abierto();
+    const a = await inscribir(v, { documento: '6661111', correo: 'coordina.grupo@correo.bo' });
+    await comoApp(responsable, mov);
+    const b = await inscribir(v, { nombres: 'Beto', documento: '6662222', correo: 'miembro.grupo@correo.bo' });
+    await comoApp(responsable, mov);
+    const c2 = await inscribir(v, { nombres: 'Carla', documento: '6663333', correo: 'otra.grupo@correo.bo', id_delegacion: v.delegaciones[1].id });
+    await comoApp(responsable, mov);
+    const ag = await llamar('peregrinaciones.p_gestion_equipo', { transaccion: 'AGREGAR_EQUIPO', id_viaje: v.id, funcion: 'AGENCIA', correo: 'agencia.log@prueba.bo', nombres: 'Tours', apellidos: 'Andes', password_hash: 'x' });
+    assert.equal(ag.correcto, true, ag.notificacion);
+    const agencia = await idPorCorreo('agencia.log@prueba.bo');
+    await comoDueno();
+    const [bus, acogida, doble] = [await id('TIPO_TRANSPORTE_VIAJE', 'BUS'), await id('TIPO_HOSPEDAJE_VIAJE', 'CASA_ACOGIDA'), await id('TIPO_HABITACION_VIAJE', 'DOBLE')];
+    const log = async () => (await q('SELECT peregrinaciones.f_logistica($1) d', [v.id]))[0].d;
+
+    // La agencia carga el transporte: fecha dentro del viaje y de qué hora a qué hora espera.
+    await comoApp(agencia, mov);
+    const tr = (x) => llamar('peregrinaciones.p_gestion_transporte', { transaccion: 'CREAR_TRANSPORTE', id_viaje: v.id, tipo: bus, nombre: 'Bus 1', origen: 'La Paz', destino: 'Copacabana', fecha: dia(30), hora_desde: '06:00', hora_hasta: '07:00', capacidad: '2', ...x });
+    assert.match((await tr({ fecha: dia(29) })).notificacion, /salida/);
+    assert.match((await tr({ hora_desde: '' })).notificacion, /qué hora/);
+    assert.match((await tr({ hora_desde: '08:00' })).notificacion, /no puede ser antes/);
+    const t1 = await tr({});
+    assert.equal(t1.correcto, true, t1.notificacion);
+    const pasajeros = (lista) => llamar('peregrinaciones.p_gestion_transporte', { transaccion: 'ASIGNAR_PASAJEROS', id: t1.datoadicional, pasajeros: lista });
+    assert.match((await pasajeros([a.id_inscripcion, b.id_inscripcion, c2.id_inscripcion])).notificacion, /entran 2/);
+    assert.equal((await pasajeros([a.id_inscripcion, b.id_inscripcion])).correcto, true);
+
+    // Casa de acogida: se indica quién acoge, y su nombre se guarda cifrado; una habitación para varios.
+    const ho = (x) => llamar('peregrinaciones.p_gestion_hospedaje', { transaccion: 'CREAR_HOSPEDAJE', id_viaje: v.id, tipo: acogida, nombre: 'Casa de la familia Condori', entrada_fecha: dia(30), entrada_desde: '18:00', entrada_hasta: '21:00', salida_fecha: dia(32), ...x });
+    assert.match((await ho({})).notificacion, /quién acoge/);
+    assert.match((await ho({ anfitrion: 'Julia Condori', salida_fecha: dia(40) })).notificacion, /regreso/);
+    const h1 = await ho({ anfitrion: 'Julia Condori', pertenece: 'Renovación Carismática', telefono: '71112222' });
+    assert.equal(h1.correcto, true, h1.notificacion);
+    await comoDueno();
+    const [{ cif }] = await q(`SELECT encode(anfitrion_cif, 'escape') cif FROM peregrinaciones.hospedajes WHERE id_hospedaje = $1`, [h1.datoadicional]);
+    assert.ok(!cif.includes('Julia'), 'el nombre de quien acoge va cifrado');
+    await comoApp(agencia, mov);
+    const hab = (lista) => llamar('peregrinaciones.p_gestion_hospedaje', { transaccion: 'ASIGNAR_HABITACIONES', id: h1.datoadicional, habitaciones: lista });
+    assert.match((await hab([{ nombre: 'Cuarto 1', capacidad: '1', huespedes: [a.id_inscripcion, b.id_inscripcion] }])).notificacion, /más personas/);
+    assert.match((await hab([{ nombre: 'Cuarto 1', capacidad: '2', huespedes: [a.id_inscripcion] }, { nombre: 'Cuarto 2', capacidad: '2', huespedes: [a.id_inscripcion] }])).notificacion, /dos habitaciones/);
+    assert.equal((await hab([{ nombre: 'Cuarto 1', tipo: doble, capacidad: '2', huespedes: [a.id_inscripcion, b.id_inscripcion] }])).correcto, true);
+    assert.equal((await log()).hospedajes[0].anfitrion, 'Julia Condori');
+    assert.equal((await log()).puede_grupos, false, 'la agencia no arma grupos');
+    assert.equal((await llamar('peregrinaciones.p_gestion_grupo_viaje', { transaccion: 'CREAR_GRUPO_VIAJE', id_viaje: v.id, nombre: 'Intruso' })).correcto, false);
+    assert.equal((await q(`SELECT peregrinaciones.f_reporte($1, 'participantes') d`, [v.id]))[0].d, null, 'la agencia no ve los pagos');
+    assert.equal((await q(`SELECT peregrinaciones.f_reporte($1, 'vehiculos') d`, [v.id]))[0].d.secciones[0].filas.length, 2);
+
+    // Grupo: una participante coordina y ve lista, ficha y contactos, pero no pagos.
+    await comoApp(responsable, mov);
+    const grupo = await llamar('peregrinaciones.p_gestion_grupo_viaje', { transaccion: 'CREAR_GRUPO_VIAJE', id_viaje: v.id, nombre: 'Grupo San José', miembros: [a.id_inscripcion, b.id_inscripcion], coordinadores: [a.id_usuario] });
+    assert.equal(grupo.correcto, true, grupo.notificacion);
+    assert.match((await llamar('peregrinaciones.p_gestion_grupo_viaje', { transaccion: 'EDITAR_GRUPO_VIAJE', id: grupo.datoadicional, nombre: 'Grupo San José', coordinadores: [secretaria] })).notificacion, /del equipo o un participante/);
+    await comoDueno();
+    const madre = await id('PARENTESCO', 'MADRE');
+    await comoApp(b.id_usuario, mov);
+    assert.equal((await llamar('peregrinaciones.p_gestion_ficha', { transaccion: 'GUARDAR_FICHA', alergias: 'Maní', contactos: [{ nombre: 'Marta Rojas', parentesco: madre, celular: '71113333' }] })).correcto, true);
+    const verGrupo = async () => (await q('SELECT peregrinaciones.f_grupo($1) d', [grupo.datoadicional]))[0].d;
+    assert.equal(await verGrupo(), null, 'un miembro no ve los datos del grupo');
+    await comoApp(a.id_usuario, mov);
+    let g = await verGrupo();
+    assert.equal(g.miembros.find((x) => x.id_inscripcion === b.id_inscripcion).ficha.alergias, 'Maní');
+    assert.ok(!JSON.stringify(g).includes('saldo'), 'el coordinador de grupo no ve pagos');
+    const ml = (await q('SELECT peregrinaciones.f_mi_logistica() d'))[0].d[0];
+    assert.equal(ml.transportes[0].hora_desde, '06:00');
+    assert.equal(ml.hospedajes[0].anfitrion, 'Julia Condori');
+    assert.deepEqual(ml.hospedajes[0].comparte, ['Beto Mamani Rojas']);
+    assert.equal(ml.coordino[0].nombre, 'Grupo San José');
+
+    // Lista: sólo durante el viaje, y sólo con los del grupo.
+    const lista = (x) => llamar('peregrinaciones.p_pasar_lista', { transaccion: 'PASAR_LISTA', id_grupo_viaje: grupo.datoadicional, titulo: 'Salida a Puno', marcas: [{ id_inscripcion: a.id_inscripcion, presente: true }, { id_inscripcion: b.id_inscripcion, presente: false }], ...x });
+    assert.match((await lista()).notificacion, /durante las fechas/);
+    await comoDueno();
+    await q('UPDATE peregrinaciones.viajes SET fecha_salida = current_date WHERE id_viaje = $1', [v.id]);
+    await comoApp(a.id_usuario, mov);
+    assert.equal((await lista({ marcas: [{ id_inscripcion: c2.id_inscripcion, presente: true }] })).correcto, false, 'no marca a quien no es del grupo');
+    assert.match((await lista()).notificacion, /1 presente\(s\) de 2/);
+    g = await verGrupo();
+    assert.deepEqual(g.listas[0].ausentes, ['Beto Mamani Rojas']);
+
+    // Encargos: el organizador los pide y la coordinadora confirma la entrega.
+    await comoApp(responsable, mov);
+    assert.equal((await llamar('peregrinaciones.p_gestion_encargo', { transaccion: 'CREAR_ENCARGO', id_viaje: v.id, descripcion: 'Refrigerios del día', cantidad: '20', grupos: [grupo.datoadicional] })).correcto, true);
+    assert.equal((await llamar('peregrinaciones.p_gestion_encargo', { transaccion: 'CREAR_ENCARGO', id_viaje: v.id, descripcion: 'Velas', grupos: [grupo.datoadicional] })).correcto, true);
+    await comoApp(b.id_usuario, mov);
+    assert.equal((await llamar('peregrinaciones.p_gestion_encargo', { transaccion: 'CREAR_ENCARGO', id_viaje: v.id, descripcion: 'Intruso', grupos: [grupo.datoadicional] })).correcto, false);
+    await comoApp(a.id_usuario, mov);
+    g = await verGrupo();
+    const [e2, e1] = g.encargos;
+    assert.deepEqual(e1.acciones.map((x) => x.transaccion).sort(), ['CONFIRMAR_ENCARGO', 'NO_ENTREGAR_ENCARGO'], 'la coordinadora sólo confirma');
+    assert.equal((await llamar('peregrinaciones.p_gestion_encargo', { transaccion: 'CONFIRMAR_ENCARGO', id: e1.id })).correcto, true);
+    assert.match((await llamar('peregrinaciones.p_gestion_encargo', { transaccion: 'NO_ENTREGAR_ENCARGO', id: e2.id })).notificacion, /motivo/);
+    assert.equal((await llamar('peregrinaciones.p_gestion_encargo', { transaccion: 'NO_ENTREGAR_ENCARGO', id: e2.id, observacion: 'No había en la tienda' })).correcto, true);
+    await comoApp(b.id_usuario, mov);
+    assert.equal((await llamar('peregrinaciones.p_gestion_encargo', { transaccion: 'REABRIR_ENCARGO', id: e1.id })).correcto, false);
+
+    // Reunión del grupo: la convoca la coordinadora y sólo les toca a sus miembros.
+    await comoApp(a.id_usuario, mov);
+    const re = await llamar('peregrinaciones.p_gestion_reunion', { transaccion: 'CREAR_REUNION', id_viaje: v.id, alcance: 'GRUPO', id_grupo_viaje: grupo.datoadicional, titulo: 'Reunión del grupo', modalidad: 'PRESENCIAL', fecha: dia(1) });
+    assert.equal(re.correcto, true, re.notificacion);
+    assert.equal((await llamar('peregrinaciones.p_gestion_reunion', { transaccion: 'CREAR_REUNION', id_viaje: v.id, titulo: 'De todo el viaje', modalidad: 'PRESENCIAL', fecha: dia(1) })).correcto, false, 'no convoca a todo el viaje');
+    await comoApp(b.id_usuario, mov);
+    assert.ok((await q('SELECT peregrinaciones.f_mi_preparacion() d'))[0].d[0].reuniones.some((x) => x.titulo === 'Reunión del grupo'));
+    await comoApp(c2.id_usuario, mov);
+    assert.ok(!(await q('SELECT peregrinaciones.f_mi_preparacion() d'))[0].d[0].reuniones.some((x) => x.titulo === 'Reunión del grupo'), 'a otro participante no le toca');
+
+    // Sin conexión: cada uno lleva lo suyo; la lista de emergencia, sólo quien cuida a otros.
+    const sin = async () => (await q('SELECT peregrinaciones.f_sin_conexion() d'))[0].d[0];
+    let s = await sin();
+    assert.equal(s.emergencia.length, 0, 'un participante no lleva datos médicos de otros');
+    assert.equal(s.mi_transporte.length, 0);
+    await comoApp(b.id_usuario, mov);
+    s = await sin();
+    assert.equal(s.mi_ficha.alergias, 'Maní');
+    assert.equal(s.emergencia.length, 0);
+    await comoApp(a.id_usuario, mov);
+    s = await sin();
+    assert.deepEqual(s.emergencia.map((x) => x.id_inscripcion).sort(), [a.id_inscripcion, b.id_inscripcion].sort(), 'la coordinadora lleva sólo a su grupo');
+    await comoApp(responsable, mov);
+    assert.equal((await sin()).emergencia.length, 3);
+    await comoApp(agencia, mov);
+    assert.equal(await sin(), undefined, 'la agencia no lleva la lista de emergencia');
+
+    // Los reportes se generan en PDF y Excel, también con caracteres que el PDF no admite.
+    await comoApp(responsable, mov);
+    for (const tipo of TIPOS_REPORTE_VIAJE) {
+      const datos = (await q('SELECT peregrinaciones.f_reporte($1, $2) d', [v.id, tipo]))[0].d;
+      assert.ok(datos, tipo);
+      const r = armarReporteViaje(tipo, { ...datos, viaje: `${datos.viaje} 🙏 O−` });
+      assert.ok((await reportePdf(paraPdf(r))).length > 500, `PDF de ${tipo}`);
+      assert.ok((await reporteExcel(r)).byteLength > 500, `Excel de ${tipo}`);
+    }
   });
 });
 

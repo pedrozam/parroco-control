@@ -28,6 +28,13 @@
           </div>
         </section>
 
+        <a v-if="p.peregrinaciones?.length" href="#peregrinaciones" class="mb-10 flex items-center gap-3 rounded-2xl border border-acento/40 bg-acento/5 p-4 text-sm transition hover:border-acento">
+          <PcIcono nombre="luggage" :tamano="24" class="text-acento" />
+          <span class="min-w-0 flex-1"><b>{{ p.peregrinaciones.length === 1 ? 'Estamos organizando una peregrinación' : `Estamos organizando ${p.peregrinaciones.length} peregrinaciones` }}</b>
+            <span class="block text-suave">{{ p.peregrinaciones.map((x) => x.titulo).join(' · ') }}</span></span>
+          <PcIcono nombre="arrow_forward" :tamano="20" class="text-acento" />
+        </a>
+
         <section v-if="p.avisos.length" class="mb-10" aria-labelledby="t-avisos">
           <h2 id="t-avisos" class="mb-4 font-titulo text-2xl font-semibold">Avisos parroquiales</h2>
           <div class="grid gap-3 sm:grid-cols-2">

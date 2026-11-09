@@ -5,6 +5,7 @@
     <p class="text-sm text-suave">Si te inscribiste en un viaje de otra parroquia o movimiento, elígelo arriba, en el cambio de parroquia.</p>
   </PcEmptyState>
   <div v-else class="space-y-8">
+    <PcDescargaViaje />
     <article v-for="i in viajes" :key="i.id" class="space-y-4">
       <div class="flex flex-wrap items-start gap-2">
         <h2 class="min-w-0 flex-1 font-titulo text-2xl font-semibold">{{ i.viaje.titulo }}</h2>
@@ -17,6 +18,7 @@
           <dd v-if="i.delegacion" class="text-suave">{{ i.delegacion }}</dd></div>
       </dl>
       <PcMiCuentaViaje v-if="pagos[i.id]" :c="pagos[i.id]" @cambio="cargar" />
+      <PcMiLogistica v-if="logistica[i.id]" :c="logistica[i.id]" />
       <PcMisApoyos v-if="apoyos[i.id]" :c="apoyos[i.id]" @cambio="cargar" />
       <PcMiPreparacion v-if="preparacion[i.id]" :c="preparacion[i.id]" :ficha="ficha" @cambio="cargar" />
       <section class="rounded-2xl border border-borde bg-superficie p-4 text-sm">
@@ -59,16 +61,18 @@ const viajes = ref([]);
 const pagos = ref({});
 const preparacion = ref({});
 const apoyos = ref({});
+const logistica = ref({});
 const ficha = ref(null);
 const dmy = (x) => String(x ?? '').slice(0, 10).split('-').reverse().join('/');
 const num = (x) => Number(x ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const cargar = async () => {
-  const [v, p, pr, fi, ap] = await Promise.all([api.get('/peregrinaciones/mis-viajes'), api.get('/peregrinaciones/mis-pagos'), api.get('/peregrinaciones/mi-preparacion'), api.get('/peregrinaciones/mi-ficha'), api.get('/peregrinaciones/mis-apoyos')]);
+  const [v, p, pr, fi, ap, lo] = await Promise.all([api.get('/peregrinaciones/mis-viajes'), api.get('/peregrinaciones/mis-pagos'), api.get('/peregrinaciones/mi-preparacion'), api.get('/peregrinaciones/mi-ficha'), api.get('/peregrinaciones/mis-apoyos'), api.get('/peregrinaciones/mi-logistica')]);
   viajes.value = v.datos;
   pagos.value = Object.fromEntries(p.datos.map((x) => [x.id_inscripcion, x]));
   preparacion.value = Object.fromEntries(pr.datos.map((x) => [x.id_inscripcion, x]));
   ficha.value = fi;
+  logistica.value = Object.fromEntries(lo.datos.map((x) => [x.id_inscripcion, x]));
   apoyos.value = Object.fromEntries(ap.datos.map((x) => [x.id_inscripcion, x]));
 };
 
