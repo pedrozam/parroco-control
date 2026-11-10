@@ -6097,6 +6097,16 @@ describe('cobro de servicios extra', () => {
     await q("UPDATE empresa.cargos_extra_cuotas SET estado = 'PAGADA' WHERE id_cuota = $1", [cuota.id_cuota]);
     assert.deepEqual(await avisos(), [], 'pagada, no avisa');
   });
+  it('al quedar pagado el trabajo, cada operador gana su comisión por partida', async () => {
+    const { trabajo } = await concluido(3);
+    const k = await cargoDe(trabajo);
+    await comoDueno();
+    assert.equal((await q('SELECT count(*)::int n FROM empresa.comisiones WHERE origen = $1 AND id_origen = $2', ['TRABAJO', trabajo]))[0].n, 0, 'sin pagar, no hay comisión');
+    await q(`UPDATE empresa.cargos_extra SET estado = 'PAGADO' WHERE id_cargo_extra = $1`, [k.id_cargo_extra]);
+    const [c] = await q('SELECT id_usuario, base, tasa, monto FROM empresa.comisiones WHERE origen = $1 AND id_origen = $2', ['TRABAJO', trabajo]);
+    assert.equal(c.id_usuario, operador);
+    assert.deepEqual([Number(c.base), Number(c.tasa), Number(c.monto)], [3, 1.5, 4.5]);
+  });
 });
 
 describe('auditoría y usuarios globales', () => {
@@ -6556,5 +6566,118 @@ describe('clasificadores generales', () => {
     assert.equal(d.parroquias, false);
     assert.equal(Number(d.propios), 1, 'lo que la parroquia agregó se conserva');
     assert.match((await llamar('parametricas.p_valores_propios', { grupo: 'GRUPO_IGLESIA', permitir: true })).notificacion, /denegada/);
+  });
+});
+
+describe('contabilidad de la empresa', () => {
+  let admin, p, parroco, lugar, cobro, susc, comercializador;
+  const enLugar = () => comoApp(admin, lugar);
+  const movimientos = async (origen) => { await comoDueno(); return q('SELECT m.tipo, m.monto, k.codigo, m.id_cuenta FROM contabilidad.movimientos m JOIN contabilidad.categorias k ON k.id_categoria = m.id_categoria WHERE m.id_parroquia = $1 AND m.origen = $2 AND m.estado = $3 ORDER BY m.id_movimiento', [lugar, origen, 'REGISTRADO']); };
+  const pagar = async (monto, extras = 0, cuando = 'now()') => {
+    await comoDueno();
+    const [{ id_pago: id }] = await q(`INSERT INTO empresa.pagos (id_suscripcion, modalidad, meses, monto, monto_extras, id_cuenta_cobro, estado, transaccion, fecha_creado)
+      VALUES ($1, 'MESES', 1, $2, $3, $4, 'ENVIADO', 'ENVIAR_PAGO', ${cuando}) RETURNING id_pago`, [susc, monto, extras, cobro]);
+    await q(`UPDATE empresa.pagos SET estado = 'CONFIRMADO', fecha_atencion = ${cuando} WHERE id_pago = $1`, [id]);
+    return id;
+  };
+
+  beforeEach(async () => {
+    admin = await usuario('admin.contable@prueba.bo', 'SUPERADMIN');
+    p = await crearParroquia(admin, 'Parroquia que Paga', 'parroco.contable@prueba.bo');
+    parroco = await idPorCorreo('parroco.contable@prueba.bo');
+    await comoDueno();
+    lugar = (await q('SELECT parroquia.f_lugar_empresa() l'))[0].l;
+    await asignar(admin, 'CONTABILIDAD_EMPRESA', lugar);
+    susc = (await q('SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1', [p]))[0].id_suscripcion;
+    await comoApp(admin, null);
+    cobro = (await llamar('empresa.p_gestion_cuenta_cobro', { transaccion: 'CREAR_CUENTA_COBRO', banco: 'Banco Unión', titular: 'Párroco Control', numero: '1-999888' })).datoadicional;
+    await comoDueno();
+    [{ id_colaborador: comercializador }] = await q(`INSERT INTO empresa.colaboradores (tipo, nombres, apellidos, correo, celular, estado, transaccion)
+      VALUES ((SELECT h.id_clasificador FROM parametricas.par_clasificador h JOIN parametricas.par_clasificador g ON g.id_clasificador = h.id_padre WHERE g.codigo = 'TIPO_COLABORADOR' AND h.codigo = 'COMERCIALIZADOR'),
+              'Carla', 'Ventas', 'carla.ventas@prueba.bo', '71112222', 'ACEPTADO', 'ACEPTAR_COLABORADOR') RETURNING id_colaborador`);
+  });
+
+  it('un lugar aparte: sus categorías, fuera de las listas de parroquias, y sólo para su gente', async () => {
+    await enLugar();
+    const cats = (await q('SELECT * FROM contabilidad.f_categorias()')).map((x) => x.nombre);
+    assert.ok(cats.includes('Hosting y servidores') && cats.includes('Suscripciones de parroquias'), cats.join(','));
+    assert.ok(!cats.some((x) => /arquidi/i.test(x)), 'sin las categorías de las parroquias');
+    await comoApp(admin, null);
+    assert.ok(!(await q('SELECT nombre FROM parroquia.f_listar_parroquias()')).some((x) => x.nombre === 'Contabilidad de la empresa'));
+    assert.ok(!(await q(`SELECT id_usuario FROM empresa.f_destinatarios_aviso('{"destinatarios":"TODOS"}')`)).some((x) => x.id_usuario === admin), 'el lugar no recibe avisos');
+    await comoApp(parroco, p);
+    await assert.rejects(q('SELECT empresa.f_comisiones_panel() d'), /denegada/);
+  });
+
+  it('un pago confirmado entra solo, separado en mensualidad y servicios extra', async () => {
+    const id = await pagar(300, 50);
+    const sus = await movimientos('SUSCRIPCION');
+    const ext = await movimientos('SERV_EXTRA');
+    assert.deepEqual(sus.map((x) => [x.tipo, Number(x.monto), x.codigo]), [['INGRESO', 250, 'SUSCRIPCIONES']]);
+    assert.deepEqual(ext.map((x) => [x.tipo, Number(x.monto), x.codigo]), [['INGRESO', 50, 'SERVICIOS_EXTRA']]);
+    const [{ id_cuenta_contable: cc }] = await q('SELECT id_cuenta_contable FROM empresa.cuentas_cobro WHERE id_cuenta_cobro = $1', [cobro]);
+    assert.equal(sus[0].id_cuenta, cc, 'en la cuenta contable de su cuenta de cobro');
+    await q(`UPDATE empresa.pagos SET estado = 'CONFIRMADO' WHERE id_pago = $1`, [id]);
+    assert.equal((await movimientos('SUSCRIPCION')).length, 1, 'no se duplica');
+  });
+
+  it('comisión comercial: el porcentaje durante los meses desde el primer pago, y su pago como gasto', async () => {
+    await enLugar();
+    assert.equal((await llamar('empresa.p_gestion_comisiones', { transaccion: 'ASIGNAR_COMERCIALIZADOR', id_suscripcion: susc, id_comercializador: comercializador })).correcto, true);
+    await pagar(200, 0, "now() - interval '13 months'");
+    await pagar(100);
+    await comoDueno();
+    // El primero abre los 12 meses; el de hoy está fuera de ellos.
+    const ks = await q('SELECT monto, base FROM empresa.comisiones WHERE id_colaborador = $1 ORDER BY id_comision', [comercializador]);
+    assert.deepEqual(ks.map((x) => [Number(x.base), Number(x.monto)]), [[200, 40]]);
+
+    await enLugar();
+    assert.equal((await llamar('empresa.p_gestion_comisiones', { transaccion: 'GUARDAR_TARIFA', tipo: 'COMERCIAL', id_colaborador: comercializador, valor: '150' })).notificacion, 'El porcentaje va de 0 a 100');
+    const [{ d }] = await q('SELECT empresa.f_comisiones_panel() d');
+    const grupo = d.por_pagar.find((x) => x.id_colaborador === comercializador);
+    assert.equal(Number(grupo.total), 40);
+    const cuenta = d.cuentas[0].id;
+    const hoy = (await q('SELECT contabilidad.f_hoy()::text h'))[0].h;
+    const pago = await llamar('empresa.p_gestion_comisiones', { transaccion: 'PAGAR_COMISIONES', ids: grupo.comisiones.map((x) => x.id), id_cuenta: cuenta, fecha: hoy, referencia: 'TRF-1' });
+    assert.equal(pago.correcto, true, pago.notificacion);
+    assert.deepEqual((await movimientos('COMISION')).map((x) => [x.tipo, Number(x.monto), x.codigo]), [['GASTO', 40, 'COMISIONES']]);
+    await comoDueno();
+    assert.equal((await q('SELECT estado FROM empresa.comisiones WHERE id_colaborador = $1', [comercializador]))[0].estado, 'PAGADA');
+  });
+
+  it('gastos programados: fechas, pago como gasto, siguiente vencimiento y aviso', async () => {
+    await enLugar();
+    const [{ d }] = await q('SELECT empresa.f_gastos_programados() d');
+    const hosting = d.categorias.find((x) => x.nombre === 'Hosting y servidores').id;
+    const cuenta = (await q('SELECT empresa.f_cuenta_contable($1) c', [cobro]))[0].c;
+    const hoy = (await q('SELECT contabilidad.f_hoy() h'))[0].h;
+    const dia = (n) => { const x = new Date(hoy); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+    const base = { transaccion: 'CREAR_GASTO_PROGRAMADO', nombre: 'Hosting del servidor', id_categoria: hosting, monto: '120', frecuencia: 'MENSUAL', id_cuenta: cuenta };
+    assert.match((await llamar('empresa.p_gestion_gasto_programado', { ...base, proximo: dia(-1) })).notificacion, /de hoy a dos años/);
+    assert.match((await llamar('empresa.p_gestion_gasto_programado', { ...base, proximo: dia(800) })).notificacion, /de hoy a dos años/);
+    const g = await llamar('empresa.p_gestion_gasto_programado', { ...base, proximo: dia(3) });
+    assert.equal(g.correcto, true, g.notificacion);
+    await comoDueno();
+    const aviso = (await q('SELECT empresa.f_avisos_gastos_programados() a'))[0].a;
+    assert.ok(aviso.gastos.some((x) => x.id === g.datoadicional));
+    assert.ok(aviso.destinos.some((x) => x.correo === 'admin.contable@prueba.bo'));
+    await q('SELECT empresa.f_marcar_avisos_gastos($1)', [[g.datoadicional]]);
+    const otra = (await q('SELECT empresa.f_avisos_gastos_programados() a'))[0].a;
+    assert.ok(!otra?.gastos.some((x) => x.id === g.datoadicional), 'cada vencimiento se avisa una vez');
+
+    await enLugar();
+    const pago = await llamar('empresa.p_gestion_gasto_programado', { transaccion: 'PAGAR_GASTO_PROGRAMADO', id: g.datoadicional, fecha: dia(0), monto: '125.50' });
+    assert.equal(pago.correcto, true, pago.notificacion);
+    assert.deepEqual((await movimientos('GASTO_PROG')).map((x) => [x.tipo, Number(x.monto), x.codigo]), [['GASTO', 125.5, 'HOSTING']]);
+    await comoDueno();
+    const [{ proximo }] = await q('SELECT proximo::text FROM empresa.gastos_programados WHERE id_gasto = $1', [g.datoadicional]);
+    const esperado = new Date(dia(3)); esperado.setMonth(esperado.getMonth() + 1);
+    assert.equal(proximo, esperado.toISOString().slice(0, 10), 'pasa al mes siguiente');
+
+    await enLugar();
+    const [{ s }] = await q('SELECT empresa.f_sostenibilidad() s');
+    assert.equal(s.meses.length, 12);
+    assert.equal(Number(s.costo_fijo_mensual), 120);
+    assert.ok(Number(s.meses.at(-1).gastos) >= 125.5);
   });
 });

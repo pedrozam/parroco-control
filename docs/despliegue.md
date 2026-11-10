@@ -284,3 +284,11 @@ La migración `1836900000000` agrega Administración > Avisos. Los correos salen
 
 La migración `1837000000000` agrega Administración > Clasificadores y marca los valores que usa el sistema. Si una versión
 futura usa por su código un valor nuevo de una lista, su migración debe marcarlo con `de_sistema = true`.
+
+## Contabilidad de la empresa
+
+Las migraciones `1837100000000` y `1837200000000` crean el lugar interno "Contabilidad de la empresa", cargan como
+ingresos los pagos confirmados que ya existen y agregan comisiones y gastos programados. Después de aplicarlas:
+entrar al lugar, revisar en Contabilidad > Cuentas la cuenta que se creó por cada cuenta de cobro (empieza con saldo 0)
+y corregir su saldo inicial con el real del banco; luego registrar los gastos fijos en
+Empresa > Gastos programados. El aviso de vencimientos sale con la tarea diaria, al perfil "Contabilidad de la empresa".

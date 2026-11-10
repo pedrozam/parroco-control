@@ -295,6 +295,16 @@ export const darBienvenidaRegistro = (destino, nombres, tipo) =>
     `${tipo === 'PEREGRINACIONES' ? 'Su movimiento' : 'Su parroquia'} ya está en Párroco Control. Ingrese con este correo y la contraseña que eligió en ${env.frontUrl}/login`,
   );
 
+export const recordarGastosProgramados = (destino, nombre, gastos) =>
+  enviar(
+    destino,
+    gastos.length === 1 ? `Por vencer: ${sinSaltos(gastos[0].nombre)}` : `${gastos.length} gastos de la empresa por vencer`,
+    plantilla(`Hola, ${nombre}`, `<p>Estos gastos de la empresa vencen pronto:</p>
+      <ul>${gastos.map((g) => `<li><b>${escapar(g.nombre)}</b>: ${bs(g.monto)}, vence el ${dmy(g.proximo)}</li>`).join('')}</ul>
+      <p>Al pagarlos, regístrelos en Gastos programados para que pasen al siguiente vencimiento.</p>${enlace('/empresa-contable/programados', 'Ver gastos programados')}`),
+    `Gastos de la empresa por vencer: ${gastos.map((g) => `${g.nombre} (${bs(g.monto)}, ${dmy(g.proximo)})`).join('; ')}. ${env.frontUrl}/empresa-contable/programados`,
+  );
+
 export const recordarRespaldo = (destino, nombre, dias) =>
   enviar(
     destino,

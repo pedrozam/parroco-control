@@ -160,7 +160,8 @@ import { useToasts } from '@/stores/toasts';
 const PESTANAS = [{ id: 'cuentas', nombre: 'Todas las cuentas' }, { id: 'equipo', nombre: 'Equipo de la empresa' }];
 const FILTROS = [{ id: 'TODOS', nombre: 'Todas' }, { id: 'BLOQUEADOS', nombre: 'Bloqueadas' }, { id: 'SUSPENDIDOS', nombre: 'Suspendidas' },
   { id: 'EMPRESA', nombre: 'De la empresa' }, { id: 'SIN_LUGAR', nombre: 'Sin parroquia ni movimiento' }];
-const PERFILES = [{ id: 'SOPORTE', nombre: 'Soporte', descripcion: 'Consulta y atiende cuentas' }, { id: 'SUPERADMIN', nombre: 'Superadministrador', descripcion: 'Administra todo el sistema' }];
+const PERFILES = [{ id: 'SOPORTE', nombre: 'Soporte', descripcion: 'Consulta y atiende cuentas' }, { id: 'SUPERADMIN', nombre: 'Superadministrador', descripcion: 'Administra todo el sistema' },
+  { id: 'CONTABILIDAD_EMPRESA', nombre: 'Contabilidad de la empresa', descripcion: 'Lleva los ingresos, gastos y comisiones de la empresa' }];
 const MOTIVO = {
   SUSPENDER_CUENTA: { titulo: 'Suspender la cuenta', boton: 'Suspender', ayuda: 'No podrá entrar a ningún lugar hasta que la reactiven. Se cierran sus sesiones abiertas.' },
   CORREGIR_CORREO: { titulo: 'Corregir el correo', boton: 'Corregir', ayuda: 'Para quien perdió acceso a su correo. Se cierran sus sesiones y se avisa a los dos correos.' },

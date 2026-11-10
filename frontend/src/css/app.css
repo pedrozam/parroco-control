@@ -21,10 +21,15 @@
   --pc-alerta: #f4a261;
   --pc-peligro: #ec8d84;
   --pc-info: #8fb8e0;
+  /* Series de gráficos, validadas contra la superficie de cada tema (dataviz/validate_palette). */
+  --pc-serie-1: #3987e5;
+  --pc-serie-2: #d95926;
 }
 
 :root[data-tema='claro'] {
   color-scheme: light;
+  --pc-serie-1: #2a78d6;
+  --pc-serie-2: #eb6834;
   --pc-fondo: #f2f7f9;
   --pc-superficie: #ffffff;
   --pc-elevada: #f8fbfc;

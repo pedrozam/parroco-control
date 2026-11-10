@@ -1,5 +1,5 @@
 import { pool } from '../db/pool.js';
-import { recordarRespaldo } from '../utils/correo.js';
+import { recordarGastosProgramados as recordarGastos, recordarRespaldo } from '../utils/correo.js';
 
 const INTERVALO_MS = 24 * 60 * 60 * 1000;
 
@@ -27,9 +27,23 @@ export const recordarRespaldos = async () => {
   }
 };
 
+// Gastos programados por vencer: un correo por persona con todos; cada vencimiento se avisa una vez.
+export const recordarGastosProgramados = async () => {
+  try {
+    const { rows } = await pool.query('SELECT empresa.f_avisos_gastos_programados() AS r');
+    const r = rows[0].r;
+    if (!r) return;
+    const envios = await Promise.allSettled(r.destinos.map((d) => recordarGastos(d.correo, d.nombre, r.gastos)));
+    if (envios.some((e) => e.status === 'fulfilled')) await pool.query('SELECT empresa.f_marcar_avisos_gastos($1)', [r.gastos.map((g) => g.id)]);
+  } catch (e) {
+    console.error('Gastos programados:', e.message);
+  }
+};
+
 const diario = async () => {
   await depurarAuditoria();
   await recordarRespaldos();
+  await recordarGastosProgramados();
 };
 
 export const iniciarDepuracion = () => {

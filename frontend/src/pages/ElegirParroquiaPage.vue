@@ -11,7 +11,7 @@
             :style="{ animationDelay: `${i * 50}ms` }"
             @click="elegir(p.id_parroquia)"
           >
-            <PcIcono :nombre="p.tipo === 'MOVIMIENTO' ? 'groups' : 'church'" :tamano="24" class="text-acento" />
+            <PcIcono :nombre="{ MOVIMIENTO: 'groups', EMPRESA: 'account_balance' }[p.tipo] ?? 'church'" :tamano="24" class="text-acento" />
             <span class="min-w-0 flex-1">
               <span class="block truncate font-semibold">{{ p.nombre }}</span>
               <span class="block truncate text-sm text-suave">{{ p.perfiles.join(', ') }}</span>
@@ -50,7 +50,7 @@ const sesion = useSesion();
 const router = useRouter();
 
 const queElegir = computed(() => {
-  const tipos = new Set(sesion.parroquias.map((p) => p.tipo));
+  const tipos = new Set(sesion.parroquias.filter((p) => p.tipo !== 'EMPRESA').map((p) => p.tipo));
   if (tipos.size > 1) return 'la parroquia o el movimiento';
   return tipos.has('MOVIMIENTO') ? 'el movimiento' : 'la parroquia';
 });
