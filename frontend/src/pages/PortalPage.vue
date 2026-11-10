@@ -5,6 +5,7 @@
         <a href="#inicio" class="mr-auto" aria-label="Párroco Control, inicio"><PcLogo /></a>
         <nav class="hidden items-center gap-1 md:flex" aria-label="Secciones">
           <a v-for="s in secciones" :key="s.id" :href="`#${s.id}`" class="rounded-lg px-3 py-2 text-sm font-medium text-suave transition hover:text-texto">{{ s.nombre }}</a>
+          <RouterLink to="/parroquias" class="rounded-lg px-3 py-2 text-sm font-medium text-suave transition hover:text-texto">Buscar parroquia</RouterLink>
         </nav>
         <PcThemeToggle />
         <RouterLink :to="sesion.usuario ? '/inicio' : '/login'" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-acento px-4 text-sm font-semibold text-sobre-acento transition hover:bg-acento-fuerte">
@@ -270,6 +271,7 @@
           <PcLogo />
           <p class="mt-2">© {{ anio }} PyM Systems. La Paz, Bolivia.</p>
           <div class="flex flex-wrap gap-x-4">
+            <RouterLink to="/parroquias" class="mt-1 inline-flex min-h-11 items-center font-medium text-acento underline-offset-2 hover:underline">Parroquias</RouterLink>
             <RouterLink to="/centro-de-ayuda" class="mt-1 inline-flex min-h-11 items-center font-medium text-acento underline-offset-2 hover:underline">Centro de ayuda</RouterLink>
             <RouterLink to="/privacidad" class="mt-1 inline-flex min-h-11 items-center font-medium text-acento underline-offset-2 hover:underline">Política de privacidad</RouterLink>
           </div>

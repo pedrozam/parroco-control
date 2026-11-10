@@ -63,6 +63,12 @@ rutas.get('/privacidad', async (_req, res) => {
 // ---------------------------------------------------------------- página de cada parroquia
 const slug = (v) => String(v ?? '').toLowerCase().slice(0, 60);
 
+// Directorio de parroquias del portal.
+rutas.get('/directorio', async (req, res) => {
+  const { rows } = await pool.query('SELECT web.f_directorio($1, $2) AS d', [String(req.query.texto ?? '').slice(0, 80), Number(req.query.diocesis) || null]);
+  res.json(rows[0].d);
+});
+
 rutas.get('/p/:slug', async (req, res) => {
   const { rows } = await pool.query('SELECT web.f_pagina_publica($1) AS datos', [slug(req.params.slug)]);
   if (!rows[0].datos) throw new ErrorApi(404, 'No encontramos la página de esta parroquia');

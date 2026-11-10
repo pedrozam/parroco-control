@@ -838,3 +838,30 @@ figuraba en el sitio) y "Personal".
 - Resuelto: el solicitante confirma y califica de 1 a 5, o responde y se reabre. Si no hace nada, se cierra solo a los `TICKET_DIAS_CIERRE` (7) días.
 - Una consulta del portal se responde como ticket desde Tickets de soporte > Del portal (también desde Soporte > Consultas). La persona sigue por un enlace privado que llega por correo: vale `TICKET_ENLACE_DIAS` (30) días y cambia en cada respuesta de soporte. En la base sólo queda su huella.
 - Los datos de contacto de una consulta del portal quedan como en las consultas: sin cifrar, porque soporte trabaja fuera de las parroquias y no usa sus claves.
+
+## Celebrantes y directorio de parroquias (2026-11-10)
+
+### Asignación automática de celebrantes
+- Disponibilidad: sin cruce con otra misa o sacramento, y sin ausencia registrada. Equidad: el que menos misas tiene en el mes; al empatar, el que menos tiene en el año alrededor de la fecha.
+- Sólo se asignan solos los sacerdotes y obispos propios y activos; los colaboradores externos se eligen a mano.
+- Al generar las misas de un horario sin celebrante, o con el suyo ocupado, se asigna solo. Se apaga por parroquia con el parámetro `MISA_ASIGNACION_AUTOMATICA`.
+- Misas > Asignar celebrantes completa las misas sin celebrante de un rango (de hoy a la fecha máxima de programación). Las ya asignadas no cambian.
+
+### Ausencias del clero
+- Se registran en la ficha del sacerdote o diácono: desde hoy a un año adelante, y hasta 90 días cada una, con motivo. No se pueden cruzar dos ausencias.
+- Al registrarla, sus misas programadas de esos días quedan sin celebrante. Se avisa cuántas, y cuántos sacramentos programados hay que revisar. Mientras dure, no se le asigna nada, ni a mano ni solo. Se puede anular.
+
+### Directorio de parroquias
+- Página pública `/parroquias`, enlazada en el menú y el pie del portal. Busca por nombre, municipio o dirección, sin importar acentos ni el orden de las palabras, y filtra por diócesis. Muestra las misas de hoy y lleva a la página de cada parroquia (la ficha básica o la completa con el módulo).
+- Aparecen todas las parroquias activas, salvo las que lo apaguen en Mi parroquia > Página web. Los movimientos y el lugar interno de la empresa no aparecen.
+
+## Modo local (2026-11-10)
+
+- La parroquia instala el sistema en su servidor con `docker/local` (`instalar.sh` o `instalar.ps1`): claves nuevas, el sistema levantado y el código de instalación (`XXXX-XXXX-XXXX`).
+- La empresa emite la licencia en Administración > Instalaciones locales: se elige la suscripción, se escribe el código y la vigencia sale de lo pagado (o del uso gratis); no se escribe. La licencia es un texto o archivo `.licencia` firmado con Ed25519. La clave privada sólo está en el servidor central (`LICENCIA_CLAVE_PRIVADA`) y la pública va dentro del código (`backend/src/config/licencia.js`).
+- Al cargarla la primera vez, el instalador crea las parroquias de la suscripción y la cuenta del titular, con una contraseña temporal que se muestra una sola vez y se cambia al ingresar. La suscripción local no vence por su cuenta: manda la licencia.
+- La firma, el código de instalación y la fecha los verifica el programa, no la base. Cambiar la fecha en la base, cargar una licencia de otra instalación o atrasar el reloj del servidor no extiende nada.
+- Vencida: se ingresa y se consulta, pero no se registra ni se cambia. Arriba aparece un aviso desde 30 días antes del vencimiento.
+- Renovación: si hay internet, sola cuando faltan 15 días, o con «Renovar por internet» en la página Licencia. Si la suscripción tiene más tiempo pagado, el servidor central emite y entrega otra licencia. Sin internet, se carga la licencia nueva que envía la empresa. Una licencia revocada no se renueva.
+- Sin internet los correos se escriben en el registro de la API. En la red de la parroquia la sesión funciona por HTTP (`COOKIE_SEGURA=false`).
+- Pendiente para después: pasar los datos de una instalación local a la nube (cambio de plan) con la entrega de datos.

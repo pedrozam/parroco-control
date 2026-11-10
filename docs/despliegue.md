@@ -299,3 +299,21 @@ La migración `1837300000000` agrega los artículos de ayuda, los tickets y el c
 los tickets se guardan en `ARCHIVOS_DIR/soporte/adjuntos`, que entra en el respaldo con el resto de los archivos. La
 tarea diaria cierra los tickets resueltos sin respuesta y borra los adjuntos que nunca se enviaron. Para que la ayuda
 sirva desde el primer día, conviene escribir y publicar algunos artículos antes de anunciarla.
+
+## Celebrantes y directorio
+
+Las migraciones `1837400000000` (ausencias del clero y asignación automática de celebrantes) y `1837500000000`
+(directorio de parroquias) no piden pasos manuales. La asignación automática queda encendida para todas las parroquias;
+se apaga por parroquia con el parámetro `MISA_ASIGNACION_AUTOMATICA`. Todas las parroquias activas aparecen en el
+directorio hasta que lo apaguen en su página web.
+
+## Instalaciones locales
+
+La migración `1837600000000` agrega las licencias. **Antes de emitir licencias**, agregue `LICENCIA_CLAVE_PRIVADA` al
+`.env` del servidor; el `docker-compose.yml` ya la pasa a la API. El valor está en `documentacion/licencias/LICENCIA_CLAVE_PRIVADA.env`, en el equipo de desarrollo; esa carpeta no se sube
+a git. La pública ya está en el código. Si se pierde la privada, genere un par nuevo con
+`backend/scripts/generar-claves-licencia.mjs`, reemplace la pública en `backend/src/config/licencia.js` y publique una
+versión nueva: las licencias anteriores dejan de valer.
+
+Las parroquias se instalan con `docker/local` (ver `docker/local/LEAME.md`). Renuevan contra
+`https://parrocontrol.pymsystems.com/api/publico/licencias/renovar`.

@@ -37,6 +37,11 @@ rutas.post('/horarios', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'misas.p_gestion_horario', req.body)));
 });
 
+// Completa por equidad las misas sin celebrante de un rango.
+rutas.post('/asignar', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'misas.p_asignar_celebrantes', req.body)));
+});
+
 rutas.get('/proponer', async (req, res) => {
   const f = fecha(req.query.fecha);
   const h = hora(req.query.hora);

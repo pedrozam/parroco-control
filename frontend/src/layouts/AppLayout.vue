@@ -32,6 +32,14 @@
       </div>
     </div>
 
+    <div v-if="avisoLicencia" class="border-b print:hidden" :class="avisoLicencia.tono === 'peligro' ? 'border-peligro/30 bg-peligro/10' : 'border-alerta/30 bg-alerta/10'" role="status">
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm sm:px-6">
+        <PcIcono nombre="dns" :tamano="18" :class="avisoLicencia.tono === 'peligro' ? 'text-peligro' : 'text-alerta'" />
+        <span class="min-w-0 flex-1">{{ avisoLicencia.texto }}</span>
+        <RouterLink v-if="route.path !== '/licencia'" to="/licencia" class="font-semibold text-acento hover:underline">Ver licencia</RouterLink>
+      </div>
+    </div>
+
     <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-28 sm:px-6 lg:py-8 xl:pb-8">
       <RouterView :key="sesion.idParroquia ?? 'empresa'" />
     </main>
@@ -70,6 +78,7 @@
 </template>
 
 <script setup>
+import { useInstalacion } from '@/composables/useInstalacion';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSesion } from '@/stores/sesion';
@@ -78,6 +87,7 @@ import AppMenu from './AppMenu.vue';
 
 const sesion = useSesion();
 const toasts = useToasts();
+const { aviso: avisoLicencia } = useInstalacion();
 const router = useRouter();
 const route = useRoute();
 const menuAbierto = ref(false);

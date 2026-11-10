@@ -1,0 +1,117 @@
+# Párroco Control en el servidor de una parroquia (modo local). Sin internet: la vigencia la da la licencia firmada.
+# Lo prepara instalar.sh (o instalar.ps1 en Windows); las variables salen de .env en esta carpeta.
+name: parroco-control-local
+
+x-backend: &backend
+  build:
+    context: ../..
+    dockerfile: docker/backend.Dockerfile
+  image: parroco-control-backend
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      TZ: America/La_Paz
+    volumes:
+      - datos_db:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks: [pc]
+
+  # Aplica las migraciones y prepara el rol de la API; termina y no queda corriendo.
+  migrate:
+    <<: *backend
+    command: sh -c "npm run migrate -- up && node scripts/preparar-rol-app.mjs"
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [pc]
+
+  api:
+    <<: *backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      TZ: America/La_Paz
+      MODO_LOCAL: 'true'
+      COOKIE_SEGURA: ${COOKIE_SEGURA:-false}
+      LICENCIA_SERVIDOR: ${LICENCIA_SERVIDOR:-https://parrocontrol.pymsystems.com}
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB}
+      DB_APP_USER: pc_app
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+      PC_CLAVE_MAESTRA: ${PC_CLAVE_MAESTRA}
+      JWT_SECRET: ${JWT_SECRET}
+      CODIGO_SECRETO: ${CODIGO_SECRETO}
+      FRONT_URL: ${FRONT_URL}
+      ARCHIVOS_DIR: /datos/archivos
+      RESPALDOS_DIR: /datos/respaldos
+      # Sin internet los correos se escriben en el registro de la API (docker compose logs api).
+      EMAIL_MODO: ${EMAIL_MODO:-consola}
+      EMAIL_USER: ${EMAIL_USER:-}
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD:-}
+      EMAIL_HOST: ${EMAIL_HOST:-}
+      EMAIL_PORT: ${EMAIL_PORT:-587}
+    volumes:
+      - archivos:/datos/archivos
+      - ${RESPALDO_DIR:-./respaldos}:/datos/respaldos:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [pc]
+
+  web:
+    build:
+      context: ../..
+      dockerfile: docker/web.Dockerfile
+    image: parroco-control-web
+    restart: unless-stopped
+    # Se publica en la red de la parroquia: http://<ip-del-servidor>:<PUERTO>
+    ports:
+      - ${PUERTO:-80}:80
+    depends_on:
+      - api
+    networks: [pc]
+
+  # Herramienta de instalación: código de instalación y carga de la licencia. Corre sólo cuando se la llama.
+  herramientas:
+    <<: *backend
+    profiles: [herramientas]
+    entrypoint: ['node', 'scripts/instalacion-local.mjs']
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      PC_CLAVE_MAESTRA: ${PC_CLAVE_MAESTRA}
+    volumes:
+      - ./licencia:/licencia:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [pc]
+
+volumes:
+  datos_db:
+  archivos:
+
+networks:
+  pc:

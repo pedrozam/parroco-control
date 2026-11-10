@@ -16,7 +16,7 @@
         <button v-for="f in FILTROS" :key="f.id" type="button" role="tab" :aria-selected="filtro === f.id" class="min-h-9 shrink-0 rounded-lg px-3 text-sm font-medium whitespace-nowrap"
                 :class="filtro === f.id ? 'bg-acento/15 text-acento' : 'text-suave hover:text-texto'" @click="filtro = f.id">{{ f.nombre }} ({{ contar(f) }})</button>
       </div>
-      <label v-if="filtro !== 'portal'" class="flex min-h-11 items-center gap-2 text-sm"><input v-model="mios" type="checkbox" class="size-5 accent-[var(--pc-acento)]" />Sólo los míos</label>
+      <label v-if="filtro !== 'portal'" class="flex min-h-11 items-center gap-2 text-sm"><input v-model="mios" type="checkbox" class="size-5 accent-acento" />Sólo los míos</label>
     </div>
 
     <template v-if="filtro === 'portal'">

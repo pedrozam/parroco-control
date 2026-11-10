@@ -34,6 +34,7 @@ import { rutas as avisos } from './modulos/avisos.rutas.js';
 import { rutas as empresaContable } from './modulos/empresaContable.rutas.js';
 import { rutas as soporte } from './modulos/soporte.rutas.js';
 import { rutas as ayuda } from './modulos/ayuda.rutas.js';
+import { bloqueoLicencia, rutasEmpresa as licenciasEmpresa, rutasLocal as licenciaLocal, rutasRenovar as licenciasRenovar } from './modulos/licencias.rutas.js';
 import { rutasEmpresa as cobroEmpresa, rutasParroco as cobroParroco } from './modulos/cobroSuscripcion.rutas.js';
 import { rutasEmpresa as entregaEmpresa, rutasParroquia as entregaParroquia, rutasSucesor as entregaSucesor } from './modulos/entregas.rutas.js';
 
@@ -46,6 +47,10 @@ app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
 app.get('/api/salud', (_req, res) => res.json({ estado: 'ok' }));
+// Instalación local con la licencia vencida: sólo consulta.
+app.use(bloqueoLicencia);
+app.use('/api/licencia-local', licenciaLocal);
+app.use('/api/publico/licencias', licenciasRenovar);
 app.use('/api/publico/registro', registro);
 app.use('/api/publico', publico);
 app.use('/api/auth', auth);
@@ -56,6 +61,7 @@ app.use('/api/parroquia/entrega', entregaParroquia);
 app.use('/api/entregas', entregaSucesor);
 app.use('/api/empresa/entregas', entregaEmpresa);
 app.use('/api/parroquia', parroquia);
+app.use('/api/empresa/licencias', licenciasEmpresa);
 app.use('/api/empresa/cobro', cobroEmpresa);
 app.use('/api/empresa', empresa);
 app.use('/api/personas', personas);

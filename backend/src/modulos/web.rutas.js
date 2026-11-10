@@ -20,3 +20,4 @@ rutas.get('/', async (req, res) => {
 gestion('/pagina', 'web.p_gestion_pagina');
 gestion('/avisos', 'web.p_gestion_aviso');
 gestion('/solicitudes', 'web.p_gestion_solicitud');
+gestion('/directorio', 'web.p_directorio');

@@ -21,7 +21,7 @@
         </label>
       </div>
       <label v-if="permiteResolver" class="flex items-start gap-3 text-sm">
-        <input v-model="resolver" type="checkbox" class="mt-0.5 size-5 shrink-0 accent-[var(--pc-acento)]" />
+        <input v-model="resolver" type="checkbox" class="mt-0.5 size-5 shrink-0 accent-acento" />
         <span>Marcar como resuelto<span class="block text-suave">Se pide al solicitante que lo confirme; si no responde, se cierra solo.</span></span>
       </label>
     </form>

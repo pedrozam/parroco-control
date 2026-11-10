@@ -8,6 +8,9 @@ const requerida = (nombre, minimo = 1) => {
 
 export const env = {
   produccion: process.env.NODE_ENV === 'production',
+  // La cookie de sesión sólo viaja por HTTPS en producción. Una instalación local en la red de la parroquia, sin
+  // certificado, la pide sin esa marca (COOKIE_SEGURA=false).
+  cookieSegura: process.env.COOKIE_SEGURA ? process.env.COOKIE_SEGURA === 'true' : process.env.NODE_ENV === 'production',
   puerto: Number(process.env.PORT ?? 5000),
   frontUrl: requerida('FRONT_URL'),
   claveMaestra: requerida('PC_CLAVE_MAESTRA', 32),

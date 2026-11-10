@@ -63,7 +63,7 @@ const abrirSesion = async (res, id, correo, nombre) => {
     jwtid: randomUUID(),
     expiresIn: `${horas}h`,
   });
-  res.cookie(COOKIE_SESION, token, { httpOnly: true, secure: env.produccion, sameSite: 'strict', path: '/', maxAge: horas * 3600 * 1000 });
+  res.cookie(COOKIE_SESION, token, { httpOnly: true, secure: env.cookieSegura, sameSite: 'strict', path: '/', maxAge: horas * 3600 * 1000 });
 };
 
 const entregarSesion = async (req, res, u) => {
@@ -180,7 +180,7 @@ rutas.post('/login/codigo/reenviar', limiteCodigo, async (req, res) => {
 rutas.get('/google/url', async (_req, res) => {
   if (!googleConfigurado()) throw new ErrorApi(404, 'El ingreso con Google no está disponible');
   const estado = randomBytes(24).toString('base64url');
-  res.cookie(COOKIE_GOOGLE, estado, { httpOnly: true, secure: env.produccion, sameSite: 'lax', path: '/api/auth', maxAge: 10 * 60 * 1000 });
+  res.cookie(COOKIE_GOOGLE, estado, { httpOnly: true, secure: env.cookieSegura, sameSite: 'lax', path: '/api/auth', maxAge: 10 * 60 * 1000 });
   res.json({ url: urlIngreso(estado) });
 });
 

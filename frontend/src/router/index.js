@@ -1,11 +1,13 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useSesion } from '@/stores/sesion';
+import { cargarInstalacion } from '@/composables/useInstalacion';
 
 const routes = [
   { path: '/', component: () => import('@/pages/PortalPage.vue'), meta: { publica: true } },
   { path: '/login', component: () => import('@/pages/LoginPage.vue'), meta: { publica: true } },
   { path: '/restablecer', component: () => import('@/pages/RestablecerPage.vue'), meta: { publica: true } },
   { path: '/privacidad', component: () => import('@/pages/PrivacidadPage.vue'), meta: { publica: true } },
+  { path: '/parroquias', component: () => import('@/pages/DirectorioPage.vue'), meta: { publica: true } },
   { path: '/centro-de-ayuda', component: () => import('@/pages/CentroAyudaPage.vue'), meta: { publica: true } },
   { path: '/soporte/seguimiento/:token', component: () => import('@/pages/SeguimientoTicketPage.vue'), meta: { publica: true } },
   { path: '/p/:slug', component: () => import('@/pages/ParroquiaPublicaPage.vue'), meta: { publica: true } },
@@ -24,6 +26,7 @@ const routes = [
     children: [
       { path: 'inicio', component: () => import('@/pages/InicioPage.vue') },
       { path: 'mi-cuenta', component: () => import('@/pages/MiCuentaPage.vue') },
+      { path: 'licencia', component: () => import('@/pages/LicenciaLocalPage.vue') },
       { path: 'ayuda', component: () => import('@/pages/ayuda/AyudaPage.vue') },
       { path: 'ayuda/tickets', component: () => import('@/pages/ayuda/MisTicketsPage.vue'), meta: { parroquia: true } },
       { path: 'ayuda/tickets/:id(\\d+)', component: () => import('@/pages/ayuda/TicketPage.vue'), meta: { parroquia: true } },
@@ -121,6 +124,7 @@ const routes = [
       { path: 'empresa/confidencialidad', component: () => import('@/pages/empresa/ConfidencialidadPage.vue'), meta: { empresa: true } },
       { path: 'empresa/tickets', component: () => import('@/pages/empresa/TicketsPage.vue'), meta: { empresa: true } },
       { path: 'empresa/tickets/:id(\\d+)', component: () => import('@/pages/empresa/TicketPage.vue'), meta: { empresa: true } },
+      { path: 'empresa/instalaciones', component: () => import('@/pages/empresa/InstalacionesPage.vue'), meta: { empresa: true } },
       { path: 'empresa/ayuda', component: () => import('@/pages/empresa/AyudaAdminPage.vue'), meta: { empresa: true } },
       { path: 'empresa/auditoria', component: () => import('@/pages/AuditoriaPage.vue'), meta: { empresa: true } },
       { path: 'parroquia/auditoria', component: () => import('@/pages/AuditoriaPage.vue'), meta: { parroquia: true } },
@@ -140,6 +144,8 @@ router.beforeEach(async (to) => {
   const sesion = useSesion();
   await sesion.cargar();
 
+  // En una instalación local no hay portal de la empresa: se entra directo al ingreso.
+  if (to.path === '/' && (await cargarInstalacion()).local) return sesion.usuario ? '/inicio' : '/login';
   if (to.meta.publica) return to.path === '/login' && sesion.usuario ? '/inicio' : true;
   // Sin internet no se puede validar la sesión: se abre lo que la persona guardó en su dispositivo.
   if (!sesion.usuario && sesion.sinRed) return '/sin-conexion';

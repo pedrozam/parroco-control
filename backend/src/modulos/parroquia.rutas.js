@@ -77,6 +77,16 @@ rutas.post('/clero/estipendio', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_estipendio', req.body)));
 });
 
+rutas.get('/clero/:id/ausencias', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT parroquia.f_ausencias_clero($1) AS datos', [Number(req.params.id) || 0]));
+  if (!f.datos) throw new ErrorApi(404, 'No encontramos al celebrante');
+  res.json(f.datos);
+});
+
+rutas.post('/clero/ausencias', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_ausencia', req.body)));
+});
+
 rutas.post('/clero/pagos', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_pago_clero', req.body)));
 });

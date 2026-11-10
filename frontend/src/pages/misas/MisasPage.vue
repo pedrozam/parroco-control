@@ -3,6 +3,7 @@
     <RouterLink to="/misas/horarios" class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde bg-elevada px-4 text-sm font-semibold hover:bg-hover">
       <PcIcono nombre="schedule" :tamano="18" />Horarios
     </RouterLink>
+    <PcBoton v-if="puedeProgramar" variante="secundario" icono="auto_awesome" @click="abrirAsignar">Asignar celebrantes</PcBoton>
     <PcBoton v-if="puedeProgramar" icono="add" @click="router.push('/misas/nueva')">Programar misa</PcBoton>
   </PcPageHeader>
 
@@ -35,14 +36,27 @@
     </section>
   </div>
 
+  <PcDialog v-model="asignar" titulo="Asignar celebrantes" descripcion="Completa las misas sin celebrante: a cada una, el sacerdote libre que menos misas tiene en el mes. Las ya asignadas no cambian">
+    <form id="form-asignar" class="grid gap-4 sm:grid-cols-2" @submit.prevent="asignarCelebrantes">
+      <PcFecha v-model="rango.desde" etiqueta="Desde" :minimo="hoy" :maximo="maxima" ayuda="De hoy en adelante" requerido />
+      <PcFecha v-model="rango.hasta" etiqueta="Hasta" :minimo="rango.desde || hoy" :maximo="maxima" ayuda="Hasta donde se programan misas" requerido />
+    </form>
+    <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(rango, { desde: '', hasta: '' })" />
+      <PcBoton variante="secundario" @click="asignar = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-asignar" :cargando="asignando">Asignar</PcBoton>
+    </template>
+  </PcDialog>
+
   <RouterView />
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
+import { useToasts } from '@/stores/toasts';
 
 const route = useRoute();
 const router = useRouter();
@@ -72,6 +86,23 @@ const dias = computed(() => {
 const cargar = () => ejecutar(async () => {
   const q = new URLSearchParams({ desde: lunes.value, hasta: sumar(lunes.value, 6), ...(clero.value ? { clero: clero.value } : {}) });
   misas.value = (await api.get(`/misas?${q}`)).datos;
+});
+
+const toasts = useToasts();
+const { cargando: asignando, ejecutar: ejecutarAsignar } = useCarga();
+const asignar = ref(false);
+const rango = reactive({ desde: '', hasta: '' });
+const maxima = computed(() => fecha(parametros.value.fecha_maxima));
+const abrirAsignar = () => {
+  const desde = lunes.value < hoy.value ? hoy.value : lunes.value;
+  Object.assign(rango, { desde, hasta: sumar(lunes.value, 6) < desde ? desde : sumar(lunes.value, 6) });
+  asignar.value = true;
+};
+const asignarCelebrantes = () => ejecutarAsignar(async () => {
+  const { mensaje } = await api.post('/misas/asignar', rango);
+  toasts.exito(mensaje);
+  asignar.value = false;
+  await cargar();
 });
 
 const mover = (n) => { lunes.value = sumar(lunes.value, n); cargar(); };

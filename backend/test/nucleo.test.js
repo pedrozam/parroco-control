@@ -6849,3 +6849,142 @@ describe('tickets de soporte y ayuda', () => {
     assert.ok(!(await q('SELECT empresa.f_ayuda_admin() d'))[0].d.faltantes.some((x) => x.texto === 'partida matrimonio'));
   });
 });
+
+describe('asignación de celebrantes y ausencias', () => {
+  let admin, a, secretaria, templo, padre1, padre2, comunitaria, domingo;
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  const clero = async (nombres) => (await llamar('parroquia.p_gestion_clero', { transaccion: 'CREAR_CLERO', tipo: await id('TIPO_CLERO', 'SACERDOTE'), nombres, apellidos: 'Pérez' })).datoadicional;
+  const horario = async () => {
+    const r = await llamar('misas.p_gestion_horario', { transaccion: 'CREAR_HORARIO', dia_semana: domingo, hora: '08:00', duracion_min: 60, id_templo: templo, tipo_misa: comunitaria, vigente_desde: dia(0) });
+    assert.equal(r.correcto, true, r.notificacion);
+  };
+  const porCelebrante = async (hasta) => {
+    await comoDueno();
+    const r = await q(`SELECT id_clero, count(*)::int n FROM misas.misas WHERE id_parroquia = $1 AND fecha <= $2 GROUP BY id_clero`, [a, hasta]);
+    await comoApp(secretaria, a);
+    return Object.fromEntries(r.map((x) => [x.id_clero ?? 'ninguno', x.n]));
+  };
+
+  beforeEach(async () => {
+    admin = await usuario('admin.cel@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia Celebrantes', 'parroco.cel@prueba.bo');
+    secretaria = await usuario('sec.cel@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    await comoApp(secretaria, a);
+    templo = (await llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo: await id('TIPO_TEMPLO', 'TEMPLO'), nombre: 'Templo Central' })).datoadicional;
+    padre1 = await clero('Juan');
+    padre2 = await clero('Luis');
+    comunitaria = await id('TIPO_MISA', 'COMUNITARIA');
+    domingo = await id('DIA_SEMANA', 'DOMINGO');
+  });
+
+  it('un horario sin celebrante reparte sus misas con equidad', async () => {
+    await horario();
+    const n = await porCelebrante(dia(400));
+    assert.equal(n.ninguno, undefined, 'todas tienen celebrante');
+    assert.ok(Math.abs(n[padre1] - n[padre2]) <= 2, JSON.stringify(n));
+  });
+
+  it('con la asignación apagada quedan sin celebrante, y el botón las completa', async () => {
+    await comoDueno();
+    await q(`INSERT INTO parroquia.parroquia_parametros (id_parroquia, clave, valor) VALUES ($1, 'MISA_ASIGNACION_AUTOMATICA', 'false')`, [a]);
+    await comoApp(secretaria, a);
+    await horario();
+    assert.ok((await porCelebrante(dia(400))).ninguno > 40);
+    assert.match((await llamar('misas.p_asignar_celebrantes', { desde: dia(-1), hasta: dia(30) })).notificacion, /de hoy al/);
+    const r = await llamar('misas.p_asignar_celebrantes', { desde: dia(0), hasta: dia(30) });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.ok(r.datoadicional >= 4, r.notificacion);
+    const n = await porCelebrante(dia(30));
+    assert.equal(n.ninguno, undefined);
+    assert.ok(Math.abs(n[padre1] - n[padre2]) <= 1, JSON.stringify(n));
+  });
+
+  it('una ausencia libera sus misas, bloquea esos días y tiene límites de fechas', async () => {
+    const m = await llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(3), hora: '19:00', duracion_min: 60, id_templo: templo, id_clero: padre1 });
+    assert.equal(m.correcto, true, m.notificacion);
+    const aus = (d) => llamar('parroquia.p_gestion_ausencia', { transaccion: 'CREAR_AUSENCIA', id_clero: padre1, motivo: 'Retiro espiritual', ...d });
+    assert.match((await aus({ desde: dia(-1), hasta: dia(5) })).notificacion, /de hoy a un año/);
+    assert.match((await aus({ desde: dia(366), hasta: dia(370) })).notificacion, /de hoy a un año/);
+    assert.match((await aus({ desde: dia(1), hasta: dia(92) })).notificacion, /90 días/);
+    const r = await aus({ desde: dia(1), hasta: dia(10) });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.match(r.notificacion, /1 misa quedó sin celebrante/);
+    assert.match((await aus({ desde: dia(5), hasta: dia(12) })).notificacion, /se cruza/);
+    await comoDueno();
+    assert.equal((await q('SELECT id_clero FROM misas.misas WHERE id_misa = $1', [m.datoadicional]))[0].id_clero, null);
+    await comoApp(secretaria, a);
+    const otra = await llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(5), hora: '10:00', duracion_min: 60, id_templo: templo, id_clero: padre1 });
+    assert.match(otra.notificacion, /ausente/);
+    const propuestos = (await q('SELECT id FROM misas.f_proponer_celebrante($1, $2, 60)', [dia(5), '10:00'])).map((x) => x.id);
+    assert.deepEqual(propuestos, [padre2], 'no propone al ausente');
+    const [{ datos }] = await q('SELECT parroquia.f_ausencias_clero($1) datos', [padre1]);
+    assert.equal(datos.ausencias.length, 1);
+    assert.equal((await llamar('parroquia.p_gestion_ausencia', { transaccion: 'ANULAR_AUSENCIA', id: datos.ausencias[0].id })).correcto, true);
+    assert.equal((await llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(5), hora: '10:00', duracion_min: 60, id_templo: templo, id_clero: padre1 })).correcto, true);
+  });
+});
+
+describe('directorio de parroquias', () => {
+  it('lista las parroquias activas, busca sin acentos y respeta quien no quiere aparecer', async () => {
+    const admin = await usuario('admin.dir@prueba.bo', 'SUPERADMIN');
+    const p = await crearParroquia(admin, 'Parroquia Nuestra Señora de Copacabana Dir', 'parroco.dir@prueba.bo');
+    const parroco = await idPorCorreo('parroco.dir@prueba.bo');
+    const nombres = async (texto) => {
+      await c.query('RESET ROLE');
+      await c.query('SET LOCAL ROLE pc_app');
+      return (await q('SELECT web.f_directorio($1, NULL) d', [texto]))[0].d.parroquias.map((x) => x.nombre);
+    };
+    assert.ok((await nombres('senora copacabana dir')).includes('Parroquia Nuestra Señora de Copacabana Dir'), 'busca sin acentos');
+    await comoDueno();
+    assert.ok(!(await nombres('')).some((x) => x === 'Contabilidad de la empresa'), 'el lugar de la empresa no aparece');
+    await comoApp(parroco, p);
+    const r = await llamar('web.p_directorio', { en_directorio: false });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal((await q('SELECT web.f_pagina() d'))[0].d.pagina.en_directorio, false);
+    assert.ok(!(await nombres('copacabana dir')).length, 'ya no aparece');
+    await comoDueno();
+    await q(`UPDATE parroquia.parroquias SET tipo = 'MOVIMIENTO' WHERE id_parroquia = $1`, [p]);
+    await q('UPDATE web.paginas SET en_directorio = true WHERE id_parroquia = $1', [p]);
+    assert.ok(!(await nombres('copacabana dir')).length, 'los movimientos no aparecen');
+  });
+});
+
+describe('licencias de instalaciones locales en la base', () => {
+  it('emite con lo pagado, renueva cuando hay más tiempo y respeta la revocación', async () => {
+    const admin = await usuario('admin.lic@prueba.bo', 'SUPERADMIN');
+    const p = await crearParroquia(admin, 'Parroquia Licencia Local', 'parroco.lic@prueba.bo');
+    await comoDueno();
+    const [{ id_suscripcion: susc }] = await q('SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1', [p]);
+    await comoApp(admin, null);
+    const emitir = (d) => llamar('empresa.p_gestion_licencia', { transaccion: 'EMITIR_LICENCIA', id_suscripcion: susc, ...d });
+    assert.match((await emitir({ codigo_instalacion: 'abc' })).notificacion, /XXXX-XXXX-XXXX/);
+    const r = await emitir({ codigo_instalacion: 'abcd-efgh-jkmn' });
+    assert.equal(r.correcto, true, r.notificacion);
+    const [{ c }] = await q('SELECT empresa.f_contenido_licencia($1) c', [r.datoadicional]);
+    assert.equal(c.codigo_instalacion, 'ABCD-EFGH-JKMN');
+    assert.deepEqual(c.parroquias.map((x) => x.nombre), ['Parroquia Licencia Local']);
+    assert.equal(c.titular.correo, 'parroco.lic@prueba.bo');
+    const [{ hasta }] = await q('SELECT (empresa.f_situacion($1) ->> \'vence\') hasta', [susc]);
+    assert.equal(c.vigente_hasta, hasta, 'la vigencia es lo pagado (aquí, el uso gratis)');
+    await q('SELECT empresa.f_guardar_firma_licencia($1, $2)', [r.datoadicional, 'texto-firmado']);
+
+    // Sin más tiempo pagado no se renueva; con más tiempo, sí, y la anterior queda reemplazada.
+    assert.match((await q('SELECT empresa.f_renovar_licencia($1, $2) r', [r.datoadicional, 'ABCD-EFGH-JKMN']))[0].r.motivo, /más tiempo pagado/);
+    await comoDueno();
+    await q('UPDATE empresa.suscripciones SET fecha_fin_gratis = fecha_fin_gratis + 60 WHERE id_suscripcion = $1', [susc]);
+    const [{ r: ren }] = await q('SELECT empresa.f_renovar_licencia($1, $2) r', [r.datoadicional, 'ABCD-EFGH-JKMN']);
+    assert.ok(ren.id > r.datoadicional, JSON.stringify(ren));
+    assert.equal((await q('SELECT estado FROM empresa.licencias_locales WHERE id_licencia = $1', [r.datoadicional]))[0].estado, 'REEMPLAZADA');
+    assert.match((await q('SELECT empresa.f_renovar_licencia($1, $2) r', [r.datoadicional, 'ZZZZ-ZZZZ-ZZZZ']))[0].r.motivo, /no tiene registrada/);
+
+    await comoApp(admin, null);
+    assert.equal((await llamar('empresa.p_gestion_licencia', { transaccion: 'REVOCAR_LICENCIA', id: ren.id, motivo: 'Dejó de pagar' })).correcto, true);
+    await comoDueno();
+    assert.match((await q('SELECT empresa.f_renovar_licencia($1, $2) r', [ren.id, 'ABCD-EFGH-JKMN']))[0].r.motivo, /revocada/);
+    const parroco = await idPorCorreo('parroco.lic@prueba.bo');
+    await comoApp(parroco, p);
+    assert.match((await llamar('empresa.p_gestion_licencia', { transaccion: 'EMITIR_LICENCIA', id_suscripcion: susc, codigo_instalacion: 'ABCD-EFGH-JKMN' })).notificacion, /denegada/);
+  });
+});

@@ -28,6 +28,11 @@
           <PcBoton v-if="puedeEditar" variante="secundario" icono="edit" @click="abrir('general')">Editar</PcBoton>
         </div>
         <p class="text-sm break-all"><a :href="`/p/${datos.pagina.slug}`" target="_blank" rel="noopener" class="text-acento">{{ origen }}/p/{{ datos.pagina.slug }}</a></p>
+        <label class="mt-3 flex items-start gap-3 text-sm">
+          <input type="checkbox" class="mt-0.5 size-5 shrink-0 accent-acento" :checked="datos.pagina.en_directorio" :disabled="!puedeEditar || guardandoDirectorio"
+                 @change="cambiarDirectorio($event.target.checked)" />
+          <span>Aparecer en el directorio de parroquias del portal<span class="block text-suave">Quien busque su parroquia en <RouterLink to="/parroquias" class="text-acento">Parroquias</RouterLink> llega a esta página. Sin marcar, la página sigue disponible con su enlace.</span></span>
+        </label>
         <template v-if="datos.modulo">
           <p class="mt-3 flex items-center gap-2 text-sm"><span class="flex overflow-hidden rounded-md border border-borde">
             <span class="size-5" :style="{ background: paletaActual?.atributos.oscuro.acento }" /><span class="size-5" :style="{ background: paletaActual?.atributos.claro.acento }" /></span>
@@ -306,6 +311,20 @@ const rangoValido = computed(() => /^\d{1,3}$/.test(String(form.sol_dias_min)) &
 const minimoDesde = computed(() => (formAviso.desdeAntes && formAviso.desdeAntes < hoy ? formAviso.desdeAntes : hoy));
 
 const cargar = async () => { datos.value = await api.get('/web'); };
+
+const guardandoDirectorio = ref(false);
+const cambiarDirectorio = async (valor) => {
+  guardandoDirectorio.value = true;
+  try {
+    const { mensaje } = await api.post('/web/directorio', { en_directorio: valor });
+    toasts.exito(mensaje);
+  } catch (e) {
+    toasts.error(e.message);
+  } finally {
+    await cargar();
+    guardandoDirectorio.value = false;
+  }
+};
 
 // Estado completo de la página: cada diálogo cambia su parte y se guarda todo junto.
 const actual = () => {

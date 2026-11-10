@@ -76,7 +76,7 @@
       <fieldset class="space-y-1">
         <legend class="mb-1 text-sm font-medium">Comisiones que se pagan</legend>
         <label v-for="k in actual?.comisiones ?? []" :key="k.id" class="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-hover">
-          <input v-model="pago.ids" type="checkbox" :value="k.id" class="size-4 accent-[var(--pc-acento)]" />
+          <input v-model="pago.ids" type="checkbox" :value="k.id" class="size-4 accent-acento" />
           <span class="min-w-0 flex-1">{{ k.concepto }}</span><span class="tabular-nums">{{ bs(k.monto) }}</span>
         </label>
         <p class="pt-1 text-right text-sm font-semibold tabular-nums">Total: {{ bs(totalElegido) }}</p>

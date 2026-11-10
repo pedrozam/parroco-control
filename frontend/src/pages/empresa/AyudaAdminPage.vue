@@ -51,7 +51,7 @@
       </div>
       <PcSelect v-model="form.modulos" etiqueta="Módulos" :opciones="d?.modulos ?? []" multiple :buscable="false" ayuda="En qué pantallas se ofrece; sin módulo, sólo en la búsqueda" />
       <label class="flex items-start gap-3 text-sm">
-        <input v-model="form.publico" type="checkbox" class="mt-0.5 size-5 shrink-0 accent-[var(--pc-acento)]" />
+        <input v-model="form.publico" type="checkbox" class="mt-0.5 size-5 shrink-0 accent-acento" />
         <span>Público<span class="block text-suave">Se ve en el portal, sin iniciar sesión. No ponga datos internos.</span></span>
       </label>
       <PcSelect v-if="!form.publico" v-model="form.perfiles" etiqueta="Sólo para estos perfiles" :opciones="d?.perfiles ?? []" multiple ayuda="Vacío: todos los usuarios con sesión" />
