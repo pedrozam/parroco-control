@@ -190,15 +190,6 @@ export const up = (pgm) => {
     CREATE TRIGGER tg_contabilizar AFTER INSERT OR UPDATE OF estado ON empresa.pagos FOR EACH ROW EXECUTE FUNCTION empresa.tg_contabilizar();
     CREATE TRIGGER tg_contabilizar AFTER INSERT OR UPDATE OF estado ON peregrinaciones.cargos FOR EACH ROW EXECUTE FUNCTION empresa.tg_contabilizar();
     CREATE TRIGGER tg_contabilizar AFTER INSERT ON empresa.devoluciones FOR EACH ROW EXECUTE FUNCTION empresa.tg_contabilizar();
-
-    -- Lo que ya estaba confirmado entra con su fecha.
-    DO $historico$
-    DECLARE r record;
-    BEGIN
-      FOR r IN SELECT id_pago FROM empresa.pagos WHERE estado = 'CONFIRMADO' ORDER BY COALESCE(fecha_atencion, fecha_creado) LOOP PERFORM empresa.f_contabilizar_pago(r.id_pago); END LOOP;
-      FOR r IN SELECT id_cargo FROM peregrinaciones.cargos WHERE estado = 'PAGADO' ORDER BY fecha_modificado NULLS FIRST LOOP PERFORM empresa.f_contabilizar_cargo_viaje(r.id_cargo); END LOOP;
-      FOR r IN SELECT id_devolucion FROM empresa.devoluciones ORDER BY fecha_creado LOOP PERFORM empresa.f_contabilizar_devolucion(r.id_devolucion); END LOOP;
-    END $historico$;
   `);
 
   // Las categorías de la empresa son sólo suyas; las generales de las parroquias no se ven en su contabilidad.
@@ -225,6 +216,18 @@ export const up = (pgm) => {
           VALUES (v_usr.id_usuario, v_perfil, CASE WHEN v_perfil = 'CONTABILIDAD_EMPRESA' THEN parroquia.f_lugar_empresa() END, 'ASIGNAR_USUARIO', workflow.f_ctx_usuario())`],
     [`AND id_parroquia IS NULL AND perfil IN ('SUPERADMIN', 'SOPORTE') FOR UPDATE;`, `AND perfil IN ('SUPERADMIN', 'SOPORTE', 'CONTABILIDAD_EMPRESA') FOR UPDATE;`],
   ]));
+
+  // Lo que ya estaba confirmado entra con su fecha. Va al final: necesita f_mov_auto ya parchada para encontrar
+  // las categorías propias de la empresa (con la original no las halla y el movimiento queda sin categoría).
+  pgm.sql(`
+    DO $historico$
+    DECLARE r record;
+    BEGIN
+      FOR r IN SELECT id_pago FROM empresa.pagos WHERE estado = 'CONFIRMADO' ORDER BY COALESCE(fecha_atencion, fecha_creado) LOOP PERFORM empresa.f_contabilizar_pago(r.id_pago); END LOOP;
+      FOR r IN SELECT id_cargo FROM peregrinaciones.cargos WHERE estado = 'PAGADO' ORDER BY fecha_modificado NULLS FIRST LOOP PERFORM empresa.f_contabilizar_cargo_viaje(r.id_cargo); END LOOP;
+      FOR r IN SELECT id_devolucion FROM empresa.devoluciones ORDER BY fecha_creado LOOP PERFORM empresa.f_contabilizar_devolucion(r.id_devolucion); END LOOP;
+    END $historico$;
+  `);
 };
 
 export const down = (pgm) => {
