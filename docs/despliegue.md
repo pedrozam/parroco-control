@@ -267,3 +267,10 @@ La migración `1836600000000` deja tres borradores en Administración > Confiden
 parroquias y movimientos, equipo de viaje). No se pide nada a nadie hasta que se publique una versión. Al publicar la del
 equipo de la empresa, el propio Superadministrador también tiene que aceptarla antes de seguir. Antes de publicar, complete
 la razón social, el domicilio y el correo de la empresa en Configuración: el texto los muestra.
+
+## Registro directo
+
+La migración `1836800000000` permite que parroquias y movimientos se registren solos desde el portal. Sólo aparece si hay
+un contrato **publicado** (Administración > Contratos) y `REGISTRO_DIRECTO` está en SI en Configuración; para apagarlo, ponga
+NO. El uso gratis sale de la promoción vigente: sin promoción, la suscripción nueva queda por pagar. Las altas aparecen en
+Solicitudes como "registro directo" y se suspenden como cualquier parroquia o movimiento.

@@ -275,6 +275,15 @@ export const avisarSuspensionExtraEmpresa = (a) =>
     `Se suspendió el acceso a los libros transcritos de ${a.parroquia}. ${queExtra(a)}: ${bs(a.monto)}, vencido el ${dmy(a.vence)}.`,
   );
 
+export const darBienvenidaRegistro = (destino, nombres, tipo) =>
+  enviar(
+    destino,
+    'Bienvenido a Párroco Control',
+    plantilla(`Bienvenido, ${nombres}`, `<p>${tipo === 'PEREGRINACIONES' ? 'Su movimiento' : 'Su parroquia'} ya está en Párroco Control. Ingrese con este correo y la contraseña que eligió.</p>
+      <p>El contrato que aceptó queda en su suscripción. Si necesita ayuda, responda a este correo.</p>${enlace('/login', 'Ingresar al sistema')}`),
+    `${tipo === 'PEREGRINACIONES' ? 'Su movimiento' : 'Su parroquia'} ya está en Párroco Control. Ingrese con este correo y la contraseña que eligió en ${env.frontUrl}/login`,
+  );
+
 export const recordarRespaldo = (destino, nombre, dias) =>
   enviar(
     destino,

@@ -8,6 +8,8 @@ rutas.use(autenticar, requiereParroquia);
 
 rutas.get('/parametros', async (req, res) => {
   const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT catequesis.f_parametros() AS datos'));
+  // Sin el módulo de catequesis en el plan, la base no entrega nada.
+  if (!fila.datos) throw new ErrorApi(403, 'El plan de la parroquia no incluye Catequesis');
   res.json(fila.datos);
 });
 

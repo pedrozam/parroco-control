@@ -288,10 +288,40 @@
         <p class="text-sm text-suave">{{ tipoSolicitud === 'PEREGRINACIONES'
           ? 'Solicita acceso al módulo de Peregrinaciones para tu movimiento, carisma o grupo de la Iglesia Católica en Bolivia.'
           : 'Solicita acceso a Párroco Control para tu parroquia. Elige tu diócesis y tus parroquias para preparar tu plan.' }}</p>
-        <PcInput v-model="form.nombre" :etiqueta="tipoSolicitud === 'PEREGRINACIONES' ? 'Nombre completo del responsable' : 'Nombre completo'" autocompletar="name" requerido />
+        <div v-if="registro?.activo" class="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Cómo quieres empezar">
+          <label v-for="m in MODOS" :key="m.id" class="flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm transition" :class="modo === m.id ? 'border-acento bg-acento/10' : 'border-borde'">
+            <input v-model="modo" type="radio" :value="m.id" class="mt-0.5 size-5 accent-acento" />
+            <span><b>{{ m.titulo }}</b><span class="block text-suave">{{ m.texto }}</span></span>
+          </label>
+        </div>
+        <div v-if="directo" class="grid gap-4 sm:grid-cols-2">
+          <PcInput v-model="form.nombres" etiqueta="Nombres" autocompletar="given-name" requerido />
+          <PcInput v-model="form.apellidos" etiqueta="Apellidos" autocompletar="family-name" requerido />
+        </div>
+        <PcInput v-else v-model="form.nombre" :etiqueta="tipoSolicitud === 'PEREGRINACIONES' ? 'Nombre completo del responsable' : 'Nombre completo'" autocompletar="name" requerido />
         <div class="grid gap-4 sm:grid-cols-2">
-          <PcInput v-model="form.correo" etiqueta="Correo electrónico" tipo="email" autocompletar="email" requerido />
-          <PcInput v-model="form.telefono" etiqueta="Celular" tipo="tel" autocompletar="tel-national" :requerido="tipoSolicitud === 'PEREGRINACIONES'" />
+          <PcInput v-model="form.correo" etiqueta="Correo electrónico" tipo="email" autocompletar="email" :deshabilitado="directo && cuenta.verificado" requerido />
+          <PcInput v-model="form.telefono" etiqueta="Celular" tipo="tel" autocompletar="tel-national" :requerido="tipoSolicitud === 'PEREGRINACIONES' || directo" />
+        </div>
+        <div v-if="directo" class="space-y-3 rounded-2xl border border-borde p-4">
+          <template v-if="!cuenta.verificado">
+            <p class="text-sm text-suave">Confirma que el correo es tuyo: te enviamos un código.</p>
+            <PcBoton variante="secundario" icono="mail" :cargando="cuenta.enviando" @click="enviarCodigo">{{ cuenta.enviado ? 'Enviar otro código' : 'Enviar código' }}</PcBoton>
+            <template v-if="cuenta.enviado">
+              <PcOtp v-model="cuenta.codigo" etiqueta="Código recibido por correo" @completo="verificarCodigo" />
+              <PcBoton icono="check" :cargando="cuenta.verificando" :deshabilitado="cuenta.codigo.length !== 6" @click="verificarCodigo">Confirmar correo</PcBoton>
+            </template>
+          </template>
+          <template v-else>
+            <p class="flex items-center gap-2 text-sm"><PcIcono nombre="verified" :tamano="18" class="text-exito" />Correo confirmado.</p>
+            <PcInput v-if="cuenta.existe" v-model="cuenta.password" etiqueta="Contraseña de tu cuenta" tipo="password" autocompletar="current-password"
+              ayuda="Ya tienes una cuenta con este correo: lo nuevo queda en ella" requerido />
+            <div v-else class="grid gap-4 sm:grid-cols-2">
+              <PcInput v-model="cuenta.password" etiqueta="Elige una contraseña" tipo="password" autocompletar="new-password" :ayuda="`Al menos ${cuenta.minimo} caracteres`" requerido />
+              <PcInput v-model="cuenta.repetida" etiqueta="Repite la contraseña" tipo="password" autocompletar="new-password" requerido
+                :error="cuenta.repetida && cuenta.repetida !== cuenta.password ? 'Las contraseñas no coinciden' : null" />
+            </div>
+          </template>
         </div>
         <template v-if="tipoSolicitud === 'PEREGRINACIONES'">
           <PcSelect v-if="!form.grupo_es_nuevo" v-model="form.id_grupo_iglesia" etiqueta="Movimiento, carisma o grupo" :opciones="portal?.grupos?.grupos ?? []" mostrar-descripcion requerido
@@ -302,6 +332,7 @@
           </div>
           <label class="flex min-h-11 items-center gap-3 text-sm"><input v-model="form.grupo_es_nuevo" type="checkbox" class="size-5 accent-acento" />Mi grupo no está en la lista: pedir que se cree</label>
           <PcSelect v-model="form.id_departamento" etiqueta="Departamento (opcional)" :opciones="portal?.grupos?.departamentos ?? []" :buscable="false" limpiable />
+          <PcSelect v-if="directo" v-model="form.id_territorio" etiqueta="Municipio de la sede del movimiento" :buscar="buscarMunicipio" ayuda="Escriba el municipio" requerido />
           <div class="rounded-xl border border-borde bg-elevada px-3 py-2.5 text-sm">
             Plan elegido: <b>unos Bs {{ monto(totalViaje) }} al mes</b> · {{ calcViaje.participantes || 0 }} participante(s), {{ calcViaje.organizadores || 0 }} organizador(es){{ calcViaje.pagina ? ', con página pública del viaje' : '' }}.
             <a href="#peregrinaciones" class="text-acento hover:underline" @click="dialogoSolicitud = false">Cambiar</a>
@@ -313,7 +344,7 @@
             <PcSelect v-model="form.id_pais" etiqueta="País" :opciones="portal?.paises ?? []" :buscable="false" requerido @elegir="cargarDiocesis" />
             <PcSelect v-model="form.id_circunscripcion" etiqueta="Diócesis" :opciones="diocesis" mostrar-descripcion ayuda="Elija la diócesis" requerido @elegir="alElegirDiocesis" />
           </div>
-          <PcSelect :key="form.id_circunscripcion ?? 0" v-model="form.sedes" etiqueta="Parroquia o parroquias" multiple :buscar="buscarSede" :deshabilitar="!form.id_circunscripcion" ayuda="Escriba el nombre de la parroquia" @update:model-value="sincronizarParroquias" />
+          <PcSelect :key="form.id_circunscripcion ?? 0" v-model="form.sedes" etiqueta="Parroquia o parroquias" multiple :buscar="buscarSedeConNombre" :deshabilitar="!form.id_circunscripcion" ayuda="Escriba el nombre de la parroquia" @update:model-value="sincronizarParroquias" />
           <div class="space-y-2">
             <div class="flex gap-2">
               <PcInput v-model="sedeEscrita" class="flex-1" etiqueta="Mi parroquia no está en la lista" ayuda="Escriba su nombre" :deshabilitado="!form.id_circunscripcion" @keydown.enter.prevent="agregarEscrita" />
@@ -325,19 +356,32 @@
               </li>
             </ul>
           </div>
+          <div v-if="directo && elegidas.length" class="space-y-3 rounded-2xl border border-borde p-4">
+            <p class="text-sm text-suave">¿En qué municipio está cada parroquia?</p>
+            <PcSelect v-for="p in elegidas" :key="p.clave" v-model="municipios[p.clave]" :etiqueta="`Municipio de ${p.nombre}`" :buscar="buscarMunicipio" ayuda="Escriba el municipio" requerido />
+          </div>
           <p class="rounded-xl border border-borde bg-elevada px-3 py-2.5 text-sm">
             Plan elegido: <b>Bs {{ entero(cotizacion?.mensual) }} al mes</b> · {{ eleccion.parroquias }} parroquia(s), {{ eleccion.templos }} templo(s) o capilla(s), {{ eleccion.usuarios }} usuario(s).
             <a href="#planes" class="text-acento hover:underline" @click="dialogoSolicitud = false">Cambiar</a>
             <span v-if="promocion?.cantidad" class="block font-medium text-acento">{{ promocion.cantidad }} {{ unidad(promocion) }} gratis al suscribirse.</span>
           </p>
         </template>
-        <PcTextarea v-model="form.mensaje" etiqueta="Mensaje (opcional)" />
+        <PcTextarea v-if="!directo" v-model="form.mensaje" etiqueta="Mensaje (opcional)" />
+        <div v-if="directo && registro?.contrato" class="space-y-2 rounded-2xl border border-borde p-4 text-sm">
+          <p class="font-semibold">{{ registro.contrato.titulo }} (versión {{ registro.contrato.version }})</p>
+          <button type="button" class="text-acento hover:underline" @click="verContrato = !verContrato">{{ verContrato ? 'Ocultar el contrato' : 'Leer el contrato' }}</button>
+          <div v-if="verContrato" class="max-h-72 overflow-y-auto rounded-xl bg-elevada p-3"><PcTextoLegal :texto="registro.contrato.texto" /></div>
+          <label class="flex min-h-11 items-start gap-3">
+            <input v-model="acepto" type="checkbox" class="mt-0.5 size-5 shrink-0 accent-acento" />
+            <span>Leí y acepto el contrato de servicio. Queda registrado que lo acepté, y vale como contrato firmado.</span>
+          </label>
+        </div>
         <div class="hidden" aria-hidden="true"><input v-model="form.sitio_web" type="text" tabindex="-1" autocomplete="off" /></div>
       </form>
       <template #pie>
         <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
         <PcBoton variante="secundario" @click="dialogoSolicitud = false">Cancelar</PcBoton>
-        <PcBoton tipo="submit" form="form-solicitud" :cargando="cargando">Enviar solicitud</PcBoton>
+        <PcBoton tipo="submit" form="form-solicitud" :cargando="cargando" :deshabilitado="directo && (!cuenta.verificado || !acepto)">{{ directo ? 'Registrarme y empezar' : 'Enviar solicitud' }}</PcBoton>
       </template>
     </PcDialog>
 
@@ -393,6 +437,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { api, ErrorApi, subirArchivo } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useSesion } from '@/stores/sesion';
@@ -474,9 +519,22 @@ const promocion = ref(null);
 const diocesis = ref([]);
 const sedeEscrita = ref('');
 const eleccion = reactive({ parroquias: 1, templos: 1, usuarios: 3, modulos: [] });
-const VACIO = { nombre: '', correo: '', telefono: '', id_pais: null, id_circunscripcion: null, sedes: [], escritas: [], mensaje: '', sitio_web: '',
+const VACIO = { nombre: '', nombres: '', apellidos: '', id_territorio: null, correo: '', telefono: '', id_pais: null, id_circunscripcion: null, sedes: [], escritas: [], mensaje: '', sitio_web: '',
   id_grupo_iglesia: null, grupo_es_nuevo: false, grupo_nuevo: '', id_tipo_grupo: null, id_departamento: null };
 const dialogoSolicitud = ref(false);
+// Registro directo: con contrato publicado se puede empezar en el acto; si no, sólo se envía la solicitud.
+const MODOS = [{ id: 'directo', titulo: 'Empezar ahora', texto: 'Creas tu cuenta y usas el sistema desde hoy.' },
+  { id: 'solicitud', titulo: 'Enviar solicitud', texto: 'Te escribimos para habilitar tu acceso.' }];
+const router = useRouter();
+const registro = ref(null);
+const modo = ref('solicitud');
+const directo = computed(() => Boolean(registro.value?.activo) && modo.value === 'directo');
+const CUENTA_VACIA = { codigo: '', enviado: false, enviando: false, verificando: false, verificado: false, existe: false, minimo: 8, password: '', repetida: '' };
+const cuenta = reactive({ ...CUENTA_VACIA });
+const municipios = reactive({});
+const acepto = ref(false);
+const verContrato = ref(false);
+const nombresSede = reactive({});
 const dialogoColab = ref(false);
 const tipoSolicitud = ref('PARROQUIA');
 const form = reactive({ ...VACIO, sedes: [], escritas: [] });
@@ -539,7 +597,44 @@ const quitarEscrita = (i) => {
   sincronizarParroquias();
 };
 
+// Las parroquias elegidas, del directorio o escritas, con un nombre para pedir su municipio.
+const elegidas = computed(() => [...form.sedes.map((id) => ({ clave: `s${id}`, id_sede: id, nombre: nombresSede[id] ?? 'la parroquia elegida' })),
+  ...form.escritas.map((nombre) => ({ clave: `e${nombre}`, nombre }))]);
+const buscarSedeConNombre = async (texto) => {
+  const lista = await buscarSede(texto);
+  lista.forEach((s) => { nombresSede[s.id] = s.nombre; });
+  return lista;
+};
+watch(() => form.correo, () => { if (!cuenta.verificado) Object.assign(cuenta, { codigo: '', enviado: false }); });
+const enviarCodigo = async () => {
+  cuenta.enviando = true;
+  try {
+    const r = await api.post('/publico/registro/codigo', { correo: form.correo });
+    cuenta.enviado = true;
+    toasts.exito(r.mensaje);
+  } catch (e) {
+    toasts.error(e.message);
+  } finally {
+    cuenta.enviando = false;
+  }
+};
+const verificarCodigo = async () => {
+  if (cuenta.codigo.length !== 6 || cuenta.verificando) return;
+  cuenta.verificando = true;
+  try {
+    const r = await api.post('/publico/registro/verificar', { correo: form.correo, codigo: cuenta.codigo });
+    Object.assign(cuenta, { verificado: true, existe: r.cuentaExiste, minimo: r.minimo });
+  } catch (e) {
+    toasts.error(e.message);
+  } finally {
+    cuenta.verificando = false;
+  }
+};
+
 const limpiar = () => {
+  Object.assign(cuenta, CUENTA_VACIA);
+  Object.keys(municipios).forEach((k) => { delete municipios[k]; });
+  acepto.value = false;
   const pais = portal.value?.paises[0]?.id ?? null;
   Object.assign(form, VACIO, { sedes: [], escritas: [], id_pais: pais });
   sedeEscrita.value = '';
@@ -556,7 +651,25 @@ const pedirPeregrinaciones = () => {
   abrirSolicitud('PEREGRINACIONES');
 };
 
-const enviar = () => ejecutar(async () => {
+const registrarDirecto = () => ejecutar(async () => {
+  if (!cuenta.existe && cuenta.password !== cuenta.repetida) throw new ErrorApi(0, 'Las contraseñas no coinciden');
+  const comun = { tipo: tipoSolicitud.value, correo: form.correo, codigo: cuenta.codigo, password: cuenta.password, nombres: form.nombres, apellidos: form.apellidos,
+    telefono: form.telefono, acepto_contrato: acepto.value, id_contrato_version: registro.value.contrato.id, sitio_web: form.sitio_web };
+  const datos = tipoSolicitud.value === 'PEREGRINACIONES'
+    ? { ...comun, id_grupo_iglesia: form.grupo_es_nuevo ? null : form.id_grupo_iglesia, grupo_nuevo: form.grupo_es_nuevo ? form.grupo_nuevo : null,
+        id_tipo_grupo: form.grupo_es_nuevo ? form.id_tipo_grupo : null, id_departamento: form.id_departamento, id_territorio: form.id_territorio,
+        participantes: calcViaje.participantes, organizadores: calcViaje.organizadores, con_pagina: calcViaje.pagina }
+    : { ...comun, id_circunscripcion: form.id_circunscripcion, templos: eleccion.templos, usuarios: eleccion.usuarios, modulos: eleccion.modulos,
+        parroquias: elegidas.value.map((p) => ({ ...(p.id_sede ? { id_sede: p.id_sede } : { nombre: p.nombre }), id_territorio: municipios[p.clave] ?? null })) };
+  const { mensaje } = await api.post('/publico/registro', datos);
+  toasts.exito(mensaje);
+  dialogoSolicitud.value = false;
+  limpiar();
+  router.push('/login');
+});
+
+const enviar = () => (directo.value ? registrarDirecto() : enviarSolicitud());
+const enviarSolicitud = () => ejecutar(async () => {
   const comun = { tipo: tipoSolicitud.value, nombre: form.nombre, correo: form.correo, telefono: form.telefono, mensaje: form.mensaje, sitio_web: form.sitio_web };
   const grupo = (portal.value?.grupos?.grupos ?? []).find((g) => g.id === form.id_grupo_iglesia);
   const { mensaje } = await api.post('/publico/contacto', tipoSolicitud.value === 'PEREGRINACIONES'
@@ -590,6 +703,8 @@ onMounted(async () => {
   try {
     cotizarViaje();
     portal.value = await api.get('/publico/portal');
+    registro.value = await api.get('/publico/registro').catch(() => null);
+    if (registro.value?.activo) modo.value = 'directo';
     eleccion.parroquias = portal.value.plan.incluye_parroquias;
     eleccion.templos = portal.value.plan.incluye_templos;
     eleccion.usuarios = portal.value.plan.incluye_usuarios;

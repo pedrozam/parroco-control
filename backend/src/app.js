@@ -29,6 +29,7 @@ import { rutas as campanas } from './modulos/campanas.rutas.js';
 import { rutas as peregrinaciones } from './modulos/peregrinaciones.rutas.js';
 import { rutas as auditoria } from './modulos/auditoria.rutas.js';
 import { rutas as confidencialidad } from './modulos/confidencialidad.rutas.js';
+import { rutas as registro } from './modulos/registro.rutas.js';
 import { rutasEmpresa as cobroEmpresa, rutasParroco as cobroParroco } from './modulos/cobroSuscripcion.rutas.js';
 import { rutasEmpresa as entregaEmpresa, rutasParroquia as entregaParroquia, rutasSucesor as entregaSucesor } from './modulos/entregas.rutas.js';
 
@@ -41,6 +42,7 @@ app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 
 app.get('/api/salud', (_req, res) => res.json({ estado: 'ok' }));
+app.use('/api/publico/registro', registro);
 app.use('/api/publico', publico);
 app.use('/api/auth', auth);
 app.use('/api/inicio', inicio);

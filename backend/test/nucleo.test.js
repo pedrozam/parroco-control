@@ -6274,3 +6274,116 @@ describe('auditoría y usuarios globales', () => {
     assert.equal((await q(`SELECT count(*)::int n FROM workflow.wf_accesos_log WHERE correo = 'vieja@prueba.bo'`))[0].n, 0);
   });
 });
+
+describe('módulos según el plan', () => {
+  it('sin el módulo de catequesis no se ve ni se escribe; al contratarlo vuelve todo', async () => {
+    const admin = await usuario('admin.plan@prueba.bo', 'SUPERADMIN');
+    const p = await crearParroquia(admin, 'Parroquia del Plan', 'parroco.plan@prueba.bo');
+    const parroco = await idPorCorreo('parroco.plan@prueba.bo');
+    const tipo = (await q(`SELECT id FROM parametricas.f_clasificador('TIPO_CATEQUESIS') LIMIT 1`))[0]?.id;
+    await comoApp(parroco, p);
+    const antes = (await q('SELECT count(*)::int n FROM catequesis.f_listar_requisitos()'))[0].n;
+    assert.ok((await q('SELECT catequesis.f_parametros() d'))[0].d, 'con el módulo responde');
+
+    await comoDueno();
+    const [{ modulos }] = await q('SELECT s.modulos FROM empresa.suscripciones s JOIN parroquia.parroquias pa ON pa.id_suscripcion = s.id_suscripcion WHERE pa.id_parroquia = $1', [p]);
+    await q(`UPDATE empresa.suscripciones s SET modulos = array_remove(s.modulos, (SELECT id_portal_modulo FROM empresa.portal_modulos WHERE codigo = 'CATEQUESIS'))
+              FROM parroquia.parroquias pa WHERE pa.id_suscripcion = s.id_suscripcion AND pa.id_parroquia = $1`, [p]);
+    await comoApp(parroco, p);
+    assert.equal((await q('SELECT catequesis.f_parametros() d'))[0].d, null);
+    assert.equal((await q('SELECT count(*)::int n FROM catequesis.f_listar_requisitos()'))[0].n, 0);
+    assert.equal((await q('SELECT count(*)::int n FROM catequesis.f_listar_cursos()'))[0].n, 0);
+    assert.equal((await q('SELECT catequesis.f_detalle_curso(1) d'))[0].d, null);
+    if (tipo) assert.match((await llamar('catequesis.p_gestion_curso', { transaccion: 'CREAR_CURSO', nombre: 'Confirmación 2027', tipo })).notificacion, /denegada/);
+    const menu = (await q('SELECT ruta FROM workflow.f_menu_usuario()')).map((x) => x.ruta);
+    assert.ok(!menu.includes('/catequesis'), 'tampoco aparece en el menú');
+
+    await comoDueno();
+    await q('UPDATE empresa.suscripciones s SET modulos = $2 FROM parroquia.parroquias pa WHERE pa.id_suscripcion = s.id_suscripcion AND pa.id_parroquia = $1', [p, modulos]);
+    await comoApp(parroco, p);
+    assert.equal((await q('SELECT count(*)::int n FROM catequesis.f_listar_requisitos()'))[0].n, antes, 'al volver a contratarlo, sus datos siguen ahí');
+  });
+});
+
+describe('registro directo', () => {
+  let sede;
+  let otraSede;
+  const registrar = async (d) => {
+    await comoDueno();
+    await c.query('SET LOCAL ROLE pc_app');
+    await q("SELECT set_config('pc.id_usuario', '', true), set_config('pc.ambito', '', true), set_config('pc.id_parroquia', '', true), set_config('pc.clave_maestra', $1, true)", [MAESTRA]);
+    return llamar('empresa.p_registro_directo', d);
+  };
+  const base = (d = {}) => ({ tipo: 'PARROQUIA', correo: 'nuevo.registro@prueba.bo', nombres: 'Julio', apellidos: 'Mamani', telefono: '71234567',
+    password_hash: 'hash-elegido', id_circunscripcion: 1, parroquias: [{ id_sede: sede, id_territorio: 157 }], templos: 2, usuarios: 3, modulos: [], ...d });
+
+  beforeEach(async () => {
+    await comoDueno();
+    [{ id_sede: sede }, { id_sede: otraSede }] = await q(`SELECT s.id_sede FROM parametricas.par_sedes s
+      WHERE s.id_circunscripcion = 1 AND NOT EXISTS (SELECT 1 FROM parroquia.parroquias p WHERE p.id_sede = s.id_sede) ORDER BY s.id_sede LIMIT 2`);
+    await q(`UPDATE empresa.contrato_versiones SET estado = 'RETIRADA' WHERE estado = 'PUBLICADA'`);
+    await q(`UPDATE empresa.contrato_versiones SET estado = 'PUBLICADA' WHERE version = 1`);
+    await q(`UPDATE parametricas.par_configuracion SET valor = 'SI' WHERE clave = 'REGISTRO_DIRECTO'`);
+  });
+
+  it('una parroquia se registra sola con su plan, el contrato aceptado y el usuario interno', async () => {
+    await comoDueno();
+    const [{ d }] = await q('SELECT empresa.f_registro_disponible() d');
+    assert.equal(d.activo, true);
+    const r = await registrar({ ...base(), id_contrato_version: d.contrato.id, ip: '10.1.2.3' });
+    assert.equal(r.correcto, true, r.notificacion);
+    await comoDueno();
+    const [p] = await q(`SELECT pa.nombre, pa.id_sede, pa.id_territorio, s.cantidad_templos, s.cantidad_usuarios, s.id_titular, u.debe_cambiar_password, u.password_hash, sol.origen, sol.estado
+      FROM parroquia.parroquias pa JOIN empresa.suscripciones s ON s.id_suscripcion = pa.id_suscripcion JOIN workflow.wf_usuario u ON u.id_usuario = s.id_titular
+      JOIN empresa.solicitudes_contacto sol ON sol.id_solicitud = s.id_solicitud WHERE pa.id_parroquia = $1`, [r.datoadicional]);
+    assert.equal(p.id_sede, sede);
+    assert.equal(p.id_territorio, 157);
+    assert.ok(p.cantidad_templos >= 2 && p.cantidad_usuarios >= 3, 'respeta el plan elegido');
+    assert.equal(p.password_hash, 'hash-elegido');
+    assert.equal(p.debe_cambiar_password, false, 'eligió su contraseña');
+    assert.deepEqual([p.origen, p.estado], ['REGISTRO_DIRECTO', 'ATENDIDA']);
+    const [k] = await q(`SELECT estado, en_linea, aceptado_ip FROM empresa.contratos WHERE id_suscripcion = (SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1)`, [r.datoadicional]);
+    assert.deepEqual([k.estado, k.en_linea, k.aceptado_ip], ['FIRMADO', true, '10.1.2.3']);
+    const [{ f }] = await q('SELECT empresa.f_contrato_firmado((SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1)) f', [r.datoadicional]);
+    assert.equal(f, true, 'con la aceptación en línea ya puede pagar');
+    const [a] = await q(`SELECT u.correo FROM workflow.wf_auditoria a JOIN workflow.wf_usuario u ON u.id_usuario = a.id_usuario
+      WHERE a.tabla = 'parroquias' AND a.operacion = 'INSERT' AND a.id_registro = $1::text`, [r.datoadicional]);
+    assert.match(a.correo, /registro\.automatico/, 'la auditoría muestra el registro automático');
+    assert.equal(await comoApp(p.id_titular, r.datoadicional), true, 'el párroco entra a su parroquia');
+  });
+
+  it('rechaza una parroquia ya registrada, un contrato distinto y el registro apagado', async () => {
+    await comoDueno();
+    const [{ d }] = await q('SELECT empresa.f_registro_disponible() d');
+    assert.equal((await registrar({ ...base(), id_contrato_version: d.contrato.id })).correcto, true);
+    const dup = await registrar({ ...base({ correo: 'otro.registro@prueba.bo' }), id_contrato_version: d.contrato.id });
+    assert.match(dup.notificacion, /ya está registrada/);
+    assert.match((await registrar({ ...base({ correo: 'tercero@prueba.bo', parroquias: [{ id_sede: otraSede, id_territorio: 157 }] }), id_contrato_version: 999999 })).notificacion, /contrato cambió/);
+    assert.match((await registrar({ ...base({ correo: 'tercero@prueba.bo', parroquias: [{ id_sede: otraSede }] }), id_contrato_version: d.contrato.id })).notificacion, /municipio/);
+    await comoDueno();
+    await q(`UPDATE parametricas.par_configuracion SET valor = 'NO' WHERE clave = 'REGISTRO_DIRECTO'`);
+    assert.equal((await q('SELECT empresa.f_registro_disponible() d'))[0].d.activo, false);
+    assert.match((await registrar({ ...base({ correo: 'tercero@prueba.bo', parroquias: [{ id_sede: otraSede, id_territorio: 157 }] }), id_contrato_version: d.contrato.id })).notificacion, /no está disponible/);
+  });
+
+  it('una cuenta que ya existe suma la parroquia a su suscripción; un movimiento también se registra', async () => {
+    await comoDueno();
+    const [{ d }] = await q('SELECT empresa.f_registro_disponible() d');
+    const primera = await registrar({ ...base(), id_contrato_version: d.contrato.id });
+    assert.equal(primera.correcto, true, primera.notificacion);
+    const segunda = await registrar({ ...base({ parroquias: [{ nombre: 'Parroquia Escrita Nueva', id_territorio: 157 }] }), id_contrato_version: d.contrato.id });
+    assert.equal(segunda.correcto, true, segunda.notificacion);
+    await comoDueno();
+    const susc = await q('SELECT DISTINCT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = ANY ($1)', [[primera.datoadicional, segunda.datoadicional]]);
+    assert.equal(susc.length, 1, 'las dos en la misma suscripción');
+
+    const grupo = (await q(`SELECT h.id_clasificador id FROM parametricas.par_clasificador h JOIN parametricas.par_clasificador g ON g.id_clasificador = h.id_padre
+      WHERE g.codigo = 'GRUPO_IGLESIA' AND h.estado = 'ACTIVO' LIMIT 1`))[0].id;
+    const m = await registrar({ tipo: 'PEREGRINACIONES', correo: 'mov.registro@prueba.bo', nombres: 'Rosa', apellidos: 'Flores', telefono: '72345678', password_hash: 'otro-hash',
+      id_grupo_iglesia: grupo, id_territorio: 157, participantes: 20, organizadores: 2, id_contrato_version: d.contrato.id });
+    assert.equal(m.correcto, true, m.notificacion);
+    await comoDueno();
+    const [mv] = await q(`SELECT tipo FROM parroquia.parroquias WHERE id_parroquia = $1`, [m.datoadicional]);
+    assert.equal(mv.tipo, 'MOVIMIENTO');
+  });
+});

@@ -74,9 +74,7 @@ Parte 2, hecha:
 - Menú: barra superior con grupos en computadora y pantalla completa con mosaicos en el celular.
 - Precios iniciales del plan, para revisar en *Administración > Planes y módulos*: base Bs 100, parroquia extra Bs 80,
   templo o capilla extra Bs 30, usuario extra Bs 10, módulo adicional Bs 30; el plan anual paga 10 meses.
-- Pendiente para la Fase 8 (suscripciones): aplicar el uso gratis al activar, bloquear el registro al vencer y hacer
-  cumplir los límites contratados de parroquias, templos, usuarios y módulos. Hoy se configuran, se cotizan y se
-  guardan en la solicitud, pero todavía no restringen nada.
+- Revisado el 2026-11-09: el uso gratis, el bloqueo al vencer y los límites de templos, usuarios y módulos ya se aplican (ver "Límites del plan").
 - Pendiente para la Fase 9: ofrecer a las parroquias los colaboradores aceptados.
 - Personas de un sacramento o una misa: primero se buscan en feligreses y, si no están, se agregan con el botón junto
   al buscador, sin salir del formulario y sin exigir CI.
@@ -283,7 +281,7 @@ Planes, servicios y módulos son datos (`empresa.planes`, `empresa.servicios_adi
 
 - El teléfono, el WhatsApp y el texto del proyecto de grado están en `par_configuracion` (claves `PORTAL_*`).
 - Las redes `@parrocontrol` del sitio anterior no se publicaron: falta confirmar que existen.
-- El registro directo de parroquias, con pago y contrato, sigue pendiente para la Fase 8.
+- Registro directo: hecho el 2026-11-09 (ver "Registro directo").
 - La imagen de Actividades es una pintura y la de Página web es un montaje genérico; conviene reemplazarlas.
 - Si llega un logo en vector, regenerar `frontend/public/img/marca` y los íconos desde él.
 
@@ -783,3 +781,17 @@ figuraba en el sitio) y "Personal".
 - Tres acuerdos: equipo de la empresa (Superadministrador, Soporte, operadores y transcriptores), personal de parroquias y movimientos (todos los perfiles de la parroquia menos el titular y los participantes) y equipo de viaje (organizadores y equipo de viaje). El grupo de cada perfil está en `wf_perfiles.grupo_confidencialidad`.
 - La empresa redacta, publica y retira versiones en Administración > Confidencialidad. Quien tenga uno publicado sin aceptar no usa el sistema (ni con la sesión abierta) hasta aceptarlo; queda quién, cuándo, la versión y la IP.
 - Los tres textos iniciales son borradores sin publicar: no se pide nada hasta que la empresa los revise y publique. Conviene que los revise un abogado.
+
+## Límites del plan (revisado el 2026-11-09)
+
+- Ya se aplicaban: usuarios y templos del plan, la cantidad de parroquias (la ajusta la empresa al habilitar), el bloqueo de escritura con la suscripción vencida o suspendida, y los módulos adicionales en las escrituras (por el flujo) y en las consultas.
+- Corregido: catequesis respondía sus consultas sin el módulo contratado. Ahora, como los demás, sin el módulo no se ve ni se escribe; al volver a contratarlo los datos siguen ahí.
+
+## Registro directo (2026-11-09)
+
+- Parroquias y movimientos se registran solos desde el portal, en el mismo diálogo de la solicitud, con la opción "Empezar ahora". Se ofrece sólo si hay un contrato publicado y `REGISTRO_DIRECTO` está en SI; si no, queda sólo la solicitud.
+- El correo se confirma con un código. Si ya tiene cuenta, entra con su contraseña de siempre y lo nuevo queda en esa cuenta (y en su suscripción); si no, elige su contraseña, que nunca viaja por correo.
+- Elige su plan como en la solicitud (templos, usuarios y módulos) y el municipio de cada parroquia o de la sede del movimiento. Una parroquia del directorio que ya está registrada no se puede volver a registrar.
+- Acepta en línea el contrato publicado: queda quién, cuándo, la versión y la IP, y vale como contrato firmado para pagar. La empresa puede pedir igual el firmado.
+- Se guarda como una solicitud con origen REGISTRO_DIRECTO y se habilita en el acto a nombre del usuario interno "Registro automático" (sin contraseña, no puede ingresar). Empieza con el uso gratis de la promoción vigente; sin promoción, como hoy, queda por pagar.
+- La empresa recibe un aviso por correo, ve el alta en Solicitudes y en la auditoría, y suspende la parroquia o el movimiento si no es real.
