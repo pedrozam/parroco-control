@@ -803,3 +803,11 @@ figuraba en el sitio) y "Personal".
 - Cuándo: ahora o programado, de ahora a 90 días (`AVISOS_DIAS_PROGRAMAR`), en la hora de Bolivia. Mientras no sale, se cancela. Los destinatarios se calculan cuando sale.
 - Llega por correo y como aviso en Inicio hasta que la persona lo marca como leído. Los correos salen por tandas cada 5 minutos (`AVISOS_CORREOS_POR_TANDA`, 40) para no pasar el límite diario del proveedor; un correo que falla queda anotado y no se reintenta, pero el aviso igual se ve en Inicio.
 - La lista muestra cuántos correos salieron, cuántos fallaron y cuántos lo leyeron.
+
+## Clasificadores generales (2026-11-09)
+
+- Administración > Clasificadores (sólo Superadministrador): las 55 listas comunes a todas las parroquias y movimientos.
+- Valores que el sistema usa por su código (bolivianos, Bautismo, Caja, Efectivo, CI nacional...) sólo se ven (`par_clasificador.de_sistema`, 75 hoy). Se marcan los que usan las funciones de la base y los que usa el código de la aplicación; si se agrega lógica que use otro código, hay que marcarlo en su migración.
+- Listas sólo para ver (`edicion = 'SOLO_VER'`, 19): las de cantidad fija (sexo, días, precisión de fecha, tipos de cuenta y de misa) y las que guardan datos extra complejos (tipos de sacramento, conceptos de arancel, categorías de viaje, entre otras). Grupos de la Iglesia sigue en su propia pantalla.
+- Datos extra con formulario guiado y validación en la base (`par_clasificador_campos`): monedas (símbolo y decimales), medios de pago, países (código ISO y un solo país del sistema), redes sociales (dominio), billetes y monedas (tipo y valor) y tipos de documento (formato y mensaje).
+- Un interruptor por lista decide si las parroquias agregan valores propios. Al apagarlo, lo que ya agregaron se conserva.

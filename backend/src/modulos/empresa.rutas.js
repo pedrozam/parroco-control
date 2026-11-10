@@ -215,6 +215,22 @@ rutas.post('/confidencialidad', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_confidencialidad', req.body)));
 });
 
+// ---------------------------------------------------------------- clasificadores generales
+rutas.get('/clasificadores', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT parametricas.f_listas_generales() AS d'));
+  res.json({ datos: f.d });
+});
+rutas.get('/clasificadores/:grupo', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT parametricas.f_lista_general($1) AS d', [String(req.params.grupo).slice(0, 60)]));
+  res.json(f.d);
+});
+rutas.post('/clasificadores', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parametricas.p_gestion_clasificador', req.body)));
+});
+rutas.post('/clasificadores/propios', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parametricas.p_valores_propios', req.body)));
+});
+
 // ---------------------------------------------------------------- respaldos
 // Los crea docker/respaldo.sh; la API sólo los lista y los entrega. Se envían por partes: pueden pesar varios GB.
 const NOMBRE_RESPALDO = /^pc_[0-9]{8}_[0-9]{6}[.][a-z.]+$/;

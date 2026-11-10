@@ -108,6 +108,7 @@ const routes = [
       { path: 'empresa/soporte', component: () => import('@/pages/empresa/SoportePage.vue') },
       { path: 'empresa/usuarios', component: () => import('@/pages/empresa/UsuariosPage.vue'), meta: { empresa: true } },
       { path: 'empresa/avisos', component: () => import('@/pages/empresa/AvisosPage.vue'), meta: { empresa: true } },
+      { path: 'empresa/clasificadores', component: () => import('@/pages/empresa/ClasificadoresPage.vue'), meta: { empresa: true } },
       { path: 'empresa/respaldos', component: () => import('@/pages/empresa/RespaldosPage.vue'), meta: { empresa: true } },
       { path: 'empresa/confidencialidad', component: () => import('@/pages/empresa/ConfidencialidadPage.vue'), meta: { empresa: true } },
       { path: 'empresa/auditoria', component: () => import('@/pages/AuditoriaPage.vue'), meta: { empresa: true } },

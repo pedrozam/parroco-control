@@ -6487,3 +6487,74 @@ describe('avisos masivos', () => {
     assert.equal(fila.leidos, 1);
   });
 });
+
+describe('clasificadores generales', () => {
+  let admin, soporte, p, parroco;
+  const gestion = (d) => llamar('parametricas.p_gestion_clasificador', d);
+  const id = async (g, c) => { await comoDueno(); return (await q(`SELECT h.id_clasificador id FROM parametricas.par_clasificador h JOIN parametricas.par_clasificador g ON g.id_clasificador = h.id_padre
+    WHERE g.codigo = $1 AND h.codigo = $2 AND h.id_parroquia IS NULL`, [g, c]))[0]?.id; };
+
+  beforeEach(async () => {
+    admin = await usuario('admin.clas@prueba.bo', 'SUPERADMIN');
+    soporte = await usuario('soporte.clas@prueba.bo', 'SOPORTE');
+    p = await crearParroquia(admin, 'Parroquia Clasificadores', 'parroco.clas@prueba.bo');
+    parroco = await idPorCorreo('parroco.clas@prueba.bo');
+  });
+
+  it('agrega un valor con sus datos extra validados', async () => {
+    await comoApp(admin, null);
+    assert.match((await gestion({ transaccion: 'CREAR_CLASIFICADOR', grupo: 'MONEDA', nombre: 'Sol peruano', atributos: { decimales: '2' } })).notificacion, /Símbolo/);
+    assert.match((await gestion({ transaccion: 'CREAR_CLASIFICADOR', grupo: 'MONEDA', nombre: 'Sol peruano', atributos: { simbolo: 'S/', decimales: '9' } })).notificacion, /0 a 4/);
+    const r = await gestion({ transaccion: 'CREAR_CLASIFICADOR', grupo: 'MONEDA', nombre: 'Sol peruano', atributos: { simbolo: 'S/', decimales: '2', inventado: 'x' } });
+    assert.equal(r.correcto, true, r.notificacion);
+    await comoDueno();
+    const [{ atributos }] = await q('SELECT atributos FROM parametricas.par_clasificador WHERE id_clasificador = $1', [r.datoadicional]);
+    assert.deepEqual(atributos, { simbolo: 'S/', decimales: 2 }, 'sólo guarda los campos conocidos, con su tipo');
+
+    await comoApp(admin, null);
+    assert.match((await gestion({ transaccion: 'CREAR_CLASIFICADOR', grupo: 'PAIS', nombre: 'Uruguay', atributos: { iso: 'UY', nacional: true } })).notificacion, /Sólo un valor/);
+    const uy = await gestion({ transaccion: 'CREAR_CLASIFICADOR', grupo: 'PAIS', nombre: 'Uruguay', atributos: { iso: 'uy', nacional: false } });
+    assert.equal(uy.correcto, true, uy.notificacion);
+    assert.match((await gestion({ transaccion: 'CREAR_CLASIFICADOR', grupo: 'TIPO_DOCUMENTO', nombre: 'Pasaporte', atributos: { patron: '^[A-Z0-9{', mensaje: 'Letras y dígitos' } })).notificacion, /formato válido/);
+    const pas = await gestion({ transaccion: 'CREAR_CLASIFICADOR', grupo: 'TIPO_DOCUMENTO', nombre: 'Pasaporte', atributos: { patron: '^[A-Z0-9]{5,15}$', mensaje: 'Letras y dígitos' } });
+    assert.equal(pas.correcto, true, pas.notificacion);
+    const [{ d }] = await q('SELECT parametricas.f_lista_general($1) d', ['PAIS']);
+    assert.equal(d.valores.find((x) => x.id === uy.datoadicional).atributos.iso, 'UY');
+  });
+
+  it('los valores del sistema y las listas sólo para ver no se tocan', async () => {
+    const bob = await id('MONEDA', 'BOB');
+    await comoApp(admin, null);
+    assert.match((await gestion({ transaccion: 'EDITAR_CLASIFICADOR', id: bob, nombre: 'Pesos', atributos: { simbolo: 'Bs', decimales: '2' } })).notificacion, /lo usa el sistema/);
+    assert.match((await gestion({ transaccion: 'INHABILITAR_CLASIFICADOR', id: bob })).notificacion, /lo usa el sistema/);
+    assert.match((await gestion({ transaccion: 'CREAR_CLASIFICADOR', grupo: 'TIPO_SACRAMENTO', nombre: 'Unción de los enfermos' })).notificacion, /sólo se puede ver/);
+    assert.match((await gestion({ transaccion: 'CREAR_CLASIFICADOR', grupo: 'SEXO', nombre: 'Otro' })).notificacion, /sólo se puede ver/);
+    const [{ d }] = await q('SELECT parametricas.f_lista_general($1) d', ['MONEDA']);
+    assert.equal(d.valores.find((x) => x.codigo === 'BOB').editable, false);
+    assert.equal(d.valores.find((x) => x.codigo === 'BOB').de_sistema, true);
+    // Una parroquia sigue manejando sus propios valores en las listas que lo permiten.
+    await comoApp(parroco, p);
+    const propio = await gestion({ transaccion: 'CREAR_CLASIFICADOR', grupo: 'PARENTESCO', nombre: 'Padrino de bautismo' });
+    assert.equal(propio.correcto, true, propio.notificacion);
+    assert.equal((await gestion({ transaccion: 'INHABILITAR_CLASIFICADOR', id: propio.datoadicional })).correcto, true);
+  });
+
+  it('el interruptor decide si las parroquias agregan valores; sólo el Superadministrador', async () => {
+    await comoApp(soporte, null);
+    await c.query('SAVEPOINT s');
+    await assert.rejects(q('SELECT parametricas.f_listas_generales() d'), /denegada/);
+    await c.query('ROLLBACK TO SAVEPOINT s');
+    await comoApp(parroco, p);
+    assert.match((await gestion({ transaccion: 'CREAR_CLASIFICADOR', grupo: 'TIPO_ACTIVO', nombre: 'Instrumento musical' })).notificacion, /no admite valores propios/);
+    await comoApp(admin, null);
+    assert.equal((await llamar('parametricas.p_valores_propios', { grupo: 'TIPO_ACTIVO', permitir: true })).correcto, true);
+    await comoApp(parroco, p);
+    assert.equal((await gestion({ transaccion: 'CREAR_CLASIFICADOR', grupo: 'TIPO_ACTIVO', nombre: 'Instrumento musical' })).correcto, true);
+    await comoApp(admin, null);
+    assert.match((await llamar('parametricas.p_valores_propios', { grupo: 'TIPO_ACTIVO', permitir: false })).notificacion, /se conservan/);
+    const [{ d }] = await q('SELECT parametricas.f_lista_general($1) d', ['TIPO_ACTIVO']);
+    assert.equal(d.parroquias, false);
+    assert.equal(Number(d.propios), 1, 'lo que la parroquia agregó se conserva');
+    assert.match((await llamar('parametricas.p_valores_propios', { grupo: 'GRUPO_IGLESIA', permitir: true })).notificacion, /denegada/);
+  });
+});

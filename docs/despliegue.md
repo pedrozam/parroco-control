@@ -279,3 +279,8 @@ Solicitudes como "registro directo" y se suspenden como cualquier parroquia o mo
 
 La migración `1836900000000` agrega Administración > Avisos. Los correos salen por tandas de 40 cada 5 minutos
 (`AVISOS_CORREOS_POR_TANDA`): con el plan gratuito de Brevo (300 correos al día) conviene bajarlo, o enviar a grupos más chicos.
+
+## Clasificadores generales
+
+La migración `1837000000000` agrega Administración > Clasificadores y marca los valores que usa el sistema. Si una versión
+futura usa por su código un valor nuevo de una lista, su migración debe marcarlo con `de_sistema = true`.
