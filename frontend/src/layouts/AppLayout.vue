@@ -3,7 +3,7 @@
     <header class="sticky top-0 z-30 border-b border-borde bg-fondo/90 pt-[env(safe-area-inset-top)] backdrop-blur print:hidden">
       <div class="mx-auto flex min-h-16 max-w-[96rem] items-center gap-3 px-4 sm:px-6">
         <RouterLink to="/inicio" class="shrink-0" aria-label="Ir al inicio"><PcLogo :letras="false" /></RouterLink>
-        <AppMenu :menu="sesion.menu" class="hidden flex-1 xl:flex" />
+        <AppMenu :menu="menu" class="hidden flex-1 xl:flex" />
         <div class="min-w-0 flex-1 xl:max-w-44 xl:flex-none xl:text-right">
           <button
             v-if="sesion.parroquias.length > 1 || sesion.esEmpresa"
@@ -71,7 +71,7 @@
         </button>
       </div>
       <div class="px-4 py-5">
-        <AppMenu :menu="sesion.menu" modo="completo" @elegir="menuAbierto = false" />
+        <AppMenu :menu="menu" modo="completo" @elegir="menuAbierto = false" />
       </div>
     </div>
   </div>
@@ -93,10 +93,19 @@ const route = useRoute();
 const menuAbierto = ref(false);
 const botonCerrar = ref(null);
 
+// En la administración del sistema, quien entra a la contabilidad de la empresa la tiene a un toque. Va antes de
+// Ayuda y soporte, que cierra la barra.
+const menu = computed(() => {
+  if (sesion.idParroquia || !sesion.parroquias.some((p) => p.tipo === 'EMPRESA')) return sesion.menu;
+  const contabilidad = { nro_menu: -1, nro_menu_padre: null, nombre: 'Contabilidad', ruta: '/contabilidad-empresa', icono: 'account_balance' };
+  const i = sesion.menu.findIndex((m) => m.ruta === '/ayuda');
+  return i < 0 ? [...sesion.menu, contabilidad] : [...sesion.menu.slice(0, i), contabilidad, ...sesion.menu.slice(i)];
+});
+
 const MAXIMO_RAPIDOS = 3;
 // En la barra del celular van primero los enlaces directos y luego las opciones de cada grupo.
 const rapidos = computed(() => {
-  const conRuta = sesion.menu.filter((m) => m.ruta);
+  const conRuta = menu.value.filter((m) => m.ruta);
   return [...conRuta.filter((m) => !m.nro_menu_padre), ...conRuta.filter((m) => m.nro_menu_padre)].slice(0, MAXIMO_RAPIDOS);
 });
 

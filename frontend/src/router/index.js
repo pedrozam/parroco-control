@@ -25,6 +25,8 @@ const routes = [
     component: () => import('@/layouts/AppLayout.vue'),
     children: [
       { path: 'inicio', component: () => import('@/pages/InicioPage.vue') },
+      // Sólo lo atiende la guarda de abajo, que cambia de lugar y lleva a la contabilidad.
+      { path: 'contabilidad-empresa', component: { render: () => null } },
       { path: 'mi-cuenta', component: () => import('@/pages/MiCuentaPage.vue') },
       { path: 'licencia', component: () => import('@/pages/LicenciaLocalPage.vue') },
       { path: 'ayuda', component: () => import('@/pages/ayuda/AyudaPage.vue') },
@@ -156,6 +158,13 @@ router.beforeEach(async (to) => {
   if (to.path === '/confidencialidad') return '/inicio';
   // Un sucesor sin parroquias todavía entra a responder la entrega. Mi cuenta es de la persona: no depende de un lugar.
   if (['/cambiar-password', '/elegir-parroquia', '/entregas', '/mi-cuenta'].includes(to.path)) return true;
+  // Acceso directo a la contabilidad de la empresa: entra a su lugar interno sin pasar por el cambio de lugar.
+  if (to.path === '/contabilidad-empresa') {
+    const lugar = sesion.parroquias.find((p) => p.tipo === 'EMPRESA');
+    if (!lugar) return '/inicio';
+    sesion.elegirParroquia(lugar.id_parroquia);
+    return '/contabilidad';
+  }
   if (!sesion.idParroquia && !sesion.esEmpresa) return '/elegir-parroquia';
   if (to.meta.parroquia && !sesion.idParroquia) return '/inicio';
   // Las páginas de empresa listan datos de todas las parroquias: se ven fuera de la parroquia activa.
