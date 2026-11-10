@@ -41,6 +41,9 @@
           <span class="mt-1 block whitespace-pre-line">{{ k.mensaje }}</span>
         </span>
         <PcEstadoBadge :texto="k.estado_descripcion" :tono="k.estado_tono" />
+        <RouterLink v-if="k.id_ticket" :to="`/empresa/tickets/${k.id_ticket}`" class="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-acento">
+          <PcIcono nombre="confirmation_number" :tamano="18" />Ver el ticket</RouterLink>
+        <PcBoton v-else variante="secundario" icono="confirmation_number" :cargando="convirtiendo === k.id" @click="convertir(k)">Responder como ticket</PcBoton>
         <PcAccionesWorkflow :acciones="k.acciones" @accion="(a) => enviar('/empresa/soporte/consultas', { id: k.id, transaccion: a.transaccion })" />
       </li>
     </ul>
@@ -79,6 +82,7 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
@@ -97,6 +101,22 @@ const vacio = () => ({ id: null, id_colaborador: null, nombre_visible: '', celul
 const form = reactive(vacio());
 
 const cargar = async () => { d.value = await api.get('/empresa/soporte'); };
+
+// La consulta pasa a ser un ticket: se responde desde ahí y la persona sigue la conversación con el enlace del correo.
+const router = useRouter();
+const convirtiendo = ref(null);
+const convertir = async (k) => {
+  convirtiendo.value = k.id;
+  try {
+    const r = await api.post('/soporte/admin/tickets', { transaccion: 'CONVERTIR_CONSULTA', id_consulta: k.id });
+    toasts.exito(r.mensaje);
+    router.push('/empresa/tickets/' + r.id);
+  } catch (e) {
+    toasts.error(e.message);
+  } finally {
+    convirtiendo.value = null;
+  }
+};
 const enviar = (ruta, datos, cerrar) => ejecutarGuardado(async () => {
   const r = await api.post(ruta, datos);
   await cargar();

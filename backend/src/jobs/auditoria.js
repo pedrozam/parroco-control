@@ -1,4 +1,5 @@
 import { pool } from '../db/pool.js';
+import { borrarArchivo, carpeta } from '../utils/archivos.js';
 import { recordarGastosProgramados as recordarGastos, recordarRespaldo } from '../utils/correo.js';
 
 const INTERVALO_MS = 24 * 60 * 60 * 1000;
@@ -40,10 +41,22 @@ export const recordarGastosProgramados = async () => {
   }
 };
 
+// Tickets: cierra los resueltos sin respuesta y borra los adjuntos que nunca se enviaron.
+export const mantenerTickets = async () => {
+  try {
+    await pool.query('SELECT empresa.f_cerrar_tickets_resueltos()');
+    const { rows } = await pool.query('SELECT archivo FROM empresa.f_adjuntos_vencidos()');
+    await Promise.all(rows.map((r) => borrarArchivo(carpeta('soporte', 'adjuntos', r.archivo))));
+  } catch (e) {
+    console.error('Tickets de soporte:', e.message);
+  }
+};
+
 const diario = async () => {
   await depurarAuditoria();
   await recordarRespaldos();
   await recordarGastosProgramados();
+  await mantenerTickets();
 };
 
 export const iniciarDepuracion = () => {

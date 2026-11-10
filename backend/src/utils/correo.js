@@ -583,3 +583,40 @@ export const avisarAporteResultado = (a) => {
   }
   return Promise.all(envios);
 };
+
+// Tickets de soporte. "t" viene de empresa.f_correo_ticket; la ruta del enlace la decide quien llama (el seguimiento de
+// una persona sin cuenta lleva su enlace privado).
+export const avisarTicket = (destino, nombre, t, ruta) => {
+  const parrafos = (x) => String(x ?? '').split(/\n\s*\n/).map((p) => `<p>${escapar(p).replace(/\n/g, '<br>')}</p>`).join('');
+  const asunto = sinSaltos(t.asunto);
+  let titulo;
+  let intro;
+  let boton;
+  if (t.para === 'SOPORTE') {
+    if (t.estado === 'CERRADO') {
+      titulo = `${t.codigo} cerrado`;
+      intro = `${escapar(t.solicitante)} confirmó la solución${t.calificacion ? ` y calificó la atención con <b>${t.calificacion} de 5</b>` : ''}.`;
+    } else {
+      titulo = t.nuevo ? `Nuevo ticket ${t.codigo}` : `${t.codigo}: respuesta del solicitante`;
+      intro = `<b>${escapar(t.solicitante)}</b>${t.lugar ? ` (${escapar(t.lugar)})` : ''} escribió:`;
+    }
+    boton = 'Atender el ticket';
+  } else if (t.estado === 'RESUELTO') {
+    titulo = `${t.codigo} resuelto`;
+    intro = `Marcamos su ticket como resuelto. Confírmelo y califique la atención, o respóndanos si todavía necesita ayuda. Si no hay respuesta, se cerrará solo en ${t.dias_cierre} días.`;
+    boton = 'Confirmar o responder';
+  } else {
+    titulo = `Respuesta a su ticket ${t.codigo}`;
+    intro = 'Soporte de Párroco Control le respondió:';
+    boton = 'Ver y responder';
+  }
+  const aviso = t.origen === 'PORTAL' && t.para !== 'SOPORTE' ? `<p style="font-size:12px;color:#98a7af">El enlace es personal y vale ${t.dias_enlace} días; cada respuesta nuestra trae uno nuevo.</p>` : '';
+  return enviar(
+    destino,
+    `${titulo}: ${asunto}`,
+    plantilla(nombre ? `Hola, ${nombre}` : titulo, `<p style="font-weight:600">${escapar(t.codigo)} · ${escapar(t.asunto)}</p><p>${intro}</p>
+      ${t.estado === 'CERRADO' && t.para === 'SOPORTE' ? '' : parrafos(t.texto)}
+      ${t.articulo ? `<p>Artículo de ayuda: <b>${escapar(t.articulo)}</b></p>` : ''}${enlace(ruta, boton)}${aviso}`),
+    `${titulo}: ${t.asunto}\n\n${t.texto ?? ''}\n\n${env.frontUrl}${ruta}`,
+  );
+};

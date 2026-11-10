@@ -10,6 +10,7 @@ import {
   avisarAporteRecibido, avisarComprobanteCompra, avisarConsultaSoporte, avisarEnlaceAyuda, avisarNuevaInscripcion, avisarPreinscripcion, avisarReserva, avisarSolicitud, avisarSolicitudSacramento,
 } from '../utils/correo.js';
 import { avisarCompra } from './campanas.rutas.js';
+import { avisarCorreos, enviarAdjunto, hashToken, subirAdjunto } from './soporte.rutas.js';
 import { ticketsPdf } from '../utils/ticketsPdf.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 
@@ -244,6 +245,54 @@ rutas.post('/soporte/consulta', limiteConsulta, async (req, res) => {
   if (!rows[0].correcto) throw new ErrorApi(400, rows[0].notificacion);
   avisarConsultaSoporte(req.body).catch((e) => console.error('Aviso de consulta de soporte:', e.message));
   res.json({ mensaje: rows[0].notificacion });
+});
+
+// Centro de ayuda: sólo los artículos públicos. El voto se cuenta una vez por conexión (se guarda su huella, no la IP).
+const limiteCentroAyuda = limite(600, 'Demasiadas consultas desde esta conexión. Intente más tarde.');
+const claveConexion = (req) => `ip:${hashToken(req.ip).slice(0, 40)}`;
+rutas.get('/ayuda', limiteCentroAyuda, async (req, res) => {
+  const { rows } = await pool.query('SELECT empresa.f_ayuda($1, NULL, true, $2) AS d', [String(req.query.texto ?? '').slice(0, 120), req.query.registrar === '1']);
+  res.json(rows[0].d);
+});
+rutas.get('/ayuda/:id', limiteCentroAyuda, async (req, res) => {
+  const { rows } = await pool.query('SELECT empresa.f_ayuda_articulo($1, true, $2) AS d', [Number(req.params.id) || 0, claveConexion(req)]);
+  if (!rows[0].d) throw new ErrorApi(404, 'No encontramos el artículo');
+  res.json(rows[0].d);
+});
+rutas.post('/ayuda/:id/voto', limiteCentroAyuda, async (req, res) => {
+  const datos = { id: Number(req.params.id) || 0, util: req.body?.util === true, clave: claveConexion(req), publico: true };
+  const { rows } = await pool.query('CALL empresa.p_votar_ayuda($1)', [JSON.stringify(datos)]);
+  if (!rows[0].correcto) throw new ErrorApi(400, rows[0].notificacion);
+  res.json({ mensaje: rows[0].notificacion });
+});
+
+// Seguimiento de un ticket de quien no tiene cuenta, con el enlace privado del último correo.
+const limiteSeguimiento = limite(120, 'Demasiadas consultas desde esta conexión. Intente más tarde.');
+rutas.get('/soporte/seguimiento/:token', limiteSeguimiento, async (req, res) => {
+  const { rows } = await pool.query('SELECT empresa.f_ticket_portal($1) AS d', [hashToken(req.params.token)]);
+  if (!rows[0].d) throw new ErrorApi(404, 'El enlace venció o no es válido: use el del último correo que le enviamos');
+  res.set('Cache-Control', 'no-store');
+  res.json(rows[0].d);
+});
+rutas.post('/soporte/seguimiento/:token', limiteSeguimiento, async (req, res) => {
+  const hash = hashToken(req.params.token);
+  const { rows } = await pool.query('CALL empresa.p_ticket_portal($1)', [JSON.stringify({ ...req.body, token_hash: hash })]);
+  if (!rows[0].correcto) throw new ErrorApi(400, rows[0].notificacion);
+  const { rows: info } = await pool.query('SELECT empresa.f_correo_ticket($1, $2) AS d', [rows[0].datoadicional, hash]);
+  avisarCorreos(info[0].d, (t) => `/empresa/tickets/${t.id}`);
+  res.json({ mensaje: rows[0].notificacion });
+});
+rutas.post('/soporte/seguimiento/:token/adjuntos', limiteArchivo, express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
+  const hash = hashToken(req.params.token);
+  res.json(await subirAdjunto(req, async (datos) => {
+    const { rows } = await pool.query('CALL empresa.p_registrar_adjunto_ticket($1)', [JSON.stringify({ ...datos, token_hash: hash })]);
+    if (!rows[0].correcto) throw new ErrorApi(400, rows[0].notificacion);
+    return { mensaje: rows[0].notificacion, id: rows[0].datoadicional };
+  }));
+});
+rutas.get('/soporte/seguimiento/:token/adjuntos/:id', limiteSeguimiento, async (req, res) => {
+  const { rows } = await pool.query('SELECT * FROM empresa.f_adjunto_ticket($1, $2)', [Number(req.params.id) || 0, hashToken(req.params.token)]);
+  await enviarAdjunto(res, rows[0]);
 });
 
 // Colaboradores: primero los datos, y con el token que se devuelve, el currículum.

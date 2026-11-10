@@ -292,3 +292,10 @@ ingresos los pagos confirmados que ya existen y agregan comisiones y gastos prog
 entrar al lugar, revisar en Contabilidad > Cuentas la cuenta que se creó por cada cuenta de cobro (empieza con saldo 0)
 y corregir su saldo inicial con el real del banco; luego registrar los gastos fijos en
 Empresa > Gastos programados. El aviso de vencimientos sale con la tarea diaria, al perfil "Contabilidad de la empresa".
+
+## Ayuda y tickets de soporte
+
+La migración `1837300000000` agrega los artículos de ayuda, los tickets y el centro de ayuda público. Los adjuntos de
+los tickets se guardan en `ARCHIVOS_DIR/soporte/adjuntos`, que entra en el respaldo con el resto de los archivos. La
+tarea diaria cierra los tickets resueltos sin respuesta y borra los adjuntos que nunca se enviaron. Para que la ayuda
+sirva desde el primer día, conviene escribir y publicar algunos artículos antes de anunciarla.

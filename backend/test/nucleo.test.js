@@ -6681,3 +6681,171 @@ describe('contabilidad de la empresa', () => {
     assert.ok(Number(s.meses.at(-1).gastos) >= 125.5);
   });
 });
+
+describe('tickets de soporte y ayuda', () => {
+  let admin, soporte, p, parroco, secretaria, otra;
+  const tema = async () => { await comoDueno(); return (await q(`SELECT c.id FROM parametricas.f_clasificador('TEMA_SOPORTE') c ORDER BY c.orden LIMIT 1`))[0].id; };
+  const comoPublico = async () => {
+    await c.query('RESET ROLE');
+    await c.query('SET LOCAL ROLE pc_app');
+    await q(`SELECT set_config('pc.id_usuario', '', true), set_config('pc.id_parroquia', '', true), set_config('pc.ambito', '', true)`);
+  };
+  const abrir = async (quien, asunto = 'No puedo imprimir') => {
+    const t = await tema();
+    await comoApp(quien, p);
+    const r = await llamar('empresa.p_gestion_mi_ticket', { transaccion: 'CREAR_TICKET', asunto, id_tema: t, texto: 'Al imprimir el certificado sale en blanco' });
+    assert.equal(r.correcto, true, r.notificacion);
+    return r.datoadicional;
+  };
+  const ticket = async (quien, id) => { await comoApp(quien, p); return (await q('SELECT empresa.f_ticket($1) d', [id]))[0].d; };
+  const comoSoporte = () => comoApp(soporte, null);
+
+  beforeEach(async () => {
+    admin = await usuario('admin.tk@prueba.bo', 'SUPERADMIN');
+    soporte = await usuario('soporte.tk@prueba.bo', 'SOPORTE');
+    p = await crearParroquia(admin, 'Parroquia de la Ayuda', 'parroco.tk@prueba.bo');
+    parroco = await idPorCorreo('parroco.tk@prueba.bo');
+    secretaria = await usuario('secre.tk@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', p);
+    otra = await usuario('otra.tk@prueba.bo');
+    await asignar(otra, 'SECRETARIA', p);
+  });
+
+  it('el personal abre un ticket: lo ven quien lo abrió y el titular, y llega a soporte', async () => {
+    const id = await abrir(secretaria);
+    assert.ok(await ticket(secretaria, id));
+    await comoApp(parroco, p);
+    assert.equal((await q('SELECT empresa.f_mis_tickets() d'))[0].d.tickets.length, 1, 'el titular lo ve');
+    assert.equal(await ticket(otra, id), null, 'otra persona del personal no');
+    assert.equal((await q('SELECT empresa.f_mis_tickets() d'))[0].d.tickets.length, 0);
+    await comoApp(secretaria, p);
+    const [{ d: info }] = await q('SELECT empresa.f_correo_ticket($1) d', [id]);
+    assert.equal(info.para, 'SOPORTE');
+    assert.ok(info.nuevo);
+    assert.ok(info.destinos.some((x) => x.correo === 'soporte.tk@prueba.bo'));
+    const part = await usuario('part.tk@prueba.bo');
+    await asignar(part, 'PARTICIPANTE', p);
+    const t = await tema();
+    await comoApp(part, p);
+    const r = await llamar('empresa.p_gestion_mi_ticket', { transaccion: 'CREAR_TICKET', asunto: 'Una consulta', id_tema: t, texto: 'Quiero saber algo del viaje' });
+    assert.match(r.notificacion, /denegada/, 'los participantes de viajes no abren tickets');
+  });
+
+  it('soporte responde con un artículo y resuelve; el solicitante califica y se cierra', async () => {
+    const id = await abrir(secretaria);
+    await comoSoporte();
+    const art = await llamar('empresa.p_gestion_ayuda', { transaccion: 'CREAR_ARTICULO', titulo: 'Imprimir certificados', resumen: 'Cómo imprimir un certificado sin errores',
+      contenido: 'Use el botón Imprimir y elija tamaño carta en su impresora.', modulos: [], publico: false, perfiles: [] });
+    assert.equal(art.correcto, true, art.notificacion);
+    await llamar('empresa.p_gestion_ayuda', { transaccion: 'PUBLICAR_ARTICULO', id: art.datoadicional });
+    const r = await llamar('empresa.p_gestion_ticket_soporte', { transaccion: 'RESPONDER_TICKET', id, texto: 'Revise este artículo, por favor', id_articulo: art.datoadicional });
+    assert.equal(r.correcto, true, r.notificacion);
+    const [{ d: info }] = await q('SELECT empresa.f_correo_ticket($1) d', [id]);
+    assert.equal(info.para, 'SOLICITANTE');
+    assert.deepEqual(info.destinos.map((x) => x.correo), ['secre.tk@prueba.bo']);
+    assert.equal(info.articulo, 'Imprimir certificados');
+
+    let tk = await ticket(secretaria, id);
+    assert.equal(tk.estado, 'ESPERANDO');
+    assert.equal(tk.mensajes[1].articulo.titulo, 'Imprimir certificados');
+    assert.equal(tk.id_asignado, soporte, 'queda asignado a quien respondió');
+    assert.match((await llamar('empresa.p_gestion_mi_ticket', { transaccion: 'CONFIRMAR_TICKET', id, calificacion: 5 })).notificacion, /Sólo se confirma/);
+
+    await comoSoporte();
+    assert.equal((await llamar('empresa.p_gestion_ticket_soporte', { transaccion: 'RESPONDER_TICKET', id, texto: '', resolver: true })).correcto, true);
+    await comoApp(secretaria, p);
+    assert.match((await llamar('empresa.p_gestion_mi_ticket', { transaccion: 'CONFIRMAR_TICKET', id, calificacion: 9 })).notificacion, /de 1 a 5/);
+    assert.equal((await llamar('empresa.p_gestion_mi_ticket', { transaccion: 'CONFIRMAR_TICKET', id, calificacion: 5, comentario: 'Muy rápido' })).correcto, true);
+    tk = await ticket(secretaria, id);
+    assert.deepEqual([tk.estado, tk.calificacion], ['CERRADO', 5]);
+    assert.match((await llamar('empresa.p_gestion_mi_ticket', { transaccion: 'RESPONDER_TICKET', id, texto: 'Otra cosa' })).notificacion, /cerrado/);
+  });
+
+  it('una consulta del portal se vuelve ticket y se sigue con un enlace que cambia en cada respuesta', async () => {
+    const t = await tema();
+    await comoPublico();
+    const k = await llamar('empresa.p_registrar_consulta_soporte', { nombre: 'Ana Pérez', correo: 'ana.portal@prueba.bo', telefono: '71234567', id_tema: t,
+      mensaje: 'Quiero saber cómo registrar mi parroquia' });
+    assert.equal(k.correcto, true, k.notificacion);
+    await comoSoporte();
+    const conv = await llamar('empresa.p_gestion_ticket_soporte', { transaccion: 'CONVERTIR_CONSULTA', id_consulta: k.datoadicional });
+    assert.equal(conv.correcto, true, conv.notificacion);
+    const id = conv.datoadicional;
+    const h1 = 'a'.repeat(64);
+    assert.equal((await llamar('empresa.p_gestion_ticket_soporte', { transaccion: 'RESPONDER_TICKET', id, texto: 'Hola, Ana: le explicamos los pasos', token_hash: h1 })).correcto, true);
+    const [{ d: info }] = await q('SELECT empresa.f_correo_ticket($1) d', [id]);
+    assert.deepEqual(info.destinos.map((x) => x.correo), ['ana.portal@prueba.bo']);
+    await comoDueno();
+    assert.equal((await q('SELECT estado FROM empresa.consultas_soporte WHERE id_consulta = $1', [k.datoadicional]))[0].estado, 'ATENDIDA');
+
+    await comoPublico();
+    const tk = (await q('SELECT empresa.f_ticket_portal($1) d', [h1]))[0].d;
+    assert.equal(tk.mensajes.length, 2);
+    assert.equal(tk.correo, null, 'por el enlace no se ven los datos de contacto');
+    assert.equal((await q('SELECT empresa.f_ticket_portal($1) d', ['b'.repeat(64)]))[0].d, null);
+    const r = await llamar('empresa.p_ticket_portal', { token_hash: h1, transaccion: 'RESPONDER_TICKET', texto: 'Gracias, ¿y el precio?' });
+    assert.equal(r.correcto, true, r.notificacion);
+    const [{ d: aviso }] = await q('SELECT empresa.f_correo_ticket($1, $2) d', [id, h1]);
+    assert.deepEqual([aviso.para, aviso.destinos.map((x) => x.correo)], ['SOPORTE', ['soporte.tk@prueba.bo']], 'avisa a quien lo atiende');
+
+    await comoSoporte();
+    await llamar('empresa.p_gestion_ticket_soporte', { transaccion: 'RESPONDER_TICKET', id, texto: 'El precio depende del plan', token_hash: 'c'.repeat(64) });
+    await comoPublico();
+    assert.equal((await q('SELECT empresa.f_ticket_portal($1) d', [h1]))[0].d, null, 'el enlace anterior deja de valer');
+    assert.ok((await q('SELECT empresa.f_ticket_portal($1) d', ['c'.repeat(64)]))[0].d);
+  });
+
+  it('un resuelto sin respuesta se cierra solo; la parroquia que sólo consulta igual pide ayuda', async () => {
+    const id = await abrir(secretaria);
+    await comoSoporte();
+    await llamar('empresa.p_gestion_ticket_soporte', { transaccion: 'RESPONDER_TICKET', id, texto: 'Ya quedó', resolver: true });
+    await comoDueno();
+    await q(`UPDATE empresa.tickets_soporte SET fecha_resuelto = now() - interval '8 days' WHERE id_ticket = $1`, [id]);
+    await q('SELECT empresa.f_cerrar_tickets_resueltos()');
+    const tk = await ticket(secretaria, id);
+    assert.deepEqual([tk.estado, tk.cierre_automatico, tk.mensajes.at(-1).autor], ['CERRADO', true, 'SISTEMA']);
+    await comoDueno();
+    const [{ d }] = await q(`SELECT pg_get_functiondef('empresa.f_bloqueo_escritura(character varying)'::regprocedure) d`);
+    assert.ok(d.includes(`'empresa.p_gestion_mi_ticket'`) && d.includes(`'empresa.p_registrar_adjunto_ticket'`));
+  });
+
+  it('artículos: públicos o por perfil, búsqueda sin acentos, por módulo, votos y búsquedas sin resultado', async () => {
+    await comoSoporte();
+    const [{ id: mod }] = await q(`SELECT c.id FROM parametricas.f_clasificador('MODULO_AYUDA') c WHERE c.codigo = 'SACRAMENTOS'`);
+    const crear = async (datos) => {
+      const r = await llamar('empresa.p_gestion_ayuda', { transaccion: 'CREAR_ARTICULO', resumen: 'Resumen del artículo de prueba', contenido: 'Contenido suficiente para el artículo de prueba.', ...datos });
+      assert.equal(r.correcto, true, r.notificacion);
+      return r.datoadicional;
+    };
+    const a = await crear({ titulo: 'Cómo pedir un certificado de bautismo', modulos: [mod], publico: true, perfiles: ['PARROCO'] });
+    const b = await crear({ titulo: 'Corregir una partida de matrimonio', modulos: [], publico: false, perfiles: ['PARROCO'] });
+    const borrador = await crear({ titulo: 'Borrador sin publicar', modulos: [], publico: false, perfiles: [] });
+    for (const x of [a, b]) await llamar('empresa.p_gestion_ayuda', { transaccion: 'PUBLICAR_ARTICULO', id: x });
+    const [{ d: adm }] = await q('SELECT empresa.f_ayuda_admin() d');
+    assert.deepEqual(adm.articulos.find((x) => x.id === a).perfiles, [], 'un artículo público no lleva perfiles');
+
+    const ids = (r) => r.map((x) => x.id);
+    await comoPublico();
+    assert.ok(ids((await q(`SELECT empresa.f_ayuda('como pedir certificado', NULL, true) d`))[0].d).includes(a), 'busca sin importar acentos');
+    assert.deepEqual((await q(`SELECT empresa.f_ayuda('partida matrimonio', NULL, true, true) d`))[0].d, [], 'en el portal no se ve lo que no es público');
+    await comoApp(secretaria, p);
+    assert.ok(!ids((await q(`SELECT empresa.f_ayuda('partida', NULL, false) d`))[0].d).includes(b), 'sólo para párrocos');
+    await comoApp(parroco, p);
+    assert.ok(ids((await q(`SELECT empresa.f_ayuda('partida', NULL, false) d`))[0].d).includes(b));
+    const delModulo = ids((await q(`SELECT empresa.f_ayuda('', $1, false) d`, [mod]))[0].d);
+    assert.ok(delModulo.includes(a) && !delModulo.includes(b), 'la ayuda de la pantalla filtra por módulo');
+    assert.equal((await q(`SELECT empresa.f_ayuda_articulo($1, false, 'u:1') d`, [borrador]))[0].d, null, 'un borrador no se ve');
+
+    for (const util of [true, false]) {
+      assert.equal((await llamar('empresa.p_votar_ayuda', { id: b, util, clave: `u:${parroco}`, publico: false })).correcto, true);
+    }
+    assert.equal((await q(`SELECT empresa.f_ayuda_articulo($1, false, $2) d`, [b, `u:${parroco}`]))[0].d.mi_voto, false, 'se cambia el voto, no se suma');
+    await comoSoporte();
+    const [{ d: luego }] = await q('SELECT empresa.f_ayuda_admin() d');
+    const fila = luego.articulos.find((x) => x.id === b);
+    assert.deepEqual([Number(fila.util_si), Number(fila.util_no), fila.vistas], [0, 1, 1]);
+    assert.ok(luego.faltantes.some((x) => x.texto === 'partida matrimonio'), 'lo que no se encontró queda para revisar');
+    await llamar('empresa.p_gestion_ayuda', { transaccion: 'DESCARTAR_BUSQUEDA', texto: 'Partida matrimonio' });
+    assert.ok(!(await q('SELECT empresa.f_ayuda_admin() d'))[0].d.faltantes.some((x) => x.texto === 'partida matrimonio'));
+  });
+});

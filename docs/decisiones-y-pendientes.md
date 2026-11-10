@@ -820,3 +820,21 @@ figuraba en el sitio) y "Personal".
 - Comisiones automáticas: transcripción Bs 1,50 por partida transcrita, al quedar pagado el trabajo; comercial 20 % de cada pago confirmado durante 12 meses desde el primer pago, para el comercializador asignado a la parroquia o movimiento. Una tarifa general (`COMISION_TRANSCRIPCION_PARTIDA`, `COMISION_COMERCIAL_PORCENTAJE`, `COMISION_COMERCIAL_MESES`) y comisiones propias por colaborador. Se pagan agrupadas por persona y el pago entra como gasto; se anulan con motivo.
 - Gastos programados (hosting, dominio, correo...): mensual, trimestral, semestral, anual o cada dos años; el próximo vencimiento va de hoy a dos años. Se avisa por correo `GASTO_PROGRAMADO_DIAS_AVISO` (7) días antes, una vez por vencimiento. Al registrar el pago entra como gasto y pasa al siguiente vencimiento.
 - Sostenibilidad: ingresos y gastos de los últimos 12 meses, saldo, costo fijo mensual, ingreso mensual de las suscripciones al día y cuántos meses cubre el saldo. Para esto último se usa el mayor entre el gasto promedio de los meses cerrados y el costo fijo mensual.
+
+## Ayuda y tickets de soporte (2026-11-10)
+
+### Artículos de ayuda
+- Los escriben el Superadministrador y Soporte en Administración > Artículos de ayuda: borrador, publicado o archivado. Formato del texto: "# " título, "- " lista, línea en blanco entre párrafos.
+- Cada artículo elige si es público (portal, sin sesión) o sólo para usuarios con sesión, y en ese caso, opcionalmente, para qué perfiles.
+- Se agrupan por módulo (clasificador `MODULO_AYUDA`, con las rutas de cada módulo tomadas de los menús). El botón de ayuda de cada pantalla ofrece los artículos de su módulo.
+- Búsqueda sin importar acentos. Lo que se buscó sin encontrar nada se guarda 90 días para que soporte vea qué falta; se descarta cuando ya se atendió.
+- Los lectores marcan si les sirvió (una vez por usuario o por conexión en el portal; se puede cambiar). Soporte ve lecturas y porcentaje de utilidad.
+- Centro de ayuda público en `/centro-de-ayuda`, enlazado desde el pie del portal y desde el botón de soporte, que busca en la ayuda antes de ofrecer los temas.
+
+### Tickets
+- Los abre el personal de parroquias y movimientos, no los participantes de viajes, también con la suscripción vencida o suspendida. Los ven quien lo abrió y el titular del lugar.
+- Llevan tema (`TEMA_SOPORTE`), asunto, conversación y hasta 3 archivos por mensaje (PDF, JPG o PNG de hasta 5 MB). Al escribir el asunto se sugieren artículos parecidos.
+- Soporte responde, adjunta un artículo y asigna un responsable. Quien responde primero queda como responsable. Los avisos por correo van al responsable o, sin responsable, a todo soporte; y al solicitante en cada respuesta.
+- Resuelto: el solicitante confirma y califica de 1 a 5, o responde y se reabre. Si no hace nada, se cierra solo a los `TICKET_DIAS_CIERRE` (7) días.
+- Una consulta del portal se responde como ticket desde Tickets de soporte > Del portal (también desde Soporte > Consultas). La persona sigue por un enlace privado que llega por correo: vale `TICKET_ENLACE_DIAS` (30) días y cambia en cada respuesta de soporte. En la base sólo queda su huella.
+- Los datos de contacto de una consulta del portal quedan como en las consultas: sin cifrar, porque soporte trabaja fuera de las parroquias y no usa sus claves.

@@ -32,6 +32,8 @@ import { rutas as confidencialidad } from './modulos/confidencialidad.rutas.js';
 import { rutas as registro } from './modulos/registro.rutas.js';
 import { rutas as avisos } from './modulos/avisos.rutas.js';
 import { rutas as empresaContable } from './modulos/empresaContable.rutas.js';
+import { rutas as soporte } from './modulos/soporte.rutas.js';
+import { rutas as ayuda } from './modulos/ayuda.rutas.js';
 import { rutasEmpresa as cobroEmpresa, rutasParroco as cobroParroco } from './modulos/cobroSuscripcion.rutas.js';
 import { rutasEmpresa as entregaEmpresa, rutasParroquia as entregaParroquia, rutasSucesor as entregaSucesor } from './modulos/entregas.rutas.js';
 
@@ -80,6 +82,8 @@ app.use('/api/auditoria', auditoria);
 app.use('/api/confidencialidad', confidencialidad);
 app.use('/api/avisos', avisos);
 app.use('/api/empresa-contable', empresaContable);
+app.use('/api/soporte', soporte);
+app.use('/api/ayuda', ayuda);
 
 app.use('/api', (_req, res) => res.status(404).json({ mensaje: 'Recurso no encontrado' }));
 app.use(manejarErrores);

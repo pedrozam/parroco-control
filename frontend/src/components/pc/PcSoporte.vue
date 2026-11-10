@@ -7,6 +7,18 @@
   <PcDialog v-model="abierto" titulo="¿En qué le ayudamos?" descripcion="Elija el tema de su consulta">
     <PcSkeleton v-if="!temas" class="h-40" />
     <template v-else-if="!consulta.tema">
+      <div class="mb-4 rounded-2xl border border-borde p-4">
+        <PcInput v-model="busqueda" etiqueta="Busque primero en la ayuda" icono="search" ayuda="Por ejemplo: precios, registrar mi parroquia, certificados" />
+        <ul v-if="resultados.length" class="mt-2 space-y-1">
+          <li v-for="x in resultados" :key="x.id">
+            <button type="button" class="inline-flex min-h-9 items-center gap-2 text-left text-sm text-acento hover:underline" @click="articulo = x.id">
+              <PcIcono nombre="menu_book" :tamano="18" />{{ x.titulo }}</button>
+          </li>
+        </ul>
+        <p v-else-if="busqueda.trim().length >= 3 && !buscando" class="mt-2 text-sm text-suave">No encontramos artículos: escríbanos por uno de estos temas.</p>
+        <RouterLink to="/centro-de-ayuda" class="mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-acento" @click="abierto = false">
+          <PcIcono nombre="help" :tamano="18" />Ver el centro de ayuda</RouterLink>
+      </div>
       <PcEmptyState v-if="!temas.length" icono="support_agent" titulo="Por ahora no hay líneas de soporte" />
       <ul class="space-y-3">
         <li v-for="t in temas" :key="t.id" class="rounded-2xl border border-borde bg-elevada p-4">
@@ -45,11 +57,12 @@
       <PcBoton tipo="submit" form="form-consulta" :cargando="cargando">Enviar</PcBoton>
     </template>
   </PcDialog>
+  <PcAyudaArticulo v-model="articulo" base="/publico/ayuda">Si necesita más ayuda, deje su consulta por escrito o escríbanos por WhatsApp.</PcAyudaArticulo>
 </template>
 
 <script setup>
 // Botón de soporte del portal: por tema, quién atiende ahora por WhatsApp; fuera de horario, los horarios y la consulta escrita.
-import { reactive, ref } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
@@ -62,10 +75,27 @@ const { cargando, ejecutar } = useCarga();
 const abierto = ref(false);
 const temas = ref(null);
 const consulta = reactive({ tema: null, ...VACIA });
+const busqueda = ref('');
+const resultados = ref([]);
+const buscando = ref(false);
+const articulo = ref(null);
+
+// Antes de escribir, se busca en los artículos públicos; lo que no se encuentra queda para que soporte lo vea.
+let espera;
+watch(busqueda, (v) => {
+  clearTimeout(espera);
+  if (v.trim().length < 3) { resultados.value = []; return; }
+  buscando.value = true;
+  espera = setTimeout(async () => {
+    resultados.value = (await api.get(`/publico/ayuda?texto=${encodeURIComponent(v)}&registrar=1`).catch(() => [])).slice(0, 5);
+    buscando.value = false;
+  }, 800);
+});
 
 const abrir = async () => {
   abierto.value = true;
   consulta.tema = null;
+  busqueda.value = '';
   temas.value = null;
   temas.value = (await api.get('/publico/soporte').catch((e) => { toasts.error(e.message); return { temas: [] }; })).temas;
 };
