@@ -275,6 +275,17 @@ export const avisarSuspensionExtraEmpresa = (a) =>
     `Se suspendió el acceso a los libros transcritos de ${a.parroquia}. ${queExtra(a)}: ${bs(a.monto)}, vencido el ${dmy(a.vence)}.`,
   );
 
+// El mensaje es texto: cada línea en blanco separa un párrafo.
+export const enviarAvisoMasivo = (destino, nombres, titulo, mensaje) =>
+  enviar(
+    destino,
+    String(titulo).replace(/[\r\n]+/g, ' '),
+    plantilla(`Hola, ${nombres}`, `<p style="font-weight:600">${escapar(titulo)}</p>
+      ${String(mensaje).split(/\n\s*\n/).map((p) => `<p>${escapar(p).replace(/\n/g, '<br>')}</p>`).join('')}
+      ${enlace('/inicio', 'Ver en Párroco Control')}`),
+    `${titulo}\n\n${mensaje}\n\n${env.frontUrl}/inicio`,
+  );
+
 export const darBienvenidaRegistro = (destino, nombres, tipo) =>
   enviar(
     destino,

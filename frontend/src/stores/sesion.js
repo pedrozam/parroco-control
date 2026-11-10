@@ -37,6 +37,7 @@ export const useSesion = defineStore('sesion', () => {
   const entregasRecibidas = ref(0);
   const tareas = ref([]);
   const servicios = ref([]);
+  const avisos = ref([]);
 
   const parroquia = computed(() => parroquias.value.find((p) => p.id_parroquia === idParroquia.value) ?? null);
   // Un movimiento es el lugar de trabajo de su gente, sin parroquia de por medio: cambia cómo se le habla.
@@ -87,6 +88,7 @@ export const useSesion = defineStore('sesion', () => {
     entregasRecibidas.value = 0;
     tareas.value = [];
     servicios.value = [];
+    avisos.value = [];
     elegirParroquia(null);
   };
 
@@ -114,10 +116,11 @@ export const useSesion = defineStore('sesion', () => {
     entregasRecibidas.value = datos.entregas ?? 0;
     tareas.value = datos.tareas ?? [];
     servicios.value = datos.servicios ?? [];
+    avisos.value = datos.avisos ?? [];
   };
 
   return {
-    sinRed, usuario, parroquias, esEmpresa, debeCambiarPassword, confidencialidadPendiente, idParroquia, parroquia, esMovimiento, cargada, menu, accesos, avisoSuscripcion, entregasRecibidas, tareas, servicios,
+    sinRed, usuario, parroquias, esEmpresa, debeCambiarPassword, confidencialidadPendiente, idParroquia, parroquia, esMovimiento, cargada, menu, accesos, avisoSuscripcion, entregasRecibidas, tareas, servicios, avisos,
     cargar, recargar, ingresar, ingresarConGoogle, confirmarCodigo, salir, expirar, elegirParroquia, cargarInicio,
   };
 });

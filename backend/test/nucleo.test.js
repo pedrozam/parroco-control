@@ -6387,3 +6387,103 @@ describe('registro directo', () => {
     assert.equal(mv.tipo, 'MOVIMIENTO');
   });
 });
+
+describe('avisos masivos', () => {
+  let admin, soporte, p1, p2, parroco1, parroco2, secretaria, mov, responsable, participante;
+  const aviso = (d) => llamar('empresa.p_gestion_aviso', { transaccion: 'CREAR_AVISO', titulo: 'Mantenimiento programado', mensaje: 'El sistema no estará disponible el domingo.', destinatarios: 'TITULARES', ...d });
+  const contar = async (filtros) => (await q('SELECT empresa.f_contar_destinatarios_aviso($1) n', [filtros]))[0].n;
+  const quienes = async (filtros) => { await comoDueno(); return (await q('SELECT id_usuario FROM empresa.f_destinatarios_aviso($1)', [filtros])).map((x) => x.id_usuario); };
+  const enDias = (n) => { const x = new Date(Date.now() + n * 864e5); return `${x.toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' })}T10:00`; };
+
+  beforeEach(async () => {
+    admin = await usuario('admin.avisos@prueba.bo', 'SUPERADMIN');
+    soporte = await usuario('soporte.avisos@prueba.bo', 'SOPORTE');
+    p1 = await crearParroquia(admin, 'Parroquia Avisos Uno', 'parroco1.avisos@prueba.bo');
+    p2 = await crearParroquia(admin, 'Parroquia Avisos Dos', 'parroco2.avisos@prueba.bo');
+    parroco1 = await idPorCorreo('parroco1.avisos@prueba.bo');
+    parroco2 = await idPorCorreo('parroco2.avisos@prueba.bo');
+    secretaria = await usuario('secre.avisos@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', p1);
+    participante = await usuario('part.avisos@prueba.bo');
+    await asignar(participante, 'PARTICIPANTE', p1);
+    await comoApp(admin, null);
+    const m = await llamar('peregrinaciones.p_gestion_movimiento', { transaccion: 'CREAR_MOVIMIENTO', nombre: 'Movimiento de Avisos', id_territorio: 157,
+      correo: 'resp.avisos@prueba.bo', nombres: 'Rosa', apellidos: 'Flores', password_hash: 'x' });
+    mov = m.datoadicional;
+    responsable = await idPorCorreo('resp.avisos@prueba.bo');
+    await comoDueno();
+    // Sólo los lugares de esta prueba: los demás de la base quedan fuera con el filtro de diócesis o de tipo.
+    await q(`UPDATE parroquia.parroquias SET id_circunscripcion = (SELECT max(id_circunscripcion) FROM parametricas.par_eclesiastico) WHERE id_parroquia = $1`, [p2]);
+  });
+
+  it('filtra por destinatarios, tipo, diócesis y estado de la suscripción', async () => {
+    await comoDueno();
+    const [{ c1, c2 }] = await q('SELECT (SELECT id_circunscripcion FROM parroquia.parroquias WHERE id_parroquia = $1) c1, (SELECT id_circunscripcion FROM parroquia.parroquias WHERE id_parroquia = $2) c2', [p1, p2]);
+    const deP1 = await quienes({ destinatarios: 'TODOS', circunscripciones: [c1], tipos: ['PARROQUIA'] });
+    assert.ok(deP1.includes(parroco1) && deP1.includes(secretaria), 'todo el personal de la parroquia');
+    assert.ok(!deP1.includes(participante), 'sin los participantes de viajes');
+    assert.ok(!deP1.includes(parroco2), 'no los de otra diócesis');
+    const titulares = await quienes({ destinatarios: 'TITULARES', circunscripciones: [c1] });
+    assert.ok(titulares.includes(parroco1) && !titulares.includes(secretaria), 'sólo titulares');
+    const movimientos = await quienes({ destinatarios: 'TITULARES', tipos: ['MOVIMIENTO'] });
+    assert.ok(movimientos.includes(responsable) && !movimientos.includes(parroco1), 'sólo movimientos');
+    const [{ e }] = await q(`SELECT empresa.f_situacion(id_suscripcion) ->> 'estado' e FROM parroquia.parroquias WHERE id_parroquia = $1`, [p2]);
+    const porEstado = await quienes({ destinatarios: 'TITULARES', circunscripciones: [c2], estados: [e] });
+    assert.deepEqual(porEstado, [parroco2]);
+    const otroEstado = e === 'SUSPENDIDA' ? 'AL_DIA' : 'SUSPENDIDA';
+    assert.deepEqual(await quienes({ destinatarios: 'TITULARES', circunscripciones: [c2], estados: [otroEstado] }), []);
+    await comoApp(soporte, null);
+    assert.ok(await contar({ destinatarios: 'TODOS', circunscripciones: [c1] }) >= 2, 'Soporte también cuenta y envía');
+  });
+
+  it('valida, programa, cancela; sólo la empresa', async () => {
+    await comoApp(secretaria, p1);
+    assert.match((await aviso({})).notificacion, /denegada/);
+    await comoApp(admin, null);
+    assert.match((await aviso({ titulo: 'x' })).notificacion, /título/);
+    assert.match((await aviso({ destinatarios: 'NADIE' })).notificacion, /a quién le llega/);
+    assert.match((await aviso({ estados: ['INVENTADO'] })).notificacion, /filtros/);
+    assert.match((await aviso({ enviar_en: enDias(-2) })).notificacion, /ya pasaron/);
+    assert.match((await aviso({ enviar_en: enDias(120) })).notificacion, /90 días/);
+    const prog = await aviso({ enviar_en: enDias(5) });
+    assert.equal(prog.correcto, true, prog.notificacion);
+    assert.match(prog.notificacion, /programado/);
+    assert.equal((await llamar('empresa.p_gestion_aviso', { transaccion: 'CANCELAR_AVISO', id: prog.datoadicional })).correcto, true);
+    assert.match((await llamar('empresa.p_gestion_aviso', { transaccion: 'CANCELAR_AVISO', id: prog.datoadicional })).notificacion, /todavía no salió/);
+    const [{ r }] = await q('SELECT empresa.f_listar_avisos() r');
+    assert.equal(r.find((x) => x.id === prog.datoadicional).estado, 'CANCELADO');
+  });
+
+  it('al salir queda con sus destinatarios, manda la tanda de correos y cada uno lo marca leído', async () => {
+    await comoDueno();
+    const [{ c1 }] = await q('SELECT id_circunscripcion c1 FROM parroquia.parroquias WHERE id_parroquia = $1', [p1]);
+    await q(`UPDATE parametricas.par_configuracion SET valor = '1' WHERE clave = 'AVISOS_CORREOS_POR_TANDA'`);
+    await comoApp(admin, null);
+    const a = await aviso({ destinatarios: 'TODOS', circunscripciones: [c1], tipos: ['PARROQUIA'] });
+    assert.equal(a.correcto, true, a.notificacion);
+    await comoDueno();
+    // Otros avisos de la base no deben interferir: sólo se mira éste.
+    const tanda = (await q('SELECT * FROM empresa.f_tanda_avisos()')).filter((x) => x.id_aviso === a.datoadicional);
+    const [{ total, estado }] = await q('SELECT total, estado FROM empresa.avisos WHERE id_aviso = $1', [a.datoadicional]);
+    assert.ok(total >= 2);
+    assert.equal(estado, 'ENVIANDO');
+    assert.ok(tanda.length <= 1, 'respeta el tamaño de la tanda');
+    const pendientes = await q('SELECT id_usuario FROM empresa.aviso_destinatarios WHERE id_aviso = $1', [a.datoadicional]);
+    for (const x of pendientes) await q('SELECT empresa.f_marcar_correo_aviso($1, $2, $3)', [a.datoadicional, x.id_usuario, x.id_usuario === secretaria ? 'Buzón lleno' : null]);
+    await q('SELECT * FROM empresa.f_tanda_avisos()');
+    assert.equal((await q('SELECT estado FROM empresa.avisos WHERE id_aviso = $1', [a.datoadicional]))[0].estado, 'ENVIADO', 'sin pendientes queda enviado');
+
+    await comoApp(secretaria, p1);
+    const [{ m }] = await q('SELECT empresa.f_mis_avisos() m');
+    assert.ok(m.some((x) => x.id === a.datoadicional), 'lo ve en Inicio aunque su correo falló');
+    assert.equal((await q('SELECT empresa.f_marcar_aviso_leido($1) ok', [a.datoadicional]))[0].ok, true);
+    assert.ok(!(await q('SELECT empresa.f_mis_avisos() m'))[0].m.some((x) => x.id === a.datoadicional), 'leído, ya no aparece');
+    await comoApp(parroco2, p2);
+    assert.equal((await q('SELECT empresa.f_marcar_aviso_leido($1) ok', [a.datoadicional]))[0].ok, false, 'no marca uno que no es suyo');
+    await comoApp(admin, null);
+    const [{ r }] = await q('SELECT empresa.f_listar_avisos() r');
+    const fila = r.find((x) => x.id === a.datoadicional);
+    assert.equal(fila.errores, 1);
+    assert.equal(fila.leidos, 1);
+  });
+});

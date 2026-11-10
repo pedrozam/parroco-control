@@ -274,3 +274,8 @@ La migración `1836800000000` permite que parroquias y movimientos se registren 
 un contrato **publicado** (Administración > Contratos) y `REGISTRO_DIRECTO` está en SI en Configuración; para apagarlo, ponga
 NO. El uso gratis sale de la promoción vigente: sin promoción, la suscripción nueva queda por pagar. Las altas aparecen en
 Solicitudes como "registro directo" y se suspenden como cualquier parroquia o movimiento.
+
+## Avisos masivos
+
+La migración `1836900000000` agrega Administración > Avisos. Los correos salen por tandas de 40 cada 5 minutos
+(`AVISOS_CORREOS_POR_TANDA`): con el plan gratuito de Brevo (300 correos al día) conviene bajarlo, o enviar a grupos más chicos.

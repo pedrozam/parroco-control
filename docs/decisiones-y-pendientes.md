@@ -795,3 +795,11 @@ figuraba en el sitio) y "Personal".
 - Acepta en línea el contrato publicado: queda quién, cuándo, la versión y la IP, y vale como contrato firmado para pagar. La empresa puede pedir igual el firmado.
 - Se guarda como una solicitud con origen REGISTRO_DIRECTO y se habilita en el acto a nombre del usuario interno "Registro automático" (sin contraseña, no puede ingresar). Empieza con el uso gratis de la promoción vigente; sin promoción, como hoy, queda por pagar.
 - La empresa recibe un aviso por correo, ve el alta en Solicitudes y en la auditoría, y suspende la parroquia o el movimiento si no es real.
+
+## Avisos masivos (2026-11-09)
+
+- Administración > Avisos: los redactan y envían el Superadministrador y Soporte.
+- A quién: sólo titulares (párrocos y responsables de movimiento) o todo el personal de esos lugares, menos los participantes de viajes; filtrados por tipo de lugar, diócesis y estado de la suscripción. Antes de enviar se ve a cuántas personas les llegaría.
+- Cuándo: ahora o programado, de ahora a 90 días (`AVISOS_DIAS_PROGRAMAR`), en la hora de Bolivia. Mientras no sale, se cancela. Los destinatarios se calculan cuando sale.
+- Llega por correo y como aviso en Inicio hasta que la persona lo marca como leído. Los correos salen por tandas cada 5 minutos (`AVISOS_CORREOS_POR_TANDA`, 40) para no pasar el límite diario del proveedor; un correo que falla queda anotado y no se reintenta, pero el aviso igual se ve en Inicio.
+- La lista muestra cuántos correos salieron, cuántos fallaron y cuántos lo leyeron.
