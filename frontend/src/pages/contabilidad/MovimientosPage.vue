@@ -1,5 +1,5 @@
 <template>
-  <PcPageHeader titulo="Movimientos" descripcion="Ingresos, gastos y transferencias. Los cobros, las colectas y los pagos al clero entran solos">
+  <PcPageHeader titulo="Movimientos" :descripcion="esEmpresa ? 'Ingresos, gastos y transferencias. Los pagos de suscripción, los servicios extra, los cobros de peregrinaciones, las devoluciones, las comisiones y los gastos programados entran solos' : 'Ingresos, gastos y transferencias. Los cobros, las colectas y los pagos al clero entran solos'">
     <PcBoton v-if="parametros.puede_registrar" icono="add" @click="abrir">Registrar</PcBoton>
   </PcPageHeader>
 
@@ -119,10 +119,13 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { abrirArchivo, api, subirArchivo } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
+import { useSesion } from '@/stores/sesion';
 
 const TIPOS = [{ id: 'INGRESO', nombre: 'Ingreso' }, { id: 'GASTO', nombre: 'Gasto' }, { id: 'TRANSFERENCIA', nombre: 'Transferencia' }];
 const ETIQUETAS = { INGRESO: 'Ingreso', GASTO: 'Gasto', TRANSFERENCIA: 'Transferencia' };
 const RECIBIDO = 'RECIBIDO';
+// El lugar interno de la empresa usa esta misma contabilidad, sin lo propio de una parroquia.
+const esEmpresa = computed(() => useSesion().parroquia?.tipo === 'EMPRESA');
 const MAXIMO = 2 * 1024 * 1024;
 const columnas = [
   { campo: 'fecha', titulo: 'Fecha' },

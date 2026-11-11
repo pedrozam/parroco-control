@@ -1,5 +1,5 @@
 <template>
-  <PcPageHeader titulo="Cuentas" descripcion="Una caja por persona y las cuentas de banco, con su saldo inicial">
+  <PcPageHeader titulo="Cuentas" :descripcion="esEmpresa ? 'Las cuentas de banco de la empresa, con su saldo inicial. Los QR de cobro se manejan en Cobros › Pagos' : 'Una caja por persona y las cuentas de banco, con su saldo inicial'">
     <PcBoton icono="add" @click="abrir(null)">Nueva cuenta</PcBoton>
   </PcPageHeader>
 
@@ -14,8 +14,8 @@
     <template #acciones="{ fila }">
       <div class="flex flex-wrap justify-end gap-2">
         <template v-if="fila.tipo_codigo === 'BANCO'">
-          <PcBoton v-if="fila.tiene_qr" variante="secundario" icono="qr_code_2" @click="verQr(fila)">Ver QR</PcBoton>
-          <PcBoton variante="secundario" icono="upload" @click="elegirQr(fila)">{{ fila.tiene_qr ? 'Cambiar QR' : 'Subir QR' }}</PcBoton>
+          <PcBoton v-if="fila.tiene_qr && !esEmpresa" variante="secundario" icono="qr_code_2" @click="verQr(fila)">Ver QR</PcBoton>
+          <PcBoton v-if="!esEmpresa" variante="secundario" icono="upload" @click="elegirQr(fila)">{{ fila.tiene_qr ? 'Cambiar QR' : 'Subir QR' }}</PcBoton>
         </template>
         <PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" />
       </div>
@@ -27,7 +27,7 @@
     <form id="form-cuenta" class="space-y-4" @submit.prevent="guardar">
       <PcSelectClasificador v-model="form.tipo" grupo="TIPO_CUENTA" etiqueta="Tipo" :deshabilitar="Boolean(form.id_cuenta)" requerido @elegir="(o) => (codigo = o.codigo)" />
       <PcSelect v-if="codigo === 'CAJA'" v-model="form.id_responsable" etiqueta="Responsable" :opciones="responsables" ayuda="Cada persona tiene una sola caja" requerido @elegir="proponerNombre" />
-      <PcInput v-model="form.nombre" etiqueta="Nombre" :ayuda="codigo === 'CAJA' ? 'Por ejemplo, Caja de secretaría' : 'Por ejemplo, Cuenta corriente parroquial'" requerido />
+      <PcInput v-model="form.nombre" etiqueta="Nombre" :ayuda="codigo === 'CAJA' ? 'Por ejemplo, Caja de secretaría' : (esEmpresa ? 'Por ejemplo, Cuenta corriente de la empresa' : 'Por ejemplo, Cuenta corriente parroquial')" requerido />
       <div v-if="codigo === 'BANCO'" class="grid gap-4 sm:grid-cols-2">
         <PcInput v-model="form.banco" etiqueta="Banco" requerido />
         <PcInput v-model="form.numero" etiqueta="Número de cuenta" />
@@ -50,6 +50,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { abrirArchivo, api, subirArchivo } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
+import { useSesion } from '@/stores/sesion';
 
 const columnas = [
   { campo: 'nombre', titulo: 'Cuenta' },
@@ -58,6 +59,9 @@ const columnas = [
   { campo: 'saldo', titulo: 'Saldo actual' },
   { campo: 'estado', titulo: 'Estado' },
 ];
+
+// El lugar interno de la empresa usa esta misma contabilidad, sin lo propio de una parroquia.
+const esEmpresa = computed(() => useSesion().parroquia?.tipo === 'EMPRESA');
 
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();

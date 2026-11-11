@@ -865,3 +865,11 @@ figuraba en el sitio) y "Personal".
 - Renovación: si hay internet, sola cuando faltan 15 días, o con «Renovar por internet» en la página Licencia. Si la suscripción tiene más tiempo pagado, el servidor central emite y entrega otra licencia. Sin internet, se carga la licencia nueva que envía la empresa. Una licencia revocada no se renueva.
 - Sin internet los correos se escriben en el registro de la API. En la red de la parroquia la sesión funciona por HTTP (`COOKIE_SEGURA=false`).
 - Pendiente para después: pasar los datos de una instalación local a la nube (cambio de plan) con la entrega de datos.
+
+## Contabilidad del Párroco Control y donaciones al proyecto (2026-11-10)
+
+- El lugar interno de la contabilidad de la empresa y su perfil se llaman "Contabilidad del Párroco Control". Allí no se muestran Arquidiócesis, Cajitas de diezmo, Cajas y arqueo, Permisos, Reiniciar contabilidad ni el acceso "Dinero por confirmar": la empresa da el servicio, cobra por transferencia y no remite nada.
+- Donaciones ("Apoya este proyecto" en el portal): la empresa la activa en Cobros > Donaciones, escribe el mensaje y elige una cuenta de cobro activa con QR (se elige, no se repite).
+- Quien apoya deposita y sube el comprobante y el monto. Nombre y correo son opcionales; sin nombre la donación es anónima y la constancia dice "Donante anónimo". Recibe un enlace privado para seguirla (sólo se guarda su huella); con correo, también se le escribe.
+- La constancia (DON-año-número) se emite cuando el equipo confirma el depósito: se descarga con el enlace o llega adjunta al correo, y la donación entra sola como ingreso en la categoría "Donaciones al proyecto". Si el depósito no llegó, se rechaza con motivo. La constancia no es una factura.
+- El portal no muestra montos ni nombres de quienes apoyan.

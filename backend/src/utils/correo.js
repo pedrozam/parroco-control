@@ -620,3 +620,29 @@ export const avisarTicket = (destino, nombre, t, ruta) => {
     `${titulo}: ${t.asunto}\n\n${t.texto ?? ''}\n\n${env.frontUrl}${ruta}`,
   );
 };
+
+// Donaciones al proyecto. "a" viene de empresa.f_aviso_donacion; "ruta" es el enlace privado de seguimiento, que sólo
+// existe al registrar (después no se guarda el enlace, sólo su huella).
+export const avisarDonacionRecibida = (a, ruta) => {
+  const donante = a.nombre ?? 'Una persona anónima';
+  const envios = [enviar(env.correo.avisos, `Donación por verificar: ${bs(a.monto)}`,
+    plantilla('Donación por verificar', `<p>${escapar(donante)} envió el comprobante de una donación de <b>${bs(a.monto)}</b>.</p>${enlace('/empresa/donaciones', 'Verificar la donación')}`),
+    `${donante} envió el comprobante de una donación de ${bs(a.monto)}. Verifíquela en ${env.frontUrl}/empresa/donaciones`)];
+  if (a.correo) {
+    envios.push(enviar(a.correo, 'Recibimos su donación a Párroco Control',
+      plantilla('¡Gracias por su apoyo!', `<p>Recibimos el comprobante de su donación de <b>${bs(a.monto)}</b>. Verificaremos el depósito y le enviaremos la constancia por este medio.</p>
+        <p>También puede seguirla con este enlace privado; guárdelo y no lo comparta:</p>${enlace(ruta, 'Ver mi donación')}`),
+      `Recibimos el comprobante de su donación de ${bs(a.monto)}. Le enviaremos la constancia al verificarla. Enlace privado: ${env.frontUrl}${ruta}`));
+  }
+  return Promise.all(envios);
+};
+
+export const avisarDonacionResultado = (a, pdf) => {
+  const ok = a.estado === 'CONFIRMADA';
+  return enviar(a.correo, ok ? `Constancia de su donación ${a.numero}` : 'No pudimos confirmar su donación',
+    plantilla(ok ? '¡Gracias por apoyar Párroco Control!' : 'Donación no confirmada', ok
+      ? `<p>Confirmamos su donación de <b>${bs(a.monto)}</b>. Adjuntamos la constancia <b>${escapar(a.numero)}</b>.</p><p>Su apoyo ayuda a que más parroquias cuiden su información.</p>`
+      : `<p>No pudimos confirmar su donación de ${bs(a.monto)}.</p>${a.motivo ? `<p>Motivo: ${escapar(a.motivo)}</p>` : ''}<p>Si cree que es un error, escríbanos desde el portal con el botón de soporte.</p>`),
+    ok ? `Confirmamos su donación de ${bs(a.monto)}. Adjuntamos la constancia ${a.numero}.` : `No pudimos confirmar su donación de ${bs(a.monto)}. ${a.motivo ?? ''}`,
+    ok && pdf ? [{ nombre: `constancia-${a.numero}.pdf`, contenido: pdf }] : []);
+};

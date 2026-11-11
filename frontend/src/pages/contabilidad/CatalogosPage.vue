@@ -1,5 +1,5 @@
 <template>
-  <PcPageHeader titulo="Categorías y centros de costo" descripcion="Las categorías base son de todo el sistema; la parroquia agrega las suyas y sus subcategorías">
+  <PcPageHeader titulo="Categorías y centros de costo" :descripcion="esEmpresa ? 'Las categorías de ingresos y gastos de la empresa, con sus subcategorías' : 'Las categorías base son de todo el sistema; la parroquia agrega las suyas y sus subcategorías'">
     <PcBoton icono="add" @click="vista === 'categorias' ? abrirCategoria(null) : abrirCentro(null)">{{ vista === 'categorias' ? 'Nueva categoría' : 'Nuevo centro' }}</PcBoton>
   </PcPageHeader>
 
@@ -9,7 +9,7 @@
 
   <PcTable v-if="vista === 'categorias'" :columnas="columnasCategoria" :filas="categorias" :cargando="cargando" icono-vacio="category" texto-vacio="No hay categorías">
     <template #tipo="{ fila }">{{ fila.tipo === 'INGRESO' ? 'Ingreso' : 'Gasto' }}</template>
-    <template #origen="{ fila }">{{ fila.propia ? 'De la parroquia' : 'Base' }}</template>
+    <template #origen="{ fila }">{{ fila.propia ? (esEmpresa ? 'Propia' : 'De la parroquia') : 'Base' }}</template>
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
     <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accionCategoria(fila, a)" /></template>
   </PcTable>
@@ -54,6 +54,10 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
+import { useSesion } from '@/stores/sesion';
+
+// El lugar interno de la empresa usa esta misma contabilidad, sin lo propio de una parroquia.
+const esEmpresa = computed(() => useSesion().parroquia?.tipo === 'EMPRESA');
 
 const VISTAS = [{ id: 'categorias', nombre: 'Categorías' }, { id: 'centros', nombre: 'Centros de costo' }];
 const TIPOS = [{ id: 'INGRESO', nombre: 'Ingreso' }, { id: 'GASTO', nombre: 'Gasto' }];

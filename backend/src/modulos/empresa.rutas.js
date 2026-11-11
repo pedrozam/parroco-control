@@ -6,7 +6,8 @@ import { Router } from 'express';
 import { env } from '../config/env.js';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereRolEmpresa } from '../middlewares/autenticar.js';
-import { avisarAccesoAgregado, avisarFinResponsable, avisarRechazoSolicitud, avisarResultadoServicio, entregarBienvenida } from '../utils/correo.js';
+import { avisarAccesoAgregado, avisarDonacionResultado, avisarFinResponsable, avisarRechazoSolicitud, avisarResultadoServicio, entregarBienvenida } from '../utils/correo.js';
+import { constanciaDonacionPdf } from '../utils/constanciaDonacionPdf.js';
 import { enviarArchivo, leerArchivo } from '../utils/archivos.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
@@ -66,6 +67,41 @@ rutas.post('/soporte/lineas', async (req, res) => {
 
 rutas.post('/soporte/consultas', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_consulta_soporte', req.body)));
+});
+
+// ---------------------------------------------------------------- donaciones al proyecto
+rutas.get('/donaciones', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_donaciones_admin() AS d'));
+  res.json(f.d);
+});
+
+// Al confirmar o rechazar se avisa a quien dejó su correo; la constancia va adjunta. Si el correo falla, la donación ya
+// quedó atendida y la constancia se descarga desde la lista.
+rutas.post('/donaciones', async (req, res) => {
+  const { r, aviso, constancia } = await enContexto(req.ctx, async (c) => {
+    const resultado = await gestionar(c, 'empresa.p_gestion_donacion', req.body);
+    if (!['CONFIRMAR_DONACION', 'RECHAZAR_DONACION'].includes(req.body?.transaccion)) return { r: resultado };
+    const [{ a }] = await filas(c, 'SELECT empresa.f_aviso_donacion($1) AS a', [resultado.id]);
+    const [{ d }] = await filas(c, 'SELECT empresa.f_constancia_donacion($1, NULL) AS d', [resultado.id]);
+    return { r: resultado, aviso: a, constancia: d };
+  });
+  if (aviso?.correo) {
+    const pdf = constancia ? Buffer.from(await constanciaDonacionPdf(constancia)) : null;
+    avisarDonacionResultado(aviso, pdf).catch((e) => console.error('Aviso de donación:', e.message));
+  }
+  res.json(r);
+});
+
+rutas.get('/donaciones/:id/comprobante', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM empresa.f_archivo_donacion($1)', [Number(req.params.id) || 0]));
+  if (!f) throw new ErrorApi(404, 'No encontramos el comprobante');
+  enviarArchivo(res, await leerArchivo(['donaciones'], f.archivo), f.tipo, `comprobante-donacion-${Number(req.params.id)}.${f.archivo.split('.').pop()}`);
+});
+
+rutas.get('/donaciones/:id/constancia', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_constancia_donacion($1, NULL) AS d', [Number(req.params.id) || 0]));
+  if (!f.d) throw new ErrorApi(404, 'La donación todavía no está confirmada');
+  enviarArchivo(res, Buffer.from(await constanciaDonacionPdf(f.d)), 'application/pdf', `constancia-${f.d.numero}.pdf`);
 });
 
 rutas.get('/suscripciones', async (req, res) => {

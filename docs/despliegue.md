@@ -287,11 +287,11 @@ futura usa por su código un valor nuevo de una lista, su migración debe marcar
 
 ## Contabilidad de la empresa
 
-Las migraciones `1837100000000` y `1837200000000` crean el lugar interno "Contabilidad de la empresa", cargan como
+Las migraciones `1837100000000` y `1837200000000` crean el lugar interno "Contabilidad del Párroco Control", cargan como
 ingresos los pagos confirmados que ya existen y agregan comisiones y gastos programados. Después de aplicarlas:
 entrar al lugar, revisar en Contabilidad > Cuentas la cuenta que se creó por cada cuenta de cobro (empieza con saldo 0)
 y corregir su saldo inicial con el real del banco; luego registrar los gastos fijos en
-Empresa > Gastos programados. El aviso de vencimientos sale con la tarea diaria, al perfil "Contabilidad de la empresa".
+Empresa > Gastos programados. El aviso de vencimientos sale con la tarea diaria, al perfil "Contabilidad del Párroco Control".
 
 ## Ayuda y tickets de soporte
 
@@ -317,3 +317,10 @@ versión nueva: las licencias anteriores dejan de valer.
 
 Las parroquias se instalan con `docker/local` (ver `docker/local/LEAME.md`). Renuevan contra
 `https://parrocontrol.pymsystems.com/api/publico/licencias/renovar`.
+
+## Donaciones al proyecto
+
+La migración `1837900000000` agrega las donaciones. Quedan apagadas: para mostrarlas en el portal, entre a
+Cobros > Donaciones > Configurar, elija una cuenta de cobro con QR (se sube en Cobros > Pagos), escriba el mensaje y
+marque «Mostrar en el portal». Los comprobantes se guardan en la carpeta `donaciones` del volumen de archivos. Antes,
+complete en Configuración la razón social, el NIT, el domicilio y el correo de la empresa: la constancia los muestra.

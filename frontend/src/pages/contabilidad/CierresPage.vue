@@ -1,5 +1,5 @@
 <template>
-  <PcPageHeader titulo="Cierres de mes" descripcion="Un mes cerrado ya no recibe ni cambia movimientos. Se cierra en orden y reabre sólo el párroco, con un código a su correo" />
+  <PcPageHeader titulo="Cierres de mes" :descripcion="`Un mes cerrado ya no recibe ni cambia movimientos. Se cierra en orden y reabre sólo ${esEmpresa ? 'quien tiene el perfil Contabilidad del Párroco Control' : 'el párroco'}, con un código a su correo`" />
 
   <PcTable :columnas="columnas" :filas="periodos" clave="periodo" :cargando="cargando" icono-vacio="lock" texto-vacio="No hay meses">
     <template #mes="{ fila }"><span class="font-medium">{{ nombreMes(fila.periodo) }}</span></template>
@@ -35,10 +35,14 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
+import { useSesion } from '@/stores/sesion';
+
+// El lugar interno de la empresa usa esta misma contabilidad, sin lo propio de una parroquia.
+const esEmpresa = computed(() => useSesion().parroquia?.tipo === 'EMPRESA');
 
 const columnas = [
   { campo: 'mes', titulo: 'Mes' },

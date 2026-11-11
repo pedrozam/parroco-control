@@ -263,6 +263,8 @@
         </ul>
         <PcBoton class="mt-6" icono="work" @click="dialogoColab = true">Quiero ser parte</PcBoton>
       </section>
+
+      <PcApoyaProyecto />
     </main>
 
     <footer class="border-t border-borde px-4 py-8 text-sm text-suave sm:px-6">

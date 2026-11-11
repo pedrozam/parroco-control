@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import express, { Router } from 'express';
@@ -7,11 +7,12 @@ import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
 import { borrarArchivo, carpeta, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
 import {
-  avisarAporteRecibido, avisarComprobanteCompra, avisarConsultaSoporte, avisarEnlaceAyuda, avisarNuevaInscripcion, avisarPreinscripcion, avisarReserva, avisarSolicitud, avisarSolicitudSacramento,
+  avisarAporteRecibido, avisarComprobanteCompra, avisarConsultaSoporte, avisarDonacionRecibida, avisarEnlaceAyuda, avisarNuevaInscripcion, avisarPreinscripcion, avisarReserva, avisarSolicitud, avisarSolicitudSacramento,
 } from '../utils/correo.js';
 import { avisarCompra } from './campanas.rutas.js';
 import { avisarCorreos, enviarAdjunto, hashToken, subirAdjunto } from './soporte.rutas.js';
 import { ticketsPdf } from '../utils/ticketsPdf.js';
+import { constanciaDonacionPdf } from '../utils/constanciaDonacionPdf.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 
 export const rutas = Router();
@@ -460,4 +461,55 @@ rutas.post('/peregrinacion/:codigo/becas', limiteArchivo, express.raw({ type: ()
   const r = await conComprobante(req, async (c, d) => (await c.query('SELECT peregrinaciones.f_donar_becas($1, $2, $3) AS r', [codigoViaje(req.params.codigo), d, req.ip ?? null])).rows[0].r);
   avisarAporteRecibido(r).catch(registrarViaje);
   res.json({ mensaje: r.mensaje });
+});
+
+// ---------------------------------------------------------------- donaciones al proyecto
+// Quien apoya deposita al QR de la cuenta elegida por la empresa y sube el comprobante. Recibe un enlace privado para
+// seguir su donación y descargar la constancia cuando se confirme; el enlace no se guarda, sólo su huella.
+const limiteDonacion = limite(5, 'Recibimos varias donaciones desde esta conexión. Intente más tarde.');
+const limiteSeguimientoDonacion = limite(120, 'Demasiadas consultas desde esta conexión. Intente más tarde.');
+const rutaDonacion = (t) => `/donacion/${t}`;
+const token64 = (v) => String(v ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+
+rutas.get('/donaciones', async (_req, res) => {
+  const { rows } = await pool.query('SELECT empresa.f_donaciones_publico() AS d');
+  res.set('Cache-Control', 'no-store');
+  res.json({ donaciones: rows[0].d });
+});
+
+rutas.get('/donaciones/qr', async (_req, res) => {
+  const { rows } = await pool.query('SELECT * FROM empresa.f_qr_donacion()');
+  if (!rows[0]) throw new ErrorApi(404, 'Por ahora no estamos recibiendo donaciones');
+  res.set('Cache-Control', 'public, max-age=300');
+  res.type(rows[0].tipo).send(await leerArchivo(['suscripciones', 'qr'], rows[0].archivo));
+});
+
+rutas.post('/donaciones', limiteDonacion, express.raw({ type: () => true, limit: '5mb' }), async (req, res) => {
+  const a = await guardarArchivo(req.body, ['pdf', 'jpg', 'png'], ['donaciones']);
+  const t = randomBytes(24).toString('base64url');
+  const datos = { monto: String(req.query.monto ?? '').slice(0, 15), nombre: String(req.query.nombre ?? '').slice(0, 200), correo: String(req.query.correo ?? '').slice(0, 250),
+    archivo: a.nombre, tipo: a.tipo, token_hash: hashToken(t), ip: req.ip ?? '' };
+  let r;
+  try {
+    r = (await pool.query('SELECT empresa.f_registrar_donacion($1) AS r', [datos])).rows[0].r;
+    if (r.error) throw new ErrorApi(400, r.error);
+  } catch (e) {
+    await borrarArchivo(a.ruta);
+    throw e;
+  }
+  avisarDonacionRecibida(r, rutaDonacion(t)).catch((e) => console.error('Aviso de donación:', e.message));
+  res.json({ mensaje: r.mensaje, enlace: rutaDonacion(t) });
+});
+
+rutas.get('/donaciones/seguimiento/:token', limiteSeguimientoDonacion, async (req, res) => {
+  const { rows } = await pool.query('SELECT empresa.f_donacion_seguimiento($1) AS d', [hashToken(token64(req.params.token))]);
+  if (!rows[0].d) throw new ErrorApi(404, 'El enlace no es válido');
+  res.set('Cache-Control', 'no-store');
+  res.json(rows[0].d);
+});
+
+rutas.get('/donaciones/seguimiento/:token/constancia', limiteSeguimientoDonacion, async (req, res) => {
+  const { rows } = await pool.query('SELECT empresa.f_constancia_donacion(NULL, $1) AS d', [hashToken(token64(req.params.token))]);
+  if (!rows[0].d) throw new ErrorApi(404, 'La constancia estará disponible cuando confirmemos la donación');
+  enviarArchivo(res, Buffer.from(await constanciaDonacionPdf(rows[0].d)), 'application/pdf', `constancia-${rows[0].d.numero}.pdf`);
 });

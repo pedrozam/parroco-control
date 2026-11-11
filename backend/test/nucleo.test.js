@@ -6602,8 +6602,12 @@ describe('contabilidad de la empresa', () => {
     const cats = (await q('SELECT * FROM contabilidad.f_categorias()')).map((x) => x.nombre);
     assert.ok(cats.includes('Hosting y servidores') && cats.includes('Suscripciones de parroquias'), cats.join(','));
     assert.ok(!cats.some((x) => /arquidi/i.test(x)), 'sin las categorías de las parroquias');
+    const rutas = (await q('SELECT ruta FROM workflow.f_menu_usuario()')).map((x) => x.ruta);
+    assert.ok(rutas.includes('/contabilidad') && rutas.includes('/empresa-contable/comisiones'), rutas.join(','));
+    assert.ok(!rutas.some((r) => /^\/arquidiocesis|^\/contabilidad\/(cajitas|cajas|permisos|reinicio)$/.test(r ?? '')), 'sin lo propio de una parroquia');
+    assert.ok(!(await q('SELECT titulo FROM workflow.f_accesos_usuario()')).some((x) => x.titulo === 'Dinero por confirmar'), 'sin la entrega de dinero entre cajas');
     await comoApp(admin, null);
-    assert.ok(!(await q('SELECT nombre FROM parroquia.f_listar_parroquias()')).some((x) => x.nombre === 'Contabilidad de la empresa'));
+    assert.ok(!(await q('SELECT nombre FROM parroquia.f_listar_parroquias()')).some((x) => x.nombre === 'Contabilidad del Párroco Control'));
     assert.ok(!(await q(`SELECT id_usuario FROM empresa.f_destinatarios_aviso('{"destinatarios":"TODOS"}')`)).some((x) => x.id_usuario === admin), 'el lugar no recibe avisos');
     await comoApp(parroco, p);
     await assert.rejects(q('SELECT empresa.f_comisiones_panel() d'), /denegada/);
@@ -6679,6 +6683,93 @@ describe('contabilidad de la empresa', () => {
     assert.equal(s.meses.length, 12);
     assert.equal(Number(s.costo_fijo_mensual), 120);
     assert.ok(Number(s.meses.at(-1).gastos) >= 125.5);
+  });
+});
+
+describe('donaciones al proyecto', () => {
+  let admin, parroco, cuenta, lugar;
+  const huella = (n) => n.toString(16).padStart(64, '0');
+  // El portal llama sin sesión, con el rol de la aplicación.
+  const comoPublico = async () => { await comoDueno(); await c.query('SET LOCAL ROLE pc_app'); };
+  const donar = async (datos) => { await comoPublico(); return (await q('SELECT empresa.f_registrar_donacion($1) r', [{ archivo: 'x.png', tipo: 'image/png', ...datos }]))[0].r; };
+  const gestionar = async (datos) => { await comoApp(admin, null); return llamar('empresa.p_gestion_donacion', datos); };
+  const configurar = (datos) => gestionar({ transaccion: 'CONFIGURAR_DONACIONES', mensaje: 'Apoye este proyecto boliviano', ...datos });
+
+  beforeEach(async () => {
+    admin = await usuario('admin.donaciones@prueba.bo', 'SUPERADMIN');
+    await crearParroquia(admin, 'Parroquia Donante', 'parroco.donante@prueba.bo');
+    parroco = await idPorCorreo('parroco.donante@prueba.bo');
+    await comoApp(admin, null);
+    cuenta = (await llamar('empresa.p_gestion_cuenta_cobro', { transaccion: 'CREAR_CUENTA_COBRO', banco: 'Banco Unión', titular: 'Párroco Control', numero: '1-555444' })).datoadicional;
+    await comoDueno();
+    lugar = (await q('SELECT parroquia.f_lugar_empresa() l'))[0].l;
+  });
+
+  it('se publica sólo con una cuenta activa con QR, y quien no es de la empresa no la configura', async () => {
+    assert.match((await donar({ monto: '50', token_hash: huella(1) })).error, /no estamos recibiendo/);
+    assert.match((await configurar({ activas: true })).notificacion, /Elija la cuenta/);
+    assert.match((await configurar({ activas: true, id_cuenta: cuenta })).notificacion, /no tiene QR/);
+    await comoDueno();
+    await q(`UPDATE empresa.cuentas_cobro SET qr_archivo = 'qr.png', qr_tipo = 'image/png' WHERE id_cuenta_cobro = $1`, [cuenta]);
+    assert.equal((await configurar({ activas: true, id_cuenta: cuenta })).correcto, true);
+    await comoPublico();
+    const [{ d }] = await q('SELECT empresa.f_donaciones_publico() d');
+    assert.equal(d.numero, '1-555444');
+    assert.equal((await q('SELECT archivo FROM empresa.f_qr_donacion()'))[0].archivo, 'qr.png');
+    await comoApp(parroco, null);
+    assert.equal((await llamar('empresa.p_gestion_donacion', { transaccion: 'CONFIGURAR_DONACIONES', activas: false, mensaje: 'Cambiado por otro' })).correcto, false);
+    assert.equal((await configurar({ activas: false })).correcto, true);
+    await comoPublico();
+    assert.equal((await q('SELECT empresa.f_donaciones_publico() d'))[0].d, null, 'desactivada no se muestra');
+  });
+
+  it('anónima y sin correo: se sigue con el enlace, se confirma con constancia numerada y entra a la contabilidad', async () => {
+    await comoDueno();
+    await q(`UPDATE empresa.cuentas_cobro SET qr_archivo = 'qr.png', qr_tipo = 'image/png' WHERE id_cuenta_cobro = $1`, [cuenta]);
+    assert.equal((await configurar({ activas: true, id_cuenta: cuenta })).correcto, true);
+
+    assert.match((await donar({ monto: 'abc', token_hash: huella(2) })).error, /monto/);
+    assert.match((await donar({ monto: '0', token_hash: huella(2) })).error, /monto/);
+    assert.match((await donar({ monto: '10', correo: 'no-es-correo', token_hash: huella(2) })).error, /correo/);
+    const anonima = await donar({ monto: '150.50', token_hash: huella(2) });
+    assert.equal(anonima.nombre, null);
+    assert.equal(anonima.correo, null);
+    const conNombre = await donar({ monto: '20', nombre: '  Ana Pérez ', correo: 'Ana@Prueba.bo', token_hash: huella(3) });
+    assert.equal(conNombre.nombre, 'Ana Pérez');
+    assert.equal(conNombre.correo, 'ana@prueba.bo');
+
+    const [{ s }] = await q('SELECT empresa.f_donacion_seguimiento($1) s', [huella(2)]);
+    assert.equal(s.estado, 'ENVIADA');
+    assert.equal((await q('SELECT empresa.f_constancia_donacion(NULL, $1) d', [huella(2)]))[0].d, null, 'sin constancia hasta confirmar');
+
+    assert.match((await gestionar({ transaccion: 'RECHAZAR_DONACION', id: conNombre.id })).notificacion, /por qué/);
+    assert.equal((await gestionar({ transaccion: 'RECHAZAR_DONACION', id: conNombre.id, motivo: 'No llegó el depósito' })).correcto, true);
+    const ok = await gestionar({ transaccion: 'CONFIRMAR_DONACION', id: anonima.id });
+    assert.equal(ok.correcto, true, ok.notificacion);
+    assert.equal((await gestionar({ transaccion: 'CONFIRMAR_DONACION', id: anonima.id })).correcto, false, 'no se confirma dos veces');
+
+    await comoPublico();
+    const [{ d }] = await q('SELECT empresa.f_constancia_donacion(NULL, $1) d', [huella(2)]);
+    assert.match(d.numero, new RegExp(`^DON-${new Date().getFullYear()}-000001$`));
+    assert.equal(d.nombre, null);
+    assert.equal(Number(d.monto), 150.5);
+    assert.equal((await q('SELECT empresa.f_donacion_seguimiento($1) s', [huella(3)]))[0].s.motivo, 'No llegó el depósito');
+
+    await comoDueno();
+    const [m] = await q(`SELECT m.monto, m.descripcion, k.codigo FROM contabilidad.movimientos m JOIN contabilidad.categorias k ON k.id_categoria = m.id_categoria
+                          WHERE m.origen = 'DONACION' AND m.id_origen = $1`, [anonima.id]);
+    assert.equal(Number(m.monto), 150.5);
+    assert.equal(m.codigo, 'DONACIONES');
+    assert.equal(m.descripcion, 'Donación anónima');
+    assert.equal((await q(`SELECT id_parroquia FROM contabilidad.movimientos WHERE origen = 'DONACION'`))[0].id_parroquia, lugar);
+
+    await comoApp(admin, null);
+    const [{ a }] = await q('SELECT empresa.f_donaciones_admin() a');
+    assert.equal(a.donaciones.length, 2);
+    assert.equal(Number(a.confirmado), 150.5);
+    assert.equal(a.pendientes, 0);
+    await comoApp(parroco, null);
+    assert.equal((await q('SELECT empresa.f_donaciones_admin() a'))[0].a, null, 'sólo la empresa ve las donaciones');
   });
 });
 
@@ -6938,7 +7029,7 @@ describe('directorio de parroquias', () => {
     };
     assert.ok((await nombres('senora copacabana dir')).includes('Parroquia Nuestra Señora de Copacabana Dir'), 'busca sin acentos');
     await comoDueno();
-    assert.ok(!(await nombres('')).some((x) => x === 'Contabilidad de la empresa'), 'el lugar de la empresa no aparece');
+    assert.ok(!(await nombres('')).some((x) => x === 'Contabilidad del Párroco Control'), 'el lugar de la empresa no aparece');
     await comoApp(parroco, p);
     const r = await llamar('web.p_directorio', { en_directorio: false });
     assert.equal(r.correcto, true, r.notificacion);
