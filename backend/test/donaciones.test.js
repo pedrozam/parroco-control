@@ -146,4 +146,13 @@ describe('donaciones al proyecto por HTTP', () => {
     assert.equal(x.bytes.subarray(0, 2).toString(), 'PK', 'es un .xlsx');
     assert.equal((await pedir('/estadisticas/excel', { cookie: s, metodo: 'POST', json: { hojas: [] } })).estado, 400);
   });
+
+  it('el portal trae el resumen de Qué es Párroco Control y sus redes; la página completa, las secciones', async () => {
+    const portal = await pedir('/publico/portal');
+    assert.equal(portal.estado, 200);
+    assert.ok(portal.datos.quienes.resumen.length > 20);
+    assert.ok(Array.isArray(portal.datos.redes));
+    const q = await pedir('/publico/quienes-somos');
+    assert.ok(q.datos.secciones.length >= 1 && q.datos.canones.length >= 1);
+  });
 });

@@ -6774,6 +6774,70 @@ describe('inicio por perfil y estadísticas', () => {
   });
 });
 
+describe('portal: qué es Párroco Control, redes y publicaciones de la parroquia', () => {
+  let admin, p, parroco;
+  const red = async (codigo) => (await q(`SELECT h.id_clasificador id FROM parametricas.par_clasificador h JOIN parametricas.par_clasificador g ON g.id_clasificador = h.id_padre
+                                          WHERE g.codigo = 'RED_SOCIAL' AND h.codigo = $1`, [codigo]))[0].id;
+  const hoyMas = (d) => { const f = new Date(); f.setDate(f.getDate() + d); return f.toLocaleDateString('en-CA'); };
+
+  beforeEach(async () => {
+    admin = await usuario('admin.portal@prueba.bo', 'SUPERADMIN');
+    p = await crearParroquia(admin, 'Parroquia con Redes', 'parroco.redes@prueba.bo');
+    parroco = await idPorCorreo('parroco.redes@prueba.bo');
+  });
+
+  it('la empresa edita el texto y sus redes; el portal las muestra', async () => {
+    await comoApp(admin, null);
+    const [{ d }] = await q('SELECT empresa.f_portal_admin() d');
+    assert.match(d.quienes.secciones.map((s) => s.texto).join(' '), /can\. 535/);
+    assert.ok(d.quienes.canones.length >= 15);
+    const fb = await red('FACEBOOK');
+    assert.match((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_REDES', redes: [{ tipo: fb, cuenta: 'Párroco Control', url: 'https://instagram.com/x' }] })).notificacion, /facebook\.com/);
+    assert.match((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_REDES', redes: [{ tipo: fb, cuenta: '', url: 'https://facebook.com/parrococontrol' }] })).notificacion, /nombre/);
+    assert.equal((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_REDES', redes: [{ tipo: fb, cuenta: 'Párroco Control', url: 'https://www.facebook.com/parrococontrol' }] })).correcto, true);
+    const nuevo = { ...d.quienes, resumen: 'Un resumen nuevo para el portal de Párroco Control.' };
+    assert.equal((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_QUIENES_SOMOS', quienes: nuevo })).correcto, true);
+    assert.match((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_QUIENES_SOMOS', quienes: { ...nuevo, secciones: [] } })).notificacion, /secciones/);
+    await comoDueno();
+    await c.query('SET LOCAL ROLE pc_app');
+    const [{ r, s }] = await q('SELECT empresa.f_redes_empresa() r, empresa.f_quienes_somos() s');
+    assert.deepEqual(r.map((x) => [x.codigo, x.cuenta]), [['FACEBOOK', 'Párroco Control']]);
+    assert.equal(s.resumen, nuevo.resumen);
+    await comoApp(parroco, p);
+    assert.equal((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_REDES', redes: [] })).correcto, false, 'sólo la empresa');
+  });
+
+  it('publicaciones de la parroquia: fechas, red y vigencia en la portada', async () => {
+    await comoDueno();
+    // El plan de prueba puede no traer la página web: se la habilita.
+    await q(`UPDATE empresa.suscripciones SET modulos = array_append(modulos, (SELECT id_portal_modulo FROM empresa.portal_modulos WHERE codigo = 'WEB'))
+              WHERE id_suscripcion = (SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1)`, [p]);
+    await comoApp(parroco, p);
+    const yt = await red('YOUTUBE');
+    const base = { transaccion: 'CREAR_PUBLICACION', tipo: yt, titulo: 'Misa dominical', texto: 'En vivo a las 10:00', url: 'https://www.youtube.com/live/abc', desde: hoyMas(0) };
+    assert.match((await llamar('web.p_gestion_publicacion', { ...base, desde: hoyMas(-1) })).notificacion, /pasada/);
+    assert.match((await llamar('web.p_gestion_publicacion', { ...base, hasta: hoyMas(-1) })).notificacion, /anterior|pasó/);
+    assert.match((await llamar('web.p_gestion_publicacion', { ...base, url: 'https://facebook.com/x' })).notificacion, /youtube\.com/);
+    const hoy = await llamar('web.p_gestion_publicacion', base);
+    assert.equal(hoy.correcto, true, hoy.notificacion);
+    assert.equal((await llamar('web.p_gestion_publicacion', { ...base, titulo: 'Retiro', desde: hoyMas(5), hasta: hoyMas(6) })).correcto, true);
+
+    await comoDueno();
+    const [{ slug }] = await q('SELECT slug FROM web.paginas WHERE id_parroquia = $1', [p]);
+    await c.query('SET LOCAL ROLE pc_app');
+    const [{ w }] = await q('SELECT web.f_pagina_publica($1) w', [slug]);
+    assert.deepEqual(w.publicaciones.map((x) => [x.codigo, x.titulo]), [['YOUTUBE', 'Misa dominical']], 'la futura todavía no se muestra');
+
+    await comoApp(parroco, p);
+    const [{ a }] = await q('SELECT web.f_pagina() a');
+    assert.equal(a.publicaciones.length, 2);
+    assert.equal((await llamar('web.p_gestion_publicacion', { transaccion: 'RETIRAR_PUBLICACION', id: hoy.datoadicional })).correcto, true);
+    await comoDueno();
+    await c.query('SET LOCAL ROLE pc_app');
+    assert.equal((await q('SELECT web.f_pagina_publica($1) w', [slug]))[0].w.publicaciones.length, 0);
+  });
+});
+
 describe('donaciones al proyecto', () => {
   let admin, parroco, cuenta, lugar;
   const huella = (n) => n.toString(16).padStart(64, '0');

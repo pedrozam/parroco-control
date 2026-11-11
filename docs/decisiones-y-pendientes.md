@@ -884,3 +884,11 @@ figuraba en el sitio) y "Personal".
 - Vicario y diácono: su agenda (sólo lo asignado) y sus misas y sacramentos.
 - El aviso de la suscripción (párroco titular y contador) dice la fecha desde la que la parroquia sólo podrá consultar.
 - Estadísticas (como en el SINNA, con Chart.js): la empresa genera suscripciones, solicitudes, ingresos, tickets y transcripciones; el párroco, los reportes de sus módulos (sacramentos, misas, intenciones, catequesis, cobros, contabilidad, feligreses). Cada gráfica cuenta o suma por una variable, con filtros; se descarga como imagen y todo junto en Excel. Rango de fechas: hasta hoy como máximo.
+
+## Qué es Párroco Control, redes sociales y publicaciones (2026-11-11)
+
+- "Qué es Párroco Control": resumen en el portal con «Conocer más», y página propia (/quienes-somos) con secciones, la tabla «Del canon al sistema» y las fuentes. El contenido inicial se redactó del trabajo de grado (cap. I y 3.1); la empresa lo edita en Sistema > Portal.
+- Redes de la empresa (Sistema > Portal): logo de la red, nombre de la cuenta y enlace en otra pestaña. El pie del portal las muestra sólo si hay alguna configurada.
+- Logos: simple-icons (dominio público). Redes: Facebook, Instagram, YouTube, TikTok, WhatsApp, X, Telegram, Threads, Spotify y «Otro sitio web». LinkedIn no está porque la marca pidió retirarla de la librería.
+- Parroquias: sus redes llevan el nombre de la cuenta y se muestran en la portada con su logo. Publicaciones de redes (módulo de página web, perfil con avisos): tarjeta con el logo de la red, título, texto breve, foto opcional (JPG o PNG de hasta 2 MB) y enlace; no se incrusta código de las redes.
+- Vigencia de una publicación: desde hoy o una fecha futura; la fecha de fin es opcional (sin fin, queda hasta que se retire) y, si se indica, igual o posterior al inicio. Hasta 30 vigentes por parroquia.

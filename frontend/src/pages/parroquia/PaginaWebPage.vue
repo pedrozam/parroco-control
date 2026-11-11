@@ -55,7 +55,8 @@
             <PcBoton v-if="puedeEditar" variante="secundario" icono="edit" @click="abrir('contacto')">Editar</PcBoton>
           </div>
           <ul v-if="datos.redes.length" class="space-y-1 text-sm">
-            <li v-for="r in datos.redes" :key="r.tipo" class="break-all"><span class="text-suave">{{ nombreRed(r.tipo) }}:</span> {{ r.url }}</li>
+            <li v-for="r in datos.redes" :key="r.tipo" class="flex items-center gap-2 break-all"><PcRedIcono :codigo="codigoRed(r.tipo)" :tamano="18" color />
+              <span><span class="text-suave">{{ r.cuenta || nombreRed(r.tipo) }}:</span> {{ r.url }}</span></li>
           </ul>
           <p v-else class="text-sm text-suave">Sin redes sociales</p>
           <h3 class="mt-4 mb-1 text-sm font-semibold">Horario de oficina</h3>
@@ -90,6 +91,9 @@
         </section>
       </template>
     </div>
+
+    <!-- ---------------------------------------------------------------- publicaciones de redes -->
+    <PcPublicacionesRedes v-else-if="ver === 'publicaciones'" :publicaciones="datos.publicaciones ?? []" :nueva="datos.nueva_publicacion ?? []" :tipos-red="datos.tipos_red" @cambio="cargar" />
 
     <!-- ---------------------------------------------------------------- avisos -->
     <div v-else-if="ver === 'avisos'">
@@ -165,12 +169,13 @@
     <form id="form-contacto" class="space-y-5" @submit.prevent="guardar('contacto')">
       <fieldset class="space-y-3">
         <legend class="text-sm font-semibold">Redes sociales</legend>
-        <div v-for="(r, i) in form.redes" :key="`r${i}`" class="grid items-start gap-2 sm:grid-cols-[12rem_1fr_auto]">
+        <div v-for="(r, i) in form.redes" :key="`r${i}`" class="grid items-start gap-2 sm:grid-cols-[11rem_12rem_1fr_auto]">
           <PcSelect v-model="r.tipo" etiqueta="Red" :opciones="datos.tipos_red" :buscable="false" requerido />
+          <PcInput v-model="r.cuenta" etiqueta="Nombre de la cuenta" ayuda="Como aparece en la red" />
           <PcInput v-model="r.url" etiqueta="Dirección" tipo="url" :ayuda="ayudaRed(r.tipo)" patron="^https://\S+$" mensaje-patron="Debe empezar con https://" requerido />
           <button type="button" class="mt-7 flex size-11 items-center justify-center rounded-xl text-suave hover:bg-hover hover:text-peligro" aria-label="Quitar la red" @click="form.redes.splice(i, 1)"><PcIcono nombre="delete" /></button>
         </div>
-        <PcBoton v-if="form.redes.length < datos.tipos_red.length" variante="secundario" icono="add" @click="form.redes.push({ tipo: null, url: 'https://' })">Agregar red</PcBoton>
+        <PcBoton v-if="form.redes.length < datos.tipos_red.length" variante="secundario" icono="add" @click="form.redes.push({ tipo: null, url: 'https://', cuenta: '' })">Agregar red</PcBoton>
       </fieldset>
       <fieldset class="space-y-3">
         <legend class="text-sm font-semibold">Horario de oficina</legend>
@@ -295,6 +300,7 @@ const pestanas = computed(() => {
   const p = datos.value.puede_gestionar ? [{ id: 'pagina', nombre: 'Página' }] : [];
   if (datos.value.puede_avisos) {
     p.push({ id: 'avisos', nombre: 'Avisos' });
+    if (datos.value.modulo) p.push({ id: 'publicaciones', nombre: 'Publicaciones de redes' });
     p.push({ id: 'solicitudes', nombre: 'Solicitudes', contador: datos.value.solicitudes.filter((s) => s.estado === 'NUEVA').length });
   }
   return p;
@@ -305,6 +311,7 @@ const paletaActual = computed(() => datos.value?.paletas.find((p) => p.id === da
 const cuentasElegidas = computed(() => (datos.value?.donaciones ?? []).map((id) => datos.value.cuentas.find((c) => c.id === id)).filter(Boolean));
 const opcionesCuentas = computed(() => (datos.value?.cuentas ?? []).map((c) => ({ ...c, descripcion: c.tiene_qr ? c.descripcion : `${c.descripcion} · sin QR`, inactivo: !c.tiene_qr })));
 const nombreRed = (t) => datos.value?.tipos_red.find((x) => x.id === t)?.nombre ?? '';
+const codigoRed = (t) => datos.value?.tipos_red.find((x) => x.id === t)?.codigo ?? null;
 const ayudaRed = (t) => { const d = datos.value?.tipos_red.find((x) => x.id === t)?.atributos?.dominio; return d ? `Una dirección de ${d}` : 'Empieza con https://'; };
 const nombreDia = (id) => dias.value.find((d) => d.id === id)?.nombre ?? '';
 const rangoValido = computed(() => /^\d{1,3}$/.test(String(form.sol_dias_min)) && /^\d{1,3}$/.test(String(form.sol_dias_max)) && Number(form.sol_dias_max) > Number(form.sol_dias_min));

@@ -33,7 +33,7 @@ const LIMITE_CV = '5mb';
 const PDF = Buffer.from('%PDF-');
 
 rutas.get('/portal', async (_req, res) => {
-  const [plan, servicios, modulos, configuracion, paises, colaboradores, grupos] = await Promise.all([
+  const [plan, servicios, modulos, configuracion, paises, colaboradores, grupos, portal] = await Promise.all([
     pool.query('SELECT empresa.f_portal_plan() AS datos'),
     pool.query('SELECT empresa.f_portal_servicios() AS datos'),
     pool.query('SELECT id, titulo, descripcion, imagen, estado, incluido_base, precio_mensual, funciones FROM empresa.f_portal_modulos()'),
@@ -41,6 +41,7 @@ rutas.get('/portal', async (_req, res) => {
     pool.query('SELECT * FROM empresa.f_portal_paises()'),
     pool.query('SELECT empresa.f_portal_colaboradores() AS datos'),
     pool.query('SELECT empresa.f_portal_grupos() AS datos'),
+    pool.query('SELECT empresa.f_quienes_somos() AS q, empresa.f_redes_empresa() AS r'),
   ]);
   res.set('Cache-Control', 'public, max-age=300');
   res.json({
@@ -51,7 +52,16 @@ rutas.get('/portal', async (_req, res) => {
     paises: paises.rows,
     colaboradores: colaboradores.rows[0].datos,
     grupos: grupos.rows[0].datos,
+    quienes: { titulo: portal.rows[0].q?.titulo, resumen: portal.rows[0].q?.resumen },
+    redes: portal.rows[0].r,
   });
+});
+
+// Qué es Párroco Control: el texto que la empresa edita en Sistema > Portal, con sus redes.
+rutas.get('/quienes-somos', async (_req, res) => {
+  const { rows } = await pool.query('SELECT empresa.f_quienes_somos() AS q, empresa.f_redes_empresa() AS r');
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ ...rows[0].q, redes: rows[0].r });
 });
 
 rutas.get('/privacidad', async (_req, res) => {
@@ -86,6 +96,14 @@ rutas.get('/p/:slug/qr/:id', async (req, res) => {
 });
 
 const limiteSacramento = limite(5, 'Recibimos varias solicitudes desde esta conexión. Intente más tarde.');
+// Foto de una publicación de redes que se está mostrando en la portada.
+rutas.get('/p/:slug/publicaciones/:id/foto', async (req, res) => {
+  const { rows } = await pool.query('SELECT * FROM web.f_foto_publicacion($1, $2)', [slug(req.params.slug), Number(req.params.id) || 0]);
+  if (!rows[0]) throw new ErrorApi(404, 'No encontramos la foto');
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.type(rows[0].tipo).send(await leerArchivo(['web', 'publicaciones'], rows[0].archivo));
+});
+
 rutas.post('/p/:slug/solicitud', limiteSacramento, async (req, res) => {
   if (req.body?.sitio_web) return res.json({ mensaje: 'Recibimos su solicitud. La parroquia se comunicará con usted.' });
   // El nombre se cifra con la clave de la parroquia: la clave maestra se fija sólo para esta transacción.

@@ -69,6 +69,16 @@ rutas.post('/soporte/consultas', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_consulta_soporte', req.body)));
 });
 
+// ---------------------------------------------------------------- portal: qué es Párroco Control y redes
+rutas.get('/portal', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_portal_admin() AS d'));
+  res.json(f.d);
+});
+
+rutas.post('/portal', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_portal', req.body)));
+});
+
 // ---------------------------------------------------------------- donaciones al proyecto
 rutas.get('/donaciones', async (req, res) => {
   const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_donaciones_admin() AS d'));

@@ -5,6 +5,7 @@
         <a href="#inicio" class="mr-auto" aria-label="Párroco Control, inicio"><PcLogo /></a>
         <nav class="hidden items-center gap-1 md:flex" aria-label="Secciones">
           <a v-for="s in secciones" :key="s.id" :href="`#${s.id}`" class="rounded-lg px-3 py-2 text-sm font-medium text-suave transition hover:text-texto">{{ s.nombre }}</a>
+          <RouterLink to="/quienes-somos" class="rounded-lg px-3 py-2 text-sm font-medium text-suave transition hover:text-texto">Quiénes somos</RouterLink>
           <RouterLink to="/parroquias" class="rounded-lg px-3 py-2 text-sm font-medium text-suave transition hover:text-texto">Buscar parroquia</RouterLink>
         </nav>
         <PcThemeToggle />
@@ -38,6 +39,19 @@
               <p class="mt-1 text-sm text-pretty text-suave">{{ b.texto }}</p>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section v-if="portal?.quienes?.resumen" id="que-es" class="mx-auto max-w-6xl scroll-mt-20 px-4 pt-16 sm:px-6 sm:pt-20" aria-labelledby="t-que-es">
+        <div class="grid gap-6 rounded-3xl border border-borde bg-superficie p-6 sm:p-8 md:grid-cols-[1fr_auto] md:items-center">
+          <div>
+            <p class="text-sm font-semibold tracking-wide text-acento uppercase">Quiénes somos</p>
+            <h2 id="t-que-es" class="mt-1 text-3xl font-semibold">{{ portal.quienes.titulo }}</h2>
+            <p class="mt-3 max-w-3xl text-pretty text-suave">{{ portal.quienes.resumen }}</p>
+          </div>
+          <RouterLink to="/quienes-somos" class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-acento px-5 font-semibold text-sobre-acento transition hover:bg-acento-fuerte">
+            Conocer más<PcIcono nombre="arrow_forward" :tamano="20" />
+          </RouterLink>
         </div>
       </section>
 
@@ -289,6 +303,7 @@
         <button v-for="s in secciones" :key="s.id" type="button" :class="mosaico" @click="irA(s.id)">
           <PcIcono :nombre="s.icono" :tamano="28" class="text-acento" />{{ s.nombre }}
         </button>
+        <RouterLink to="/quienes-somos" :class="mosaico"><PcIcono nombre="info" :tamano="28" class="text-acento" />Quiénes somos</RouterLink>
         <RouterLink to="/parroquias" :class="mosaico"><PcIcono nombre="search" :tamano="28" class="text-acento" />Buscar parroquia</RouterLink>
         <RouterLink to="/centro-de-ayuda" :class="mosaico"><PcIcono nombre="help" :tamano="28" class="text-acento" />Centro de ayuda</RouterLink>
         <RouterLink :to="sesion.usuario ? '/inicio' : '/login'" :class="mosaico"><PcIcono nombre="login" :tamano="28" class="text-acento" />{{ sesion.usuario ? 'Ir al sistema' : 'Ingresar' }}</RouterLink>
@@ -301,9 +316,14 @@
           <PcLogo />
           <p class="mt-2">© {{ anio }} PyM Systems. La Paz, Bolivia.</p>
           <div class="flex flex-wrap gap-x-4">
+            <RouterLink to="/quienes-somos" class="mt-1 inline-flex min-h-11 items-center font-medium text-acento underline-offset-2 hover:underline">Qué es Párroco Control</RouterLink>
             <RouterLink to="/parroquias" class="mt-1 inline-flex min-h-11 items-center font-medium text-acento underline-offset-2 hover:underline">Parroquias</RouterLink>
             <RouterLink to="/centro-de-ayuda" class="mt-1 inline-flex min-h-11 items-center font-medium text-acento underline-offset-2 hover:underline">Centro de ayuda</RouterLink>
             <RouterLink to="/privacidad" class="mt-1 inline-flex min-h-11 items-center font-medium text-acento underline-offset-2 hover:underline">Política de privacidad</RouterLink>
+          </div>
+          <div v-if="portal?.redes?.length" class="mt-3">
+            <p class="mb-2 font-medium text-texto">Síguenos</p>
+            <PcRedesSociales :redes="portal.redes" titulo="Redes sociales de Párroco Control" />
           </div>
         </div>
         <button type="button" class="flex items-center gap-3 rounded-xl p-2 text-left transition hover:bg-hover" @click="proyecto = true">

@@ -26,6 +26,25 @@
             <a v-if="p.donaciones.length" href="#donar" class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde px-4 text-sm font-semibold transition hover:bg-hover">
               <PcIcono nombre="volunteer_activism" :tamano="18" />Donar</a>
           </div>
+          <PcRedesSociales v-if="p.redes.length" class="mt-5" :redes="p.redes" :titulo="`Redes sociales de ${p.nombre}`" />
+        </section>
+
+        <section v-if="p.publicaciones?.length" class="mb-10" aria-labelledby="t-publicaciones">
+          <h2 id="t-publicaciones" class="mb-4 font-titulo text-2xl font-semibold">En nuestras redes</h2>
+          <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <li v-for="u in p.publicaciones" :key="u.id">
+              <a :href="u.url" target="_blank" rel="noopener noreferrer" :aria-label="`${u.titulo}, en ${u.red} (se abre en otra pestaña)`"
+                 class="group flex h-full flex-col overflow-hidden rounded-2xl border border-borde bg-superficie transition hover:border-acento">
+                <img v-if="u.foto" :src="`/api/publico/p/${encodeURIComponent(route.params.slug)}/publicaciones/${u.id}/foto`" alt="" loading="lazy" class="aspect-video w-full object-cover" />
+                <span class="flex flex-1 flex-col p-4">
+                  <span class="flex items-center gap-2 text-sm font-medium text-suave"><PcRedIcono :codigo="u.codigo" :tamano="22" color />{{ u.red }}</span>
+                  <span class="mt-2 font-semibold group-hover:text-acento">{{ u.titulo }}</span>
+                  <span v-if="u.texto" class="mt-1 text-sm whitespace-pre-line text-suave">{{ u.texto }}</span>
+                  <span class="mt-auto inline-flex items-center gap-1 pt-3 text-sm font-semibold text-acento">Ver en {{ u.red }}<PcIcono nombre="open_in_new" :tamano="16" /></span>
+                </span>
+              </a>
+            </li>
+          </ul>
         </section>
 
         <a v-if="p.peregrinaciones?.length" href="#peregrinaciones" class="mb-10 flex items-center gap-3 rounded-2xl border border-acento/40 bg-acento/5 p-4 text-sm transition hover:border-acento">
@@ -85,7 +104,7 @@
             <div v-if="p.redes.length" class="mt-5 flex flex-wrap gap-2">
               <a v-for="r in p.redes" :key="r.codigo" :href="r.url" target="_blank" rel="noopener noreferrer"
                  class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde px-3 text-sm font-medium transition hover:bg-hover">
-                <PcIcono :nombre="ICONOS_RED[r.codigo] ?? 'link'" :tamano="18" />{{ r.nombre }}</a>
+                <PcRedIcono :codigo="r.codigo" :tamano="18" color />{{ r.cuenta || r.nombre }}</a>
             </div>
           </section>
         </div>
@@ -227,7 +246,6 @@ import { api } from '@/services/api';
 import { useTema } from '@/composables/useTema';
 import { useToasts } from '@/stores/toasts';
 
-const ICONOS_RED = { FACEBOOK: 'thumb_up', INSTAGRAM: 'photo_camera', YOUTUBE: 'smart_display', TIKTOK: 'music_note', WHATSAPP: 'chat', SITIO: 'language' };
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const VACIO = { nombre: '', telefono: '', correo: '', sacramento: null, fecha_deseada: '', mensaje: '', sitio_web: '' };
 
