@@ -186,6 +186,12 @@ rutasEmpresa.get('/cuentas', async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM empresa.f_listar_cuentas_cobro()')) });
 });
 
+// Cuentas de banco de la Contabilidad del Párroco Control, para elegir la que cobra.
+rutasEmpresa.get('/cuentas/contables', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_cuentas_banco_empresa() AS d'));
+  res.json({ datos: f.d ?? [] });
+});
+
 rutasEmpresa.post('/cuentas', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_cuenta_cobro', req.body)));
 });

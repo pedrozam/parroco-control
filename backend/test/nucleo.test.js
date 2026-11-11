@@ -51,6 +51,17 @@ const crearParroquia = async (admin, nombre, correo) => {
   return r.datoadicional;
 };
 
+// Cuenta de cobro de la empresa: primero la cuenta de banco en su contabilidad y, en el contexto que indica "volver",
+// la cuenta de cobro que la elige.
+const cuentaCobro = async (numero, volver, banco = 'Banco Unión') => {
+  await comoDueno();
+  const [{ id }] = await q(`INSERT INTO contabilidad.cuentas (id_parroquia, tipo, nombre, banco, numero, saldo_inicial, fecha_saldo, estado, transaccion)
+    VALUES (parroquia.f_lugar_empresa(), parametricas.f_clasificador_id('TIPO_CUENTA', 'BANCO'), $1, $2, $3, 0, date_trunc('month', current_date), 'ACTIVA', 'CREAR_CUENTA')
+    RETURNING id_cuenta AS id`, [`${banco} ${numero}`, banco, numero]);
+  await volver();
+  return llamar('empresa.p_gestion_cuenta_cobro', { transaccion: 'CREAR_CUENTA_COBRO', id_cuenta_contable: id, titular: 'Párroco Control' });
+};
+
 const idPorCorreo = async (correo) => {
   await comoDueno();
   return (await q('SELECT id_usuario FROM workflow.wf_usuario WHERE correo = $1', [correo]))[0].id_usuario;
@@ -242,7 +253,7 @@ describe('cobro de la suscripción', () => {
     parroco = await idPorCorreo('cobro@prueba.bo');
     susc = (await q('SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1', [p]))[0].id_suscripcion;
     await enEmpresa();
-    cuenta = (await llamar('empresa.p_gestion_cuenta_cobro', { transaccion: 'CREAR_CUENTA_COBRO', banco: 'Banco Unión', titular: 'Párroco Control', numero: '1-234567' })).datoadicional;
+    cuenta = (await cuentaCobro('1-234567', () => enEmpresa())).datoadicional;
   });
 
   it('sin contrato firmado no se paga; el contrato lleva los datos de la suscripción', async () => {
@@ -5939,7 +5950,7 @@ describe('cobro de servicios extra', () => {
     susc = (await q('SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1', [p]))[0].id_suscripcion;
     bautismo = (await q(`SELECT id FROM parametricas.f_clasificador('TIPO_SACRAMENTO') WHERE codigo = 'BAUTISMO'`))[0].id;
     await comoApp(admin, null);
-    cuenta = (await llamar('empresa.p_gestion_cuenta_cobro', { transaccion: 'CREAR_CUENTA_COBRO', banco: 'Banco Unión', titular: 'Párroco Control', numero: '1-234567' })).datoadicional;
+    cuenta = (await cuentaCobro('1-234567', () => comoApp(admin, null))).datoadicional;
     operador = (await llamar('empresa.p_gestion_operador', { transaccion: 'CREAR_OPERADOR', correo: 'op.extra@prueba.bo', nombres: 'Olga', apellidos: 'Ticona', password_hash: 'x' })).datoadicional;
     await comoDueno();
     const [{ id }] = await q('SELECT id_version id FROM empresa.contrato_versiones WHERE version = 1');
@@ -6590,7 +6601,7 @@ describe('contabilidad de la empresa', () => {
     await asignar(admin, 'CONTABILIDAD_EMPRESA', lugar);
     susc = (await q('SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1', [p]))[0].id_suscripcion;
     await comoApp(admin, null);
-    cobro = (await llamar('empresa.p_gestion_cuenta_cobro', { transaccion: 'CREAR_CUENTA_COBRO', banco: 'Banco Unión', titular: 'Párroco Control', numero: '1-999888' })).datoadicional;
+    cobro = (await cuentaCobro('1-999888', () => comoApp(admin, null))).datoadicional;
     await comoDueno();
     [{ id_colaborador: comercializador }] = await q(`INSERT INTO empresa.colaboradores (tipo, nombres, apellidos, correo, celular, estado, transaccion)
       VALUES ((SELECT h.id_clasificador FROM parametricas.par_clasificador h JOIN parametricas.par_clasificador g ON g.id_clasificador = h.id_padre WHERE g.codigo = 'TIPO_COLABORADOR' AND h.codigo = 'COMERCIALIZADOR'),
@@ -6683,6 +6694,47 @@ describe('contabilidad de la empresa', () => {
     assert.equal(s.meses.length, 12);
     assert.equal(Number(s.costo_fijo_mensual), 120);
     assert.ok(Number(s.meses.at(-1).gastos) >= 125.5);
+  });
+});
+
+describe('cuentas de cobro elegidas de la contabilidad de la empresa', () => {
+  let admin;
+  const enEmpresa = () => comoApp(admin, null);
+  const contable = async (numero, nombre = 'Cuenta BNB') => {
+    await comoDueno();
+    const [{ id }] = await q(`INSERT INTO contabilidad.cuentas (id_parroquia, tipo, nombre, banco, numero, saldo_inicial, fecha_saldo, estado, transaccion)
+      VALUES (parroquia.f_lugar_empresa(), parametricas.f_clasificador_id('TIPO_CUENTA', 'BANCO'), $1, 'BNB', $2, 0, date_trunc('month', current_date), 'ACTIVA', 'CREAR_CUENTA') RETURNING id_cuenta AS id`, [nombre, numero]);
+    await enEmpresa();
+    return id;
+  };
+  const crear = (id, titular = 'Párroco Control') => llamar('empresa.p_gestion_cuenta_cobro', { transaccion: 'CREAR_CUENTA_COBRO', id_cuenta_contable: id, titular });
+
+  beforeEach(async () => { admin = await usuario('admin.cobro@prueba.bo', 'SUPERADMIN'); });
+
+  it('se elige una cuenta de banco con número, una sola vez, y sigue los cambios de la contabilidad', async () => {
+    await enEmpresa();
+    assert.match((await llamar('empresa.p_gestion_cuenta_cobro', { transaccion: 'CREAR_CUENTA_COBRO', banco: 'BNB', numero: '1-222333', titular: 'Párroco Control' })).notificacion, /Elija la cuenta/);
+    assert.match((await crear(await contable(null, 'Sin número'))).notificacion, /número válido/);
+    const id = await contable('1-222333');
+    const [{ d }] = await q('SELECT empresa.f_cuentas_banco_empresa() d');
+    assert.ok(d.some((x) => x.id === id && !x.id_cuenta_cobro), 'aparece para elegir');
+    const r = await crear(id);
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.match((await crear(id)).notificacion, /ya se usa/);
+    let [k] = await q('SELECT banco, numero, estado FROM empresa.f_listar_cuentas_cobro() WHERE id = $1', [r.datoadicional]);
+    assert.deepEqual([k.banco, k.numero], ['BNB', '1-222333']);
+
+    await comoDueno();
+    await q(`UPDATE contabilidad.cuentas SET numero = '1-999000' WHERE id_cuenta = $1`, [id]);
+    await enEmpresa();
+    [k] = await q('SELECT numero, estado FROM empresa.f_listar_cuentas_cobro() WHERE id = $1', [r.datoadicional]);
+    assert.equal(k.numero, '1-999000', 'el número cambia también para cobrar');
+    await comoDueno();
+    await q(`UPDATE contabilidad.cuentas SET estado = 'INACTIVA' WHERE id_cuenta = $1`, [id]);
+    await enEmpresa();
+    [k] = await q('SELECT estado FROM empresa.f_listar_cuentas_cobro() WHERE id = $1', [r.datoadicional]);
+    assert.equal(k.estado, 'INACTIVA', 'inhabilitada en contabilidad, deja de cobrar');
+    assert.match((await llamar('empresa.p_gestion_cuenta_cobro', { transaccion: 'HABILITAR_CUENTA_COBRO', id: r.datoadicional })).notificacion, /habilítela allá/);
   });
 });
 
@@ -6858,7 +6910,7 @@ describe('donaciones al proyecto', () => {
     await crearParroquia(admin, 'Parroquia Donante', 'parroco.donante@prueba.bo');
     parroco = await idPorCorreo('parroco.donante@prueba.bo');
     await comoApp(admin, null);
-    cuenta = (await llamar('empresa.p_gestion_cuenta_cobro', { transaccion: 'CREAR_CUENTA_COBRO', banco: 'Banco Unión', titular: 'Párroco Control', numero: '1-555444' })).datoadicional;
+    cuenta = (await cuentaCobro('1-555444', () => comoApp(admin, null))).datoadicional;
     await comoDueno();
     lugar = (await q('SELECT parroquia.f_lugar_empresa() l'))[0].l;
   });

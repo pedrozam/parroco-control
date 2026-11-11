@@ -40,12 +40,13 @@
     <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="font-titulo text-lg font-semibold">Cuentas para cobrar</h2>
-        <p class="text-sm text-suave">El párroco las ve al pagar, con su QR.</p>
+        <p class="text-sm text-suave">El párroco las ve al pagar, con su QR. Cada una es una cuenta de banco de la Contabilidad del Párroco Control.</p>
       </div>
       <PcBoton icono="add" @click="abrirCuenta(null)">Nueva cuenta</PcBoton>
     </div>
     <PcTable :columnas="columnasCuentas" :filas="cuentas" clave="id" icono-vacio="account_balance" texto-vacio="Agregue al menos una cuenta para que los párrocos puedan pagar">
-      <template #cuenta="{ fila }"><span class="font-medium">{{ fila.banco }}</span><span class="block text-suave">{{ fila.numero }} · {{ fila.titular }}</span></template>
+      <template #cuenta="{ fila }"><span class="font-medium">{{ fila.banco }}</span><span class="block text-suave">{{ fila.numero }} · {{ fila.titular }}</span>
+        <span v-if="fila.cuenta_contable" class="block text-xs text-suave">En contabilidad: {{ fila.cuenta_contable }}</span></template>
       <template #qr="{ fila }">{{ fila.tiene_qr ? 'Cargado' : 'Sin QR' }}</template>
       <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
       <template #acciones="{ fila }">
@@ -91,12 +92,14 @@
 
   <PcDialog v-model="dialogoCuenta" :titulo="formCuenta.id ? 'Editar cuenta' : 'Nueva cuenta'">
     <form id="form-cuenta-cobro" class="space-y-4" @submit.prevent="guardarCuenta">
-      <PcInput v-model="formCuenta.banco" etiqueta="Banco" requerido />
-      <PcInput v-model="formCuenta.titular" etiqueta="Titular de la cuenta" requerido />
-      <PcInput v-model="formCuenta.numero" etiqueta="Número de cuenta" patron="^[0-9][0-9 \-]{3,38}[0-9]$" mensaje-patron="Dígitos, espacios o guiones" requerido />
+      <PcSelect v-model="formCuenta.id_cuenta_contable" etiqueta="Cuenta de banco" :opciones="opcionesContables" :buscable="opcionesContables.length > 8" requerido
+                ayuda="Las cuentas de banco de la Contabilidad del Párroco Control" />
+      <p v-if="!opcionesContables.length" class="rounded-xl border border-alerta/40 bg-alerta/10 p-3 text-sm">
+        No hay cuentas de banco libres. Créela en la Contabilidad del Párroco Control › Cuentas (botón Contabilidad de la barra), con el banco y el número.</p>
+      <PcInput v-model="formCuenta.titular" etiqueta="Titular de la cuenta" ayuda="El nombre que verá el párroco al pagar" requerido />
     </form>
     <template #pie>
-      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(formCuenta, { banco: '', titular: '', numero: '' })" />
+      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(formCuenta, { id_cuenta_contable: null, titular: '' })" />
       <PcBoton variante="secundario" @click="dialogoCuenta = false">Cancelar</PcBoton>
       <PcBoton tipo="submit" form="form-cuenta-cobro" :cargando="guardando">Guardar</PcBoton>
     </template>
@@ -104,7 +107,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { abrirArchivo, api, subirArchivo } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
@@ -135,7 +138,12 @@ const motivoPara = ref(null);
 const motivo = ref('');
 const pdfFactura = ref(null);
 const formFactura = reactive({ numero: '', cuf: '' });
-const formCuenta = reactive({ id: null, banco: '', titular: '', numero: '' });
+const formCuenta = reactive({ id: null, id_cuenta_contable: null, titular: '' });
+const contables = ref([]);
+// Las cuentas de banco que todavía no cobran, más la que ya tiene esta cuenta.
+const opcionesContables = computed(() => contables.value
+  .filter((c) => !c.id_cuenta_cobro || c.id_cuenta_cobro === formCuenta.id)
+  .map((c) => ({ id: c.id, nombre: c.nombre, descripcion: c.descripcion })));
 const entradaXml = ref(null);
 const entradaQr = ref(null);
 
@@ -193,8 +201,9 @@ const subirXml = (e) => ejecutarGuardado(async () => {
 });
 
 const abrirCuenta = (f) => {
-  Object.assign(formCuenta, f ? { id: f.id, banco: f.banco, titular: f.titular, numero: f.numero } : { id: null, banco: '', titular: '', numero: '' });
+  Object.assign(formCuenta, f ? { id: f.id, id_cuenta_contable: f.id_cuenta_contable, titular: f.titular } : { id: null, id_cuenta_contable: null, titular: '' });
   dialogoCuenta.value = true;
+  ejecutar(async () => { contables.value = (await api.get(`${BASE}/cuentas/contables`)).datos; });
 };
 const guardarCuenta = () => ejecutarGuardado(async () => {
   const { mensaje } = await api.post(`${BASE}/cuentas`, { ...formCuenta, transaccion: formCuenta.id ? 'EDITAR_CUENTA_COBRO' : 'CREAR_CUENTA_COBRO' });
