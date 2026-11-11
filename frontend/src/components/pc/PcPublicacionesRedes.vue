@@ -31,7 +31,7 @@
         <PcSelect v-model="form.tipo" etiqueta="Red social" :opciones="opcionesRed" :buscable="false" requerido />
         <PcInput v-model="form.titulo" etiqueta="Título" ayuda="Por ejemplo, Misa dominical en vivo" requerido />
         <PcTextarea v-model="form.texto" etiqueta="Texto breve (opcional)" :filas="3" :largo="500" />
-        <PcInput v-model="form.url" etiqueta="Enlace de la publicación" tipo="url" :ayuda="dominio ? `https://${dominio}/…` : 'https://…'" patron="^https://\S+$" mensaje-patron="Debe empezar con https://" requerido />
+        <PcInput v-model="form.url" etiqueta="Enlace de la publicación" tipo="url" :ayuda="ayudaDireccion(atributosRed)" patron="^https://\S+$" mensaje-patron="Debe empezar con https://" requerido />
         <div class="grid gap-4 sm:grid-cols-2">
           <PcFecha v-model="form.desde" etiqueta="Se muestra desde" :minimo="minimoDesde" requerido ayuda="Hoy o una fecha futura" />
           <PcFecha v-model="form.hasta" etiqueta="Se muestra hasta (opcional)" :minimo="form.desde && form.desde > hoy ? form.desde : hoy" ayuda="Vacío: hasta que la retire" />
@@ -54,6 +54,7 @@ import { computed, reactive, ref } from 'vue';
 import { abrirArchivo, api, subirArchivo } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
+import { ayudaDireccion, dominiosDe } from '@/utils/redes';
 
 const props = defineProps({
   publicaciones: { type: Array, default: () => [] },
@@ -70,8 +71,8 @@ const entradaFoto = ref(null);
 const conFoto = ref(null);
 
 const puedeCrear = computed(() => props.nueva.some((a) => a.transaccion === 'CREAR_PUBLICACION'));
-const opcionesRed = computed(() => props.tiposRed.filter((t) => t.codigo !== 'SITIO').map((t) => ({ id: t.id, nombre: t.nombre, descripcion: t.atributos?.dominio })));
-const dominio = computed(() => props.tiposRed.find((t) => t.id === form.tipo)?.atributos?.dominio ?? null);
+const opcionesRed = computed(() => props.tiposRed.filter((t) => t.codigo !== 'SITIO').map((t) => ({ id: t.id, nombre: t.nombre, descripcion: dominiosDe(t.atributos).join(' o ') })));
+const atributosRed = computed(() => props.tiposRed.find((t) => t.id === form.tipo)?.atributos ?? null);
 const minimoDesde = computed(() => (form.desdeAntes && form.desdeAntes < hoy ? form.desdeAntes : hoy));
 const dmy = (v) => String(v).slice(0, 10).split('-').reverse().join('/');
 const vigencia = (u) => (u.hasta ? `del ${dmy(u.desde)} al ${dmy(u.hasta)}` : `desde el ${dmy(u.desde)}`);

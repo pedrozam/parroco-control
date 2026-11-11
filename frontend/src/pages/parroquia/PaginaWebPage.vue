@@ -269,6 +269,7 @@ import { useRoute } from 'vue-router';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
+import { ayudaDireccion } from '@/utils/redes';
 
 const route = useRoute();
 const toasts = useToasts();
@@ -312,7 +313,7 @@ const cuentasElegidas = computed(() => (datos.value?.donaciones ?? []).map((id) 
 const opcionesCuentas = computed(() => (datos.value?.cuentas ?? []).map((c) => ({ ...c, descripcion: c.tiene_qr ? c.descripcion : `${c.descripcion} · sin QR`, inactivo: !c.tiene_qr })));
 const nombreRed = (t) => datos.value?.tipos_red.find((x) => x.id === t)?.nombre ?? '';
 const codigoRed = (t) => datos.value?.tipos_red.find((x) => x.id === t)?.codigo ?? null;
-const ayudaRed = (t) => { const d = datos.value?.tipos_red.find((x) => x.id === t)?.atributos?.dominio; return d ? `Una dirección de ${d}` : 'Empieza con https://'; };
+const ayudaRed = (t) => ayudaDireccion(datos.value?.tipos_red.find((x) => x.id === t)?.atributos);
 const nombreDia = (id) => dias.value.find((d) => d.id === id)?.nombre ?? '';
 const rangoValido = computed(() => /^\d{1,3}$/.test(String(form.sol_dias_min)) && /^\d{1,3}$/.test(String(form.sol_dias_max)) && Number(form.sol_dias_max) > Number(form.sol_dias_min));
 const minimoDesde = computed(() => (formAviso.desdeAntes && formAviso.desdeAntes < hoy ? formAviso.desdeAntes : hoy));

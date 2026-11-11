@@ -121,7 +121,7 @@
     <form id="form-portal-red" class="space-y-4" @submit.prevent="guardarRed">
       <PcSelect v-model="red.tipo" etiqueta="Red social" :opciones="opcionesRed" :buscable="false" requerido />
       <PcInput v-model="red.cuenta" etiqueta="Nombre de la cuenta" ayuda="Como aparece en la red, por ejemplo Párroco Control" requerido />
-      <PcInput v-model="red.url" etiqueta="Enlace de la cuenta" tipo="url" :ayuda="dominio ? `https://${dominio}/…` : 'https://…'" requerido />
+      <PcInput v-model="red.url" etiqueta="Enlace de la cuenta" tipo="url" :ayuda="ayudaDireccion(atributosRed)" requerido />
     </form>
     <template #pie>
       <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(red, { tipo: null, cuenta: '', url: 'https://' })" />
@@ -138,6 +138,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
+import { ayudaDireccion, dominiosDe } from '@/utils/redes';
 
 const PESTANAS = [{ id: 'quienes', nombre: 'Qué es Párroco Control' }, { id: 'redes', nombre: 'Redes sociales' }];
 const icono = 'flex size-10 items-center justify-center rounded-lg text-suave hover:bg-hover disabled:opacity-30';
@@ -154,10 +155,10 @@ const canon = reactive({ i: null, canon: '', exigencia: '', respuesta: '' });
 const red = reactive({ i: null, tipo: null, cuenta: '', url: 'https://' });
 
 const codigoDe = (tipo) => d.value?.tipos_red.find((t) => t.id === tipo)?.codigo;
-const dominio = computed(() => d.value?.tipos_red.find((t) => t.id === red.tipo)?.atributos?.dominio ?? null);
+const atributosRed = computed(() => d.value?.tipos_red.find((t) => t.id === red.tipo)?.atributos ?? null);
 const opcionesRed = computed(() => (d.value?.tipos_red ?? [])
   .filter((t) => t.id === red.tipo || !redes.value.some((r, i) => r.tipo === t.id && i !== red.i))
-  .map((t) => ({ id: t.id, nombre: t.nombre, descripcion: t.atributos?.dominio })));
+  .map((t) => ({ id: t.id, nombre: t.nombre, descripcion: dominiosDe(t.atributos).join(' o ') })));
 
 const copia = (x) => JSON.parse(JSON.stringify(x));
 const cargar = async () => {

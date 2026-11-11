@@ -6795,6 +6795,12 @@ describe('portal: qué es Párroco Control, redes y publicaciones de la parroqui
     assert.match((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_REDES', redes: [{ tipo: fb, cuenta: 'Párroco Control', url: 'https://instagram.com/x' }] })).notificacion, /facebook\.com/);
     assert.match((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_REDES', redes: [{ tipo: fb, cuenta: '', url: 'https://facebook.com/parrococontrol' }] })).notificacion, /nombre/);
     assert.equal((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_REDES', redes: [{ tipo: fb, cuenta: 'Párroco Control', url: 'https://www.facebook.com/parrococontrol' }] })).correcto, true);
+    // WhatsApp: el chat (wa.me) o un canal de información (whatsapp.com/channel/…); no un dominio que se le parezca.
+    const wa = await red('WHATSAPP');
+    const canal = { tipo: wa, cuenta: 'Canal de Párroco Control', url: 'https://whatsapp.com/channel/0029VbE204wAInPpZTbAyB1Y' };
+    assert.equal((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_REDES', redes: [canal, { tipo: fb, cuenta: 'Párroco Control', url: 'https://www.facebook.com/parrococontrol' }] })).correcto, true);
+    assert.match((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_REDES', redes: [{ ...canal, url: 'https://evilwhatsapp.com/x' }] })).notificacion, /wa\.me o whatsapp\.com/);
+    assert.equal((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_REDES', redes: [{ tipo: fb, cuenta: 'Párroco Control', url: 'https://www.facebook.com/parrococontrol' }] })).correcto, true);
     const nuevo = { ...d.quienes, resumen: 'Un resumen nuevo para el portal de Párroco Control.' };
     assert.equal((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_QUIENES_SOMOS', quienes: nuevo })).correcto, true);
     assert.match((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_QUIENES_SOMOS', quienes: { ...nuevo, secciones: [] } })).notificacion, /secciones/);
