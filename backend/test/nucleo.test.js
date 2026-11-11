@@ -6686,6 +6686,94 @@ describe('contabilidad de la empresa', () => {
   });
 });
 
+describe('inicio por perfil y estadísticas', () => {
+  let admin, soporte, p, parroco;
+  const tablero = async (u, lugar) => { await comoApp(u, lugar); return (await q('SELECT workflow.f_tablero() t'))[0].t; };
+  const conPerfil = async (correo, perfil) => { const u = await usuario(correo); await asignar(u, perfil, p); return u; };
+
+  beforeEach(async () => {
+    admin = await usuario('admin.tablero@prueba.bo', 'SUPERADMIN');
+    soporte = await usuario('soporte.tablero@prueba.bo', 'SOPORTE');
+    p = await crearParroquia(admin, 'Parroquia del Tablero', 'parroco.tablero@prueba.bo');
+    parroco = await idPorCorreo('parroco.tablero@prueba.bo');
+  });
+
+  it('cada perfil ve sus bloques y el principal decide el orden', async () => {
+    const e = await tablero(admin, null);
+    assert.equal(e.principal, 'SUPERADMIN');
+    assert.ok(e.bloques.empresa.kpi.lugares >= 1);
+    assert.equal(e.bloques.empresa.altas.length, 12);
+    assert.ok(e.bloques.soporte, 'el Superadministrador también atiende soporte');
+    const s = await tablero(soporte, null);
+    assert.equal(s.bloques.empresa, undefined, 'Soporte no ve los números del negocio');
+    assert.ok(s.bloques.soporte.semanas.length === 8);
+
+    const pa = await tablero(parroco, p);
+    assert.equal(pa.principal, 'PARROCO');
+    assert.ok(pa.bloques.agenda && pa.bloques.agenda.solo_mio === false);
+    assert.ok(pa.bloques.modulos && pa.bloques.atencion);
+    assert.equal(pa.bloques.caja, undefined);
+
+    const sec = await tablero(await conPerfil('secretaria.tablero@prueba.bo', 'SECRETARIA'), p);
+    assert.equal(sec.principal, 'SECRETARIA');
+    assert.ok(sec.bloques.atencion.acciones.includes('SACRAMENTO'));
+    assert.equal(sec.bloques.suscripcion, undefined, 'la secretaría no ve el aviso de la suscripción');
+
+    const vic = await tablero(await conPerfil('vicario.tablero@prueba.bo', 'VICARIO'), p);
+    assert.equal(vic.principal, 'VICARIO');
+    assert.equal(vic.bloques.agenda.solo_mio, true);
+    assert.deepEqual(Object.keys(vic.bloques.clero).sort(), ['misas_mes', 'por_registrar', 'sacramentos_proximos']);
+
+    const con = await tablero(await conPerfil('contador.tablero@prueba.bo', 'CONTADOR'), p);
+    assert.equal(con.principal, 'CONTADOR');
+    assert.equal(con.bloques.modulos, undefined);
+    if (con.bloques.contabilidad) assert.equal(con.bloques.contabilidad.meses.length, 6);
+
+    // Ambos perfiles: manda el de mayor responsabilidad.
+    const doble = await conPerfil('doble.tablero@prueba.bo', 'SECRETARIA');
+    await asignar(doble, 'CONTADOR', p);
+    assert.equal((await tablero(doble, p)).principal, 'CONTADOR');
+
+    // Cada bloque corre aunque el plan de la prueba no tenga el módulo.
+    await comoApp(parroco, p);
+    const [{ c, k, t, m }] = await q('SELECT parroquia.f_bloque_contabilidad() c, parroquia.f_bloque_caja() k, parroquia.f_bloque_talonarios() t, parroquia.f_bloque_modulos() m');
+    assert.equal(c.meses.length, 6);
+    assert.ok(Array.isArray(c.alertas) && Array.isArray(t));
+    assert.equal(k, null, 'sin caja propia');
+    assert.ok(m);
+  });
+
+  it('el aviso de la suscripción vencida dice hasta cuándo se puede registrar', async () => {
+    await comoDueno();
+    await q(`UPDATE empresa.suscripciones SET fecha_fin_gratis = current_date - 2, pagado_hasta = NULL WHERE id_suscripcion = (SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1)`, [p]);
+    const { suscripcion } = (await tablero(parroco, p)).bloques;
+    assert.equal(suscripcion.estado, 'EN_GRACIA');
+    assert.ok(suscripcion.gracia_hasta > suscripcion.vence);
+    assert.equal(suscripcion.titular, true);
+    const con = await conPerfil('contador.aviso@prueba.bo', 'CONTADOR');
+    assert.equal((await tablero(con, p)).bloques.suscripcion.titular, false, 'el contador lo ve, pero no es quien paga');
+  });
+
+  it('estadísticas: la empresa y el párroco generan las suyas, cada reporte funciona', async () => {
+    await comoApp(admin, null);
+    const deEmpresa = (await q('SELECT workflow.f_estadisticas_disponibles() d'))[0].d;
+    assert.deepEqual(deEmpresa, ['suscripciones', 'solicitudes', 'ingresos', 'tickets', 'transcripciones']);
+    for (const r of deEmpresa) assert.ok(Array.isArray((await q('SELECT workflow.f_estadistica($1, NULL, NULL) d', [r]))[0].d), r);
+    const [{ d: subs }] = await q(`SELECT workflow.f_estadistica('suscripciones', NULL, NULL) d`);
+    assert.ok(subs.some((x) => x.lugar === 'Parroquia del Tablero'));
+    assert.equal((await q(`SELECT workflow.f_estadistica('sacramentos', NULL, NULL) d`))[0].d, null, 'la empresa no ve sacramentos');
+
+    await comoApp(parroco, p);
+    const deParroquia = (await q('SELECT workflow.f_estadisticas_disponibles() d'))[0].d;
+    assert.ok(deParroquia.includes('sacramentos') && deParroquia.includes('cobros'), deParroquia.join(','));
+    assert.ok(!deParroquia.includes('suscripciones'));
+    for (const r of deParroquia) assert.ok(Array.isArray((await q('SELECT workflow.f_estadistica($1, $2, $3) d', [r, '2020-01-01', '2030-12-31']))[0].d), r);
+    const sec = await conPerfil('secretaria.estad@prueba.bo', 'SECRETARIA');
+    await comoApp(sec, p);
+    assert.deepEqual((await q('SELECT workflow.f_estadisticas_disponibles() d'))[0].d, [], 'sólo el párroco');
+  });
+});
+
 describe('donaciones al proyecto', () => {
   let admin, parroco, cuenta, lugar;
   const huella = (n) => n.toString(16).padStart(64, '0');

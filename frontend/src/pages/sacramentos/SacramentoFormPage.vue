@@ -263,7 +263,8 @@ const guardar = (accion, confirmada = false) => ejecutar(async () => {
     repetida.value = false;
     if (accion.transaccion === 'ANULAR_SACRAMENTO') cerrar();
     else if (String(id) === route.params.id) await cargarRegistro();
-    else router.replace(`/sacramentos/${id}`);
+    // Se queda donde se abrió: en Sacramentos o sobre el Inicio.
+    else router.replace(route.path.replace(/nuevo$/, String(id)));
   } catch (e) {
     if (e.estado !== 409) throw e;
     mensajeRepetida.value = e.message;

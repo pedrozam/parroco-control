@@ -34,6 +34,7 @@ import { rutas as avisos } from './modulos/avisos.rutas.js';
 import { rutas as empresaContable } from './modulos/empresaContable.rutas.js';
 import { rutas as soporte } from './modulos/soporte.rutas.js';
 import { rutas as ayuda } from './modulos/ayuda.rutas.js';
+import { rutas as estadisticas } from './modulos/estadisticas.rutas.js';
 import { bloqueoLicencia, rutasEmpresa as licenciasEmpresa, rutasLocal as licenciaLocal, rutasRenovar as licenciasRenovar } from './modulos/licencias.rutas.js';
 import { rutasEmpresa as cobroEmpresa, rutasParroco as cobroParroco } from './modulos/cobroSuscripcion.rutas.js';
 import { rutasEmpresa as entregaEmpresa, rutasParroquia as entregaParroquia, rutasSucesor as entregaSucesor } from './modulos/entregas.rutas.js';
@@ -43,7 +44,9 @@ export const app = express();
 // Nginx del servidor y nginx del contenedor.
 app.set('trust proxy', 2);
 app.use(helmet());
-app.use(express.json({ limit: '1mb' }));
+// Las estadísticas mandan a Excel lo que generaron: esa ruta lleva su propio límite.
+const json = express.json({ limit: '1mb' });
+app.use((req, res, next) => (req.path === '/api/estadisticas/excel' ? next() : json(req, res, next)));
 app.use(cookieParser());
 
 app.get('/api/salud', (_req, res) => res.json({ estado: 'ok' }));
@@ -55,6 +58,7 @@ app.use('/api/publico/registro', registro);
 app.use('/api/publico', publico);
 app.use('/api/auth', auth);
 app.use('/api/inicio', inicio);
+app.use('/api/estadisticas', estadisticas);
 app.use('/api/parametricas', parametricas);
 app.use('/api/parroquia/suscripcion', cobroParroco);
 app.use('/api/parroquia/entrega', entregaParroquia);

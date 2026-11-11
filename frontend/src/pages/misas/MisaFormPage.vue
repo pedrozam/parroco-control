@@ -268,7 +268,8 @@ const enviar = (datos) => ejecutar(async () => {
   const { mensaje, id } = await api.post('/misas', { id_misa: misa.value?.id_misa ?? null, ...datos });
   toasts.exito(mensaje);
   dialogoDato.value = false;
-  if (esNueva.value) router.replace(`/misas/${id}`);
+  // Se queda donde se abrió: en Misas o sobre el Inicio.
+  if (esNueva.value) router.replace(route.path.replace(/nueva$/, String(id)));
   else await cargarMisa();
 });
 
@@ -391,5 +392,7 @@ onMounted(() => ejecutar(async () => {
   if (esNueva.value) llenar(null);
   else await cargarMisa();
   listo.value = true;
+  // Desde el registro rápido del Inicio llega a agregar una intención.
+  if (route.query.intencion && misa.value?.puede_intenciones) abrirIntencion(null);
 }));
 </script>

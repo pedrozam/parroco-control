@@ -873,3 +873,14 @@ figuraba en el sitio) y "Personal".
 - Quien apoya deposita y sube el comprobante y el monto. Nombre y correo son opcionales; sin nombre la donación es anónima y la constancia dice "Donante anónimo". Recibe un enlace privado para seguirla (sólo se guarda su huella); con correo, también se le escribe.
 - La constancia (DON-año-número) se emite cuando el equipo confirma el depósito: se descarga con el enlace o llega adjunta al correo, y la donación entra sola como ingreso en la categoría "Donaciones al proyecto". Si el depósito no llegó, se rechaza con motivo. La constancia no es una factura.
 - El portal no muestra montos ni nombres de quienes apoyan.
+
+## Inicio por perfil y estadísticas (2026-11-11)
+
+- El Inicio se arma con bloques según los roles. El perfil de mayor responsabilidad decide el orden (Párroco > Administrador > Contador > Secretaría > Vicario o Diácono > otros) y debajo van los bloques de los otros perfiles.
+- Empresa: crecer en suscripciones (pendientes, indicadores, altas e ingresos por mes, situación, planes, módulos, las que vencen y las solicitudes nuevas). Soporte: tickets por atender, estados, temas y semanas.
+- Párroco: aviso de la suscripción, agenda del día y la semana, estado de situación de la contabilidad, la parroquia en números (según los módulos contratados) y la atención.
+- Contador: aviso de la suscripción, estado de situación con alertas (entregas por confirmar, meses sin cerrar, cajas sin arqueo, saldos negativos, gastos mayores que ingresos, ajustes por autorizar) y talonarios.
+- Secretaría: registros rápidos en dialog sobre el Inicio (intención de misa, sacramento, catequesis, certificado, feligrés), su caja, talonarios y la agenda.
+- Vicario y diácono: su agenda (sólo lo asignado) y sus misas y sacramentos.
+- El aviso de la suscripción (párroco titular y contador) dice la fecha desde la que la parroquia sólo podrá consultar.
+- Estadísticas (como en el SINNA, con Chart.js): la empresa genera suscripciones, solicitudes, ingresos, tickets y transcripciones; el párroco, los reportes de sus módulos (sacramentos, misas, intenciones, catequesis, cobros, contabilidad, feligreses). Cada gráfica cuenta o suma por una variable, con filtros; se descarga como imagen y todo junto en Excel. Rango de fechas: hasta hoy como máximo.

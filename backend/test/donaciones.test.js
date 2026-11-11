@@ -127,4 +127,23 @@ describe('donaciones al proyecto por HTTP', () => {
     assert.equal((await pedir('/publico/donaciones/seguimiento/' + token)).datos.estado, 'CONFIRMADA');
     assert.equal((await pedir(`/empresa/donaciones/${mia.id}/constancia`)).estado, 401, 'la de la empresa pide sesión');
   });
+
+  it('el Inicio de la empresa, sus estadísticas y la descarga en Excel', async () => {
+    const s = await entrar(admin);
+    const t = await pedir('/inicio/tablero', { cookie: s });
+    assert.equal(t.estado, 200);
+    assert.equal(t.datos.principal, 'SUPERADMIN');
+    assert.ok(t.datos.bloques.empresa.kpi);
+    const { datos: { reportes } } = await pedir('/estadisticas', { cookie: s });
+    assert.ok(reportes.includes('ingresos'));
+    const ing = await pedir('/estadisticas/ingresos?desde=2020-01-01&hasta=2030-12-31', { cookie: s });
+    assert.ok(ing.datos.datos.some((x) => x.concepto === 'Donación'), 'la donación confirmada es un ingreso');
+    assert.equal((await pedir('/estadisticas/sacramentos', { cookie: s })).estado, 403);
+    // Más de 1 MB: esta ruta tiene su propio límite.
+    const filas = Array.from({ length: 12000 }, (_, i) => ({ etiqueta: `Valor número ${i} con un texto largo para pasar el límite`, cantidad: i, porcentaje: 0.1 }));
+    const x = await pedir('/estadisticas/excel', { cookie: s, metodo: 'POST', json: { titulo: 'Prueba', hojas: [{ nombre: 'Datos', columnas: [{ campo: 'etiqueta', etiqueta: 'Valor' }, { campo: 'cantidad', etiqueta: 'Cantidad' }], filas }] } });
+    assert.equal(x.estado, 200);
+    assert.equal(x.bytes.subarray(0, 2).toString(), 'PK', 'es un .xlsx');
+    assert.equal((await pedir('/estadisticas/excel', { cookie: s, metodo: 'POST', json: { hojas: [] } })).estado, 400);
+  });
 });

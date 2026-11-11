@@ -25,7 +25,13 @@ const routes = [
     path: '/',
     component: () => import('@/layouts/AppLayout.vue'),
     children: [
-      { path: 'inicio', component: () => import('@/pages/InicioPage.vue') },
+      // Los registros rápidos abren los mismos formularios de cada módulo sobre el Inicio.
+      { path: 'inicio', component: () => import('@/pages/InicioPage.vue'), children: [
+        { path: 'sacramento/:id(nuevo|\\d+)', component: () => import('@/pages/sacramentos/SacramentoFormPage.vue'), meta: { parroquia: true } },
+        { path: 'misa/:id(nueva|\\d+)', component: () => import('@/pages/misas/MisaFormPage.vue'), meta: { parroquia: true } },
+        { path: 'certificado/:id(nuevo|\\d+)', component: () => import('@/pages/certificados/CertificadoFormPage.vue'), meta: { parroquia: true } },
+      ] },
+      { path: 'estadisticas', component: () => import('@/pages/EstadisticasPage.vue') },
       // Sólo lo atiende la guarda de abajo, que cambia de lugar y lleva a la contabilidad.
       { path: 'contabilidad-empresa', component: { render: () => null } },
       { path: 'mi-cuenta', component: () => import('@/pages/MiCuentaPage.vue') },

@@ -77,6 +77,11 @@ export const guardarBlob = (b, nombre) => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 
+// Descarga lo que la API genera con lo que se le manda (por ejemplo, el Excel de las estadísticas).
+export const descargarPost = async (ruta, cuerpo, nombre) => guardarBlob(await blob(await fetch(`/api${ruta}`, {
+  method: 'POST', headers: { ...encabezados(), 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
+})), nombre);
+
 export const descargarArchivo = async (ruta, nombre) => guardarBlob(await blob(await fetch(`/api${ruta}`, { headers: encabezados() })), nombre);
 
 // Guarda el archivo y devuelve el valor de un encabezado de la respuesta.

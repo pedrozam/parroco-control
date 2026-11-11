@@ -36,17 +36,37 @@
       </li>
     </ul>
   </section>
+  <!-- Bloques según el perfil: el de mayor responsabilidad decide qué va primero. -->
+  <PcSkeleton v-if="!tablero" class="mb-6 h-48" />
+  <div v-else class="mb-6 space-y-4">
+    <component :is="BLOQUES[b]" v-for="b in orden" :key="b" :d="tablero.bloques[b]" :estadisticas="b === 'modulos' ? tieneEstadisticas : undefined" />
+  </div>
+
+  <h2 v-if="sesion.accesos.length && orden.length" class="mb-3 text-sm font-semibold tracking-wide text-suave uppercase">Accesos directos</h2>
   <div v-if="!sesion.accesos.length && cargando" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
     <PcSkeleton v-for="n in 3" :key="n" class="h-36" />
   </div>
   <div v-else-if="sesion.accesos.length" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
     <PcAccesoDirecto v-for="(a, i) in sesion.accesos" :key="a.id_acceso" :acceso="a" :indice="i" />
   </div>
-  <PcEmptyState v-else-if="!sesion.entregasRecibidas && !sesion.tareas.length && !sesion.servicios.length" icono="dashboard" titulo="Aún no hay accesos directos para su perfil" />
+  <PcEmptyState v-else-if="!sesion.entregasRecibidas && !sesion.tareas.length && !sesion.servicios.length && !orden.length && tablero" icono="dashboard" titulo="Aún no hay accesos directos para su perfil" />
+
+  <!-- Registros rápidos: los formularios de sacramento, misa y certificado se abren sobre el Inicio. -->
+  <RouterView />
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import InicioAgenda from '@/components/inicio/InicioAgenda.vue';
+import InicioAtencion from '@/components/inicio/InicioAtencion.vue';
+import InicioCaja from '@/components/inicio/InicioCaja.vue';
+import InicioClero from '@/components/inicio/InicioClero.vue';
+import InicioContabilidad from '@/components/inicio/InicioContabilidad.vue';
+import InicioEmpresa from '@/components/inicio/InicioEmpresa.vue';
+import InicioModulos from '@/components/inicio/InicioModulos.vue';
+import InicioSoporte from '@/components/inicio/InicioSoporte.vue';
+import InicioSuscripcion from '@/components/inicio/InicioSuscripcion.vue';
+import InicioTalonarios from '@/components/inicio/InicioTalonarios.vue';
 import { api } from '@/services/api';
 import { useToasts } from '@/stores/toasts';
 import { useCarga } from '@/composables/useCarga';
@@ -93,5 +113,38 @@ const saludo = computed(() => {
 
 const descripcion = computed(() => sesion.parroquia?.nombre ?? 'Administración del sistema');
 
-onMounted(() => ejecutar(() => sesion.cargarInicio()));
+// Tablero del Inicio: cada perfil ve primero lo suyo y después lo de sus otros perfiles.
+const BLOQUES = { suscripcion: InicioSuscripcion, agenda: InicioAgenda, contabilidad: InicioContabilidad, caja: InicioCaja, talonarios: InicioTalonarios,
+  atencion: InicioAtencion, modulos: InicioModulos, clero: InicioClero, empresa: InicioEmpresa, soporte: InicioSoporte };
+const PARROCO = ['suscripcion', 'agenda', 'contabilidad', 'modulos', 'atencion', 'talonarios', 'caja', 'clero'];
+const ORDEN = {
+  SUPERADMIN: ['empresa', 'soporte'],
+  SOPORTE: ['soporte'],
+  PARROCO,
+  RESPONSABLE_MOVIMIENTO: PARROCO,
+  ADMINISTRADOR: ['agenda', 'modulos', 'atencion', 'contabilidad', 'talonarios', 'caja'],
+  CONTADOR: ['suscripcion', 'contabilidad', 'talonarios', 'caja', 'agenda', 'atencion'],
+  CONTABILIDAD_EMPRESA: ['contabilidad'],
+  SECRETARIA: ['atencion', 'caja', 'talonarios', 'agenda', 'suscripcion'],
+  VICARIO: ['agenda', 'clero', 'atencion'],
+  DIACONO: ['agenda', 'clero', 'atencion'],
+};
+const tablero = ref(null);
+const orden = computed(() => {
+  const b = tablero.value?.bloques ?? {};
+  const primero = ORDEN[tablero.value?.principal] ?? ['agenda', 'atencion', 'caja'];
+  return [...new Set([...primero, ...Object.keys(BLOQUES)])].filter((k) => b[k] && (!Array.isArray(b[k]) || b[k].length));
+});
+const tieneEstadisticas = computed(() => sesion.menu.some((m) => m.ruta === '/estadisticas'));
+const cargarTablero = async () => {
+  try {
+    tablero.value = await api.get('/inicio/tablero');
+  } catch (e) {
+    tablero.value = { bloques: {} };
+    toasts.error(e.message);
+  }
+};
+
+onMounted(() => { ejecutar(() => sesion.cargarInicio()); cargarTablero(); });
+watch(() => sesion.idParroquia, () => { tablero.value = null; cargarTablero(); });
 </script>

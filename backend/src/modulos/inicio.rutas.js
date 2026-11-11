@@ -16,3 +16,10 @@ rutas.get('/', autenticar, async (req, res) => {
   }));
   res.json(datos);
 });
+
+// Bloques del Inicio según el perfil: agenda, contabilidad, caja, atención, módulos, empresa, soporte.
+rutas.get('/tablero', autenticar, async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT workflow.f_tablero() AS t'));
+  res.set('Cache-Control', 'no-store');
+  res.json(f.t);
+});

@@ -118,7 +118,7 @@ const guardar = () => ejecutar(async () => {
   });
   toasts.exito(mensaje);
   if (esNuevo.value) {
-    await router.replace(`/certificados/${id}`);
+    await router.replace(route.path.replace(/nuevo$/, String(id)));
   }
   await cargar(id);
 });
