@@ -1,5 +1,5 @@
 <template>
-  <button type="button" class="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 flex size-14 items-center justify-center rounded-full bg-acento text-sobre-acento shadow-lg shadow-black/30 transition hover:bg-acento-fuerte"
+  <button type="button" :class="conBarra ? 'bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-4' : 'bottom-[max(1rem,env(safe-area-inset-bottom))]'" class="fixed right-4 z-30 flex size-14 items-center justify-center rounded-full bg-acento text-sobre-acento shadow-lg shadow-black/30 transition hover:bg-acento-fuerte"
     aria-label="Soporte: contáctenos" @click="abrir">
     <PcIcono nombre="support_agent" :tamano="28" />
   </button>
@@ -66,6 +66,9 @@ import { reactive, ref, watch } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
+
+// Con la barra inferior del portal en el celular, el botón sube para no taparla.
+defineProps({ conBarra: { type: Boolean, default: false } });
 
 const DIAS = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 const VACIA = { nombre: '', correo: '', telefono: '', mensaje: '', sitio_web: '' };

@@ -264,10 +264,38 @@
         <PcBoton class="mt-6" icono="work" @click="dialogoColab = true">Quiero ser parte</PcBoton>
       </section>
 
-      <PcApoyaProyecto />
+      <PcApoyaProyecto @visible="(v) => (conDonaciones = v)" />
     </main>
 
-    <footer class="border-t border-borde px-4 py-8 text-sm text-suave sm:px-6">
+    <!-- En el celular las secciones quedan al alcance del pulgar, como en el sistema. -->
+    <nav class="fixed inset-x-0 bottom-0 z-30 flex border-t border-borde bg-superficie/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" aria-label="Secciones">
+      <a v-for="s in RAPIDAS" :key="s.id" :href="`#${s.id}`" class="flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] text-suave">
+        <PcIcono :nombre="s.icono" :tamano="22" /><span class="max-w-full truncate">{{ s.nombre }}</span>
+      </a>
+      <button type="button" class="flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-acento" :aria-expanded="menuAbierto" @click="menuAbierto = true">
+        <PcIcono nombre="menu" :tamano="24" /><span>Menú</span>
+      </button>
+    </nav>
+
+    <div v-if="menuAbierto" class="animate-fade-in animate-duration-150 fixed inset-0 z-40 overflow-y-auto bg-fondo pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:hidden"
+         role="dialog" aria-modal="true" aria-label="Menú" @keydown.esc="menuAbierto = false">
+      <div class="sticky top-0 z-10 flex min-h-16 items-center justify-between border-b border-borde bg-fondo px-4">
+        <PcLogo />
+        <button ref="botonCerrar" type="button" class="flex size-11 items-center justify-center rounded-xl hover:bg-hover" aria-label="Cerrar menú" @click="menuAbierto = false">
+          <PcIcono nombre="close" />
+        </button>
+      </div>
+      <div class="grid grid-cols-2 gap-3 px-4 py-5">
+        <button v-for="s in secciones" :key="s.id" type="button" :class="mosaico" @click="irA(s.id)">
+          <PcIcono :nombre="s.icono" :tamano="28" class="text-acento" />{{ s.nombre }}
+        </button>
+        <RouterLink to="/parroquias" :class="mosaico"><PcIcono nombre="search" :tamano="28" class="text-acento" />Buscar parroquia</RouterLink>
+        <RouterLink to="/centro-de-ayuda" :class="mosaico"><PcIcono nombre="help" :tamano="28" class="text-acento" />Centro de ayuda</RouterLink>
+        <RouterLink :to="sesion.usuario ? '/inicio' : '/login'" :class="mosaico"><PcIcono nombre="login" :tamano="28" class="text-acento" />{{ sesion.usuario ? 'Ir al sistema' : 'Ingresar' }}</RouterLink>
+      </div>
+    </div>
+
+    <footer class="border-t border-borde px-4 pt-8 pb-28 text-sm text-suave sm:px-6 md:pb-8">
       <div class="mx-auto flex max-w-6xl flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
         <div>
           <PcLogo />
@@ -422,7 +450,7 @@
       </template>
     </PcDialog>
 
-    <PcSoporte />
+    <PcSoporte con-barra />
 
     <PcDialog :model-value="Boolean(moduloAbierto)" :titulo="moduloAbierto?.titulo ?? ''" @update:model-value="moduloAbierto = null">
       <img v-if="moduloAbierto" :src="`/img/modulos/${moduloAbierto.imagen}.svg`" alt="" class="mb-4 aspect-video w-full rounded-xl object-cover" />
@@ -443,21 +471,39 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, ErrorApi, subirArchivo } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useSesion } from '@/stores/sesion';
 import { useToasts } from '@/stores/toasts';
 
-const secciones = [
-  { id: 'modulos', nombre: 'Módulos' },
-  { id: 'seguridad', nombre: 'Seguridad' },
-  { id: 'planes', nombre: 'Planes' },
-  { id: 'peregrinaciones', nombre: 'Peregrinaciones' },
-  { id: 'solicitud', nombre: 'Solicitar' },
-  { id: 'trabaja', nombre: 'Trabaja con nosotros' },
+const SECCIONES = [
+  { id: 'modulos', nombre: 'Módulos', icono: 'widgets' },
+  { id: 'seguridad', nombre: 'Seguridad', icono: 'shield_lock' },
+  { id: 'planes', nombre: 'Planes', icono: 'sell' },
+  { id: 'peregrinaciones', nombre: 'Peregrinaciones', icono: 'luggage' },
+  { id: 'solicitud', nombre: 'Solicitar', icono: 'edit_note' },
+  { id: 'trabaja', nombre: 'Trabaja con nosotros', icono: 'work' },
 ];
+// Las más buscadas van en la barra inferior del celular; el resto, en el menú.
+const RAPIDAS = [{ id: 'inicio', nombre: 'Inicio', icono: 'home' }, ...SECCIONES.filter((s) => ['modulos', 'planes', 'solicitud'].includes(s.id))];
+const conDonaciones = ref(false);
+const secciones = computed(() => [...SECCIONES.filter((s) => s.id !== 'peregrinaciones' || viaje.value), ...(conDonaciones.value ? [{ id: 'apoya', nombre: 'Apoya este proyecto', icono: 'volunteer_activism' }] : [])]);
+const mosaico = 'flex min-h-24 flex-col items-start justify-between gap-2 rounded-2xl border border-borde bg-superficie p-3 text-left text-sm font-semibold transition hover:bg-hover';
+const menuAbierto = ref(false);
+const botonCerrar = ref(null);
+// Se cierra primero: con el menú abierto la página no se desplaza.
+const irA = async (id) => {
+  menuAbierto.value = false;
+  await nextTick();
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+  history.replaceState(null, '', `#${id}`);
+};
+watch(menuAbierto, async (abierto) => {
+  document.body.style.overflow = abierto ? 'hidden' : '';
+  if (abierto) { await nextTick(); botonCerrar.value?.focus(); }
+});
 
 const beneficios = [
   { icono: 'schedule', titulo: 'Menos tiempo en papeleo', texto: 'Cada persona entra y encuentra directo lo que le toca hacer.' },
@@ -705,6 +751,8 @@ const postular = () => ejecutarPostulacion(async () => {
   limpiarColab();
   dialogoColab.value = false;
 });
+
+onBeforeUnmount(() => { document.body.style.overflow = ''; });
 
 onMounted(async () => {
   try {

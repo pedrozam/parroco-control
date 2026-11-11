@@ -84,5 +84,10 @@ const copiar = async () => {
   }
 };
 
-onMounted(async () => { d.value = (await api.get('/publico/donaciones').catch(() => null))?.donaciones ?? null; });
+// El portal la agrega a su menú sólo si se muestra.
+const emit = defineEmits(['visible']);
+onMounted(async () => {
+  d.value = (await api.get('/publico/donaciones').catch(() => null))?.donaciones ?? null;
+  emit('visible', Boolean(d.value));
+});
 </script>
