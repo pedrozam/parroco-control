@@ -892,3 +892,14 @@ figuraba en el sitio) y "Personal".
 - Logos: simple-icons (dominio público). Redes: Facebook, Instagram, YouTube, TikTok, WhatsApp, X, Telegram, Threads, Spotify y «Otro sitio web». LinkedIn no está porque la marca pidió retirarla de la librería.
 - Parroquias: sus redes llevan el nombre de la cuenta y se muestran en la portada con su logo. Publicaciones de redes (módulo de página web, perfil con avisos): tarjeta con el logo de la red, título, texto breve, foto opcional (JPG o PNG de hasta 2 MB) y enlace; no se incrusta código de las redes.
 - Vigencia de una publicación: desde hoy o una fecha futura; la fecha de fin es opcional (sin fin, queda hasta que se retire) y, si se indica, igual o posterior al inicio. Hasta 30 vigentes por parroquia.
+
+## Barra inferior, solicitud por pasos, videos y avisos con campana (2026-11-24)
+
+- Portal y sistema: la navegación va en una barra inferior fija en todas las pantallas (también en la computadora); arriba sólo quedan el logo, la campana de avisos, el claro/oscuro y el ingreso. El contenido reserva el espacio de la barra para que nada quede debajo.
+- Portal: Inicio, Módulos, Peregrinaciones, Solicitar y Menú. Los planes y los montos ya no se ven a primera vista: «Solicitar» abre un dialog por pasos (qué necesita, el plan y recién después los datos).
+- Peregrinaciones es una tarjeta doble entre los módulos, sin montos: para qué sirve, a quiénes va dirigido (parroquias, movimientos, carismas y grupos por departamento o a nivel nacional) y sus funcionalidades en el detalle.
+- Videos de presentación (Sistema > Portal > Videos): en «¿Qué es Párroco Control?» o en la tarjeta de un módulo (Peregrinaciones incluida). Cada video tiene versión horizontal (computadora) y vertical (celular); se muestra la que va con la pantalla y, si falta, la otra. Hasta 150 MB por archivo y 6 videos por lugar (configurable). Los respaldos no incluyen los videos.
+- En el servidor, el nginx del host debe aceptar los videos: copiar el bloque `location ~ ^/api/empresa/portal/videos…` de docker/nginx-host y recargar nginx.
+- Combos: las etiquetas usan guion simple (Achacachi - La Paz) y la búsqueda compara palabra por palabra, sin tildes ni guiones.
+- Avisos de la empresa: días de publicación (7 por defecto) y popup opcional con sus días (3 por defecto), que obliga a pulsar «Ya he leído» y después no vuelve a abrirse. Se releen desde la campana mientras estén publicados; el número rojo cuenta los no leídos. Nuevos destinatarios: personal de la empresa, colaboradores aceptados con cuenta, transcriptores y la página pública (sin correo; lo leído se recuerda en el navegador).
+- Módulos del portal: arriba los incluidos en el plan; debajo los adicionales en una sola fila deslizante, con borde dorado neón, que avanza sola (se pausa con el mouse o el foco y se detiene al moverla). Peregrinaciones la encabeza con el espacio de dos tarjetas.

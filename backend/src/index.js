@@ -10,6 +10,7 @@ import { iniciarDepuracion } from './jobs/auditoria.js';
 import { iniciarAvisos } from './jobs/avisos.js';
 import { licencia } from './config/licencia.js';
 import { iniciarInstalacion, renovarSiHaceFalta } from './utils/instalacionLocal.js';
+import { limpiarVideosHuerfanos } from './utils/videos.js';
 
 app.listen(env.puerto, () => {
   console.log(`API de Párroco Control en el puerto ${env.puerto}`);
@@ -22,6 +23,7 @@ app.listen(env.puerto, () => {
   iniciarPeregrinaciones();
   iniciarDepuracion();
   iniciarAvisos();
+  limpiarVideosHuerfanos().catch((e) => console.error(`Limpieza de videos: ${e.message}`));
   // Instalación local: su código, y la renovación por internet cuando se acerca el vencimiento.
   if (licencia.modoLocal) {
     iniciarInstalacion().then((c) => console.log(`Instalación local. Código: ${c}`)).then(renovarSiHaceFalta).catch((e) => console.error('Instalación local:', e.message));

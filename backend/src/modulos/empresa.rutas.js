@@ -10,6 +10,7 @@ import { avisarAccesoAgregado, avisarDonacionResultado, avisarFinResponsable, av
 import { constanciaDonacionPdf } from '../utils/constanciaDonacionPdf.js';
 import { enviarArchivo, leerArchivo } from '../utils/archivos.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
+import { borrarVideo, marcarVideosSinArchivo, recibirVideo } from '../utils/videos.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
 
 export const rutas = Router();
@@ -77,6 +78,58 @@ rutas.get('/portal', async (req, res) => {
 
 rutas.post('/portal', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_portal', req.body)));
+});
+
+// ---------------------------------------------------------------- videos del portal
+const videosAdmin = async (req) => (await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_videos_admin() AS d')))[0].d;
+
+rutas.get('/portal/videos', async (req, res) => {
+  const d = await videosAdmin(req);
+  res.json({ ...d, videos: await marcarVideosSinArchivo(d.videos) });
+});
+
+// El video llega como cuerpo binario (no JSON) y se guarda en el disco por partes; el título, la sección, el módulo, si es la
+// versión horizontal o vertical y las medidas van en la URL. Si la base lo rechaza, el archivo se borra.
+const recibirVersion = async (req, datos) => {
+  const { limites } = await videosAdmin(req);
+  const formatos = String(limites.formatos ?? 'mp4,webm').toLowerCase().split(',').map((f) => f.trim()).filter(Boolean);
+  const v = await recibirVideo(req, Number(limites.max_mb) * 1048576, formatos);
+  const medida = (x) => (/^\d{1,5}$/.test(String(x ?? '')) ? Number(x) : null);
+  const duracion = Number(req.query.duracion);
+  try {
+    return await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_video_portal', {
+      ...datos, formato: String(req.query.formato ?? ''), ...v, ancho: medida(req.query.ancho), alto: medida(req.query.alto),
+      duracion: Number.isFinite(duracion) && duracion > 0 && duracion < 100000 ? Math.round(duracion * 100) / 100 : null,
+    }));
+  } catch (e) {
+    await borrarVideo(v.archivo);
+    throw e;
+  }
+};
+
+rutas.post('/portal/videos', async (req, res) => {
+  const titulo = String(req.query.titulo ?? '').trim();
+  if (titulo.length < 2) throw new ErrorApi(400, 'Escriba un título para el video');
+  res.status(201).json(await recibirVersion(req, { transaccion: 'REGISTRAR_VIDEO', titulo, seccion: String(req.query.seccion ?? ''), id_modulo: req.query.id_modulo || null }));
+});
+
+// La otra versión (horizontal o vertical) de un video que ya existe.
+rutas.post('/portal/videos/:id/version', async (req, res) => {
+  res.status(201).json(await recibirVersion(req, { transaccion: 'AGREGAR_VERSION', id: Number(req.params.id) || 0 }));
+});
+
+rutas.post('/portal/videos/gestion', async (req, res) => {
+  const tr = req.body?.transaccion;
+  if (!['EDITAR_VIDEO', 'ORDENAR_VIDEOS', 'ELIMINAR_VIDEO', 'QUITAR_VERSION'].includes(tr)) throw new ErrorApi(400, 'Transacción no válida');
+  // Al eliminar un video o una versión, los archivos se borran del disco después de confirmar la baja en la base.
+  const { r, archivos } = await enContexto(req.ctx, async (c) => {
+    const borrar = ['ELIMINAR_VIDEO', 'QUITAR_VERSION'].includes(tr)
+      ? (await filas(c, 'SELECT empresa.f_archivos_video($1, $2) AS a', [Number(req.body.id) || 0, tr === 'QUITAR_VERSION' ? String(req.body.formato ?? '') : null])).map((x) => x.a)
+      : [];
+    return { r: await gestionar(c, 'empresa.p_gestion_video_portal', req.body), archivos: borrar };
+  });
+  for (const a of archivos) await borrarVideo(a);
+  res.json(r);
 });
 
 // ---------------------------------------------------------------- donaciones al proyecto

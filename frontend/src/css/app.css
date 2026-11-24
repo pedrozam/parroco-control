@@ -15,6 +15,7 @@
   --pc-texto: #e8f0f3;
   --pc-suave: #98a7af;
   --pc-acento: #5fe0f5;
+  --pc-dorado: #f2c14e;
   --pc-acento-fuerte: #9becfa;
   --pc-sobre-acento: #03232a;
   --pc-exito: #7fc29b;
@@ -38,6 +39,7 @@
   --pc-texto: #15232a;
   --pc-suave: #566870;
   --pc-acento: #0a7c92;
+  --pc-dorado: #b5830f;
   --pc-acento-fuerte: #075f70;
   --pc-sobre-acento: #ffffff;
   --pc-exito: #24754c;
@@ -55,6 +57,7 @@
   --color-texto: var(--pc-texto);
   --color-suave: var(--pc-suave);
   --color-acento: var(--pc-acento);
+  --color-dorado: var(--pc-dorado);
   --color-acento-fuerte: var(--pc-acento-fuerte);
   --color-sobre-acento: var(--pc-sobre-acento);
   --color-exito: var(--pc-exito);

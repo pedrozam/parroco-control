@@ -14,6 +14,7 @@ import { avisarCorreos, enviarAdjunto, hashToken, subirAdjunto } from './soporte
 import { ticketsPdf } from '../utils/ticketsPdf.js';
 import { constanciaDonacionPdf } from '../utils/constanciaDonacionPdf.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
+import { DIR_VIDEOS, NOMBRE_VIDEO, videosConArchivo } from '../utils/videos.js';
 
 export const rutas = Router();
 
@@ -32,8 +33,9 @@ const limiteCotizar = limite(300, 'Demasiadas consultas desde esta conexión. In
 const LIMITE_CV = '5mb';
 const PDF = Buffer.from('%PDF-');
 
+// Siempre se revalida: con max-age, un video recién subido tardaba en aparecer.
 rutas.get('/portal', async (_req, res) => {
-  const [plan, servicios, modulos, configuracion, paises, colaboradores, grupos, portal] = await Promise.all([
+  const [plan, servicios, modulos, configuracion, paises, colaboradores, grupos, portal, peregrinaciones] = await Promise.all([
     pool.query('SELECT empresa.f_portal_plan() AS datos'),
     pool.query('SELECT empresa.f_portal_servicios() AS datos'),
     pool.query('SELECT id, titulo, descripcion, imagen, estado, incluido_base, precio_mensual, funciones FROM empresa.f_portal_modulos()'),
@@ -41,9 +43,11 @@ rutas.get('/portal', async (_req, res) => {
     pool.query('SELECT * FROM empresa.f_portal_paises()'),
     pool.query('SELECT empresa.f_portal_colaboradores() AS datos'),
     pool.query('SELECT empresa.f_portal_grupos() AS datos'),
-    pool.query('SELECT empresa.f_quienes_somos() AS q, empresa.f_redes_empresa() AS r'),
+    pool.query('SELECT empresa.f_quienes_somos() AS q, empresa.f_redes_empresa() AS r, empresa.f_videos_portal() AS v'),
+    // Peregrinaciones no es un módulo del plan, pero el portal lo presenta como una tarjeta más.
+    pool.query("SELECT id, titulo, descripcion, imagen, estado, funciones FROM empresa.f_portal_modulos(true) WHERE codigo = 'PEREGRINACIONES'"),
   ]);
-  res.set('Cache-Control', 'public, max-age=300');
+  res.set('Cache-Control', 'no-cache');
   res.json({
     plan: plan.rows[0].datos,
     servicios: servicios.rows[0].datos,
@@ -54,7 +58,24 @@ rutas.get('/portal', async (_req, res) => {
     grupos: grupos.rows[0].datos,
     quienes: { titulo: portal.rows[0].q?.titulo, resumen: portal.rows[0].q?.resumen },
     redes: portal.rows[0].r,
+    peregrinaciones: peregrinaciones.rows[0] ?? null,
+    videos: await videosConArchivo(portal.rows[0].v),
   });
+});
+
+// Videos del portal. Express atiende los pedidos por partes (Range) que usa el reproductor para avanzar sin bajar todo.
+// El nombre es al azar y no cambia, así que se puede guardar en caché.
+rutas.get('/videos/:archivo', (req, res, next) => {
+  if (!NOMBRE_VIDEO.test(req.params.archivo)) throw new ErrorApi(404, 'Video no encontrado');
+  res.sendFile(req.params.archivo, { root: DIR_VIDEOS, maxAge: '30d', immutable: true }, (e) => {
+    if (e && !res.headersSent) next(e.code === 'ENOENT' || e.status === 404 ? new ErrorApi(404, 'Video no encontrado') : e);
+  });
+});
+
+// Avisos de la empresa para la página pública, vigentes. Lo leído lo recuerda el navegador.
+rutas.get('/avisos', async (_req, res) => {
+  const { rows } = await pool.query('SELECT empresa.f_avisos_publicos() AS a');
+  res.set('Cache-Control', 'no-cache').json(rows[0].a);
 });
 
 // Qué es Párroco Control: el texto que la empresa edita en Sistema > Portal, con sus redes.

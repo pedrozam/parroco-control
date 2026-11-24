@@ -1,16 +1,5 @@
 <template>
   <PcPageHeader :titulo="saludo" :descripcion="descripcion" />
-  <section v-for="a in sesion.avisos" :key="a.id" class="mb-4 rounded-2xl border border-acento/40 bg-acento/10 p-4" role="status">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-start">
-      <PcIcono nombre="campaign" :tamano="26" class="hidden shrink-0 text-acento sm:block" />
-      <div class="min-w-0 flex-1">
-        <h2 class="font-semibold">{{ a.titulo }}</h2>
-        <p class="text-xs text-suave">Aviso de Párroco Control · {{ new Date(a.fecha).toLocaleDateString('es-BO') }}</p>
-        <p v-for="(parrafo, i) in parrafos(a.mensaje)" :key="i" class="mt-2 text-sm whitespace-pre-line">{{ parrafo }}</p>
-      </div>
-      <PcBoton variante="secundario" icono="done" class="self-start" :cargando="leyendo === a.id" @click="leido(a)">Marcar como leído</PcBoton>
-    </div>
-  </section>
   <RouterLink v-if="sesion.entregasRecibidas" to="/entregas" class="mb-6 flex items-center gap-3 rounded-2xl border border-acento/40 bg-acento/10 p-4 transition hover:bg-acento/15">
     <PcIcono nombre="move_down" :tamano="28" class="shrink-0 text-acento" />
     <span class="min-w-0 flex-1"><span class="block font-semibold">{{ sesion.entregasRecibidas === 1 ? 'Le entregan una parroquia' : `Le entregan ${sesion.entregasRecibidas} parroquias` }}</span>
@@ -73,21 +62,7 @@ import { useCarga } from '@/composables/useCarga';
 import { useSesion } from '@/stores/sesion';
 
 const sesion = useSesion();
-// Un aviso de la empresa se quita de Inicio al marcarlo como leído.
-const leyendo = ref(null);
-const parrafos = (texto) => String(texto ?? '').split(/\n\s*\n/);
-const leido = async (a) => {
-  leyendo.value = a.id;
-  try {
-    await api.post(`/avisos/${a.id}/leido`);
-    sesion.avisos = sesion.avisos.filter((x) => x.id !== a.id);
-  } catch (e) {
-    toastsAviso.error(e.message);
-  } finally {
-    leyendo.value = null;
-  }
-};
-const toastsAviso = useToasts();
+// Los avisos de la empresa están en la campana del encabezado (y como popup si corresponde).
 const { cargando, ejecutar } = useCarga();
 const toasts = useToasts();
 const marcando = ref(null);

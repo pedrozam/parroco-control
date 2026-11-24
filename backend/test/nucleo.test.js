@@ -2252,7 +2252,11 @@ describe('datos iniciales', () => {
     const [{ n }] = await q('SELECT count(*)::int n FROM parametricas.par_territorial');
     assert.equal(n, 464);
     const [fila] = await q(`SELECT * FROM parametricas.f_buscar_territorio('achacachi')`);
-    assert.equal(fila.etiqueta, 'Achacachi — La Paz');
+    assert.equal(fila.etiqueta, 'Achacachi - La Paz');
+    // Con guion simple, largo o sin guion, y aunque la provincia quede en medio.
+    for (const b of ['Achacachi - La Paz', 'Achacachi — La Paz', 'achacachi la paz', 'la paz achacachi']) {
+      assert.ok((await q('SELECT * FROM parametricas.f_buscar_territorio($1)', [b])).some((x) => x.etiqueta === 'Achacachi - La Paz'), b);
+    }
     const conTilde = await q(`SELECT * FROM parametricas.f_buscar_territorio('COPACABANA')`);
     assert.ok(conTilde.length > 0);
   });
@@ -2274,7 +2278,7 @@ describe('datos iniciales', () => {
     assert.equal(n, TOTAL_SEDES);
     const [cat] = await q(`SELECT * FROM parametricas.f_buscar_sede('catedral metropolitana')`);
     assert.match(cat.direccion, /^Plaza Murillo/);
-    assert.match(cat.etiqueta, / — Vicaría Central$/);
+    assert.match(cat.etiqueta, / - Vicaría Central$/);
     assert.equal((await q(`SELECT * FROM parametricas.f_buscar_sede('capilla azul')`)).length, 0);
     assert.ok((await q(`SELECT * FROM parametricas.f_buscar_sede('vicaria munaypata', 50)`)).length > 1);
   });
@@ -6498,7 +6502,7 @@ describe('avisos masivos', () => {
     const [{ m }] = await q('SELECT empresa.f_mis_avisos() m');
     assert.ok(m.some((x) => x.id === a.datoadicional), 'lo ve en Inicio aunque su correo falló');
     assert.equal((await q('SELECT empresa.f_marcar_aviso_leido($1) ok', [a.datoadicional]))[0].ok, true);
-    assert.ok(!(await q('SELECT empresa.f_mis_avisos() m'))[0].m.some((x) => x.id === a.datoadicional), 'leído, ya no aparece');
+    assert.equal((await q('SELECT empresa.f_mis_avisos() m'))[0].m.find((x) => x.id === a.datoadicional).leido, true, 'leído, sigue en la campana para releerlo');
     await comoApp(parroco2, p2);
     assert.equal((await q('SELECT empresa.f_marcar_aviso_leido($1) ok', [a.datoadicional]))[0].ok, false, 'no marca uno que no es suyo');
     await comoApp(admin, null);
@@ -6506,6 +6510,45 @@ describe('avisos masivos', () => {
     const fila = r.find((x) => x.id === a.datoadicional);
     assert.equal(fila.errores, 1);
     assert.equal(fila.leidos, 1);
+  });
+
+  it('días de publicación y popup hasta «Ya he leído»; personal de la empresa, transcriptores y página pública', async () => {
+    const transcriptor = await usuario('transcriptor.avisos@prueba.bo', 'OPERADOR_TRANSCRIPCION');
+    await comoApp(admin, null);
+    assert.match((await aviso({ destinatarios: 'EMPRESA', dias_publicacion: 500 })).notificacion, /de 1 a/);
+    assert.match((await aviso({ destinatarios: 'EMPRESA', dias_publicacion: 3, popup: true, dias_popup: 5 })).notificacion, /no más que la publicación/);
+    const a = await aviso({ destinatarios: 'EMPRESA', dias_publicacion: 7, popup: true, dias_popup: 3 });
+    assert.equal(a.correcto, true, a.notificacion);
+    const pub = await aviso({ destinatarios: 'PUBLICO', circunscripciones: [1], dias_publicacion: 2, popup: true, dias_popup: 1 });
+    assert.match(pub.notificacion, /página pública/);
+    assert.ok((await quienes({ destinatarios: 'EMPRESA' })).includes(soporte), 'soporte es personal de la empresa');
+    const trans = await quienes({ destinatarios: 'TRANSCRIPTORES' });
+    assert.ok(trans.includes(transcriptor) && !trans.includes(soporte));
+    assert.ok(!(await quienes({ destinatarios: 'EMPRESA' })).includes(transcriptor), 'los transcriptores van aparte');
+    assert.deepEqual(await quienes({ destinatarios: 'PUBLICO' }), [], 'la página pública no tiene destinatarios');
+    const [{ f }] = await q(`SELECT filtros f FROM empresa.avisos WHERE id_aviso = $1`, [pub.datoadicional]);
+    assert.deepEqual(f.circunscripciones, [], 'los filtros de lugar no valen fuera de parroquias');
+    await q('SELECT * FROM empresa.f_tanda_avisos()');
+
+    await comoApp(soporte, null);
+    let mio = (await q('SELECT empresa.f_mis_avisos() m'))[0].m.find((x) => x.id === a.datoadicional);
+    assert.equal(mio.popup, true, 'sale como popup');
+    await q('SELECT empresa.f_marcar_aviso_leido($1)', [a.datoadicional]);
+    mio = (await q('SELECT empresa.f_mis_avisos() m'))[0].m.find((x) => x.id === a.datoadicional);
+    assert.equal(mio.popup, false, 'tras «Ya he leído» no vuelve a abrirse');
+    assert.equal(mio.leido, true);
+
+    await comoDueno();
+    await c.query('SET LOCAL ROLE pc_app');
+    const [{ p }] = await q('SELECT empresa.f_avisos_publicos() p');
+    assert.ok(p.find((x) => x.id === pub.datoadicional).popup_hasta, 'el portal lo muestra con su popup');
+    // Vencida la publicación, ya no se ve.
+    await comoDueno();
+    await q(`UPDATE empresa.avisos SET enviar_en = now() - interval '8 days' WHERE id_aviso IN ($1, $2)`, [a.datoadicional, pub.datoadicional]);
+    await c.query('SET LOCAL ROLE pc_app');
+    assert.ok(!(await q('SELECT empresa.f_avisos_publicos() p'))[0].p.some((x) => x.id === pub.datoadicional));
+    await comoApp(soporte, null);
+    assert.ok(!(await q('SELECT empresa.f_mis_avisos() m'))[0].m.some((x) => x.id === a.datoadicional), 'terminada la publicación sale de la campana');
   });
 });
 
@@ -6863,6 +6906,51 @@ describe('portal: qué es Párroco Control, redes y publicaciones de la parroqui
     assert.equal(s.resumen, nuevo.resumen);
     await comoApp(parroco, p);
     assert.equal((await llamar('empresa.p_gestion_portal', { transaccion: 'GUARDAR_REDES', redes: [] })).correcto, false, 'sólo la empresa');
+  });
+
+  it('videos de presentación: sección, tarjeta del módulo, límite por lugar y Peregrinaciones sin montos', async () => {
+    await comoDueno();
+    await q(`UPDATE parametricas.par_configuracion SET valor = '2' WHERE clave = 'VIDEO_PORTAL_MAX_CANTIDAD'`);
+    const [{ sac, pere }] = await q(`SELECT (SELECT id_portal_modulo FROM empresa.portal_modulos WHERE codigo = 'SACRAMENTOS') sac,
+                                            (SELECT id_portal_modulo FROM empresa.portal_modulos WHERE codigo = 'PEREGRINACIONES') pere`);
+    await comoApp(admin, null);
+    const [{ d }] = await q('SELECT empresa.f_videos_admin() d');
+    assert.ok(d.modulos.some((m) => m.id === pere), 'Peregrinaciones se puede elegir');
+    let n = 0;
+    const video = (x) => { n += 1; return { transaccion: 'REGISTRAR_VIDEO', titulo: 'Presentación', formato: 'HORIZONTAL', archivo: `00000000-0000-0000-0000-${String(n).padStart(12, '0')}.mp4`, tipo: 'video/mp4', tamano: 1000, ...x }; };
+    assert.match((await llamar('empresa.p_gestion_video_portal', video({ seccion: 'MODULOS' }))).notificacion, /tarjeta/);
+    assert.match((await llamar('empresa.p_gestion_video_portal', video({ seccion: 'QUE_ES', formato: '' }))).notificacion, /horizontal/);
+    assert.match((await llamar('empresa.p_gestion_video_portal', video({ seccion: 'OTRA' }))).notificacion, /sección/);
+    assert.match((await llamar('empresa.p_gestion_video_portal', video({ seccion: 'QUE_ES', archivo: '00000000-0000-0000-0000-000000000099.avi' }))).notificacion, /Formato/);
+    assert.equal((await llamar('empresa.p_gestion_video_portal', video({ seccion: 'QUE_ES', id_modulo: sac }))).correcto, true);
+    assert.equal((await llamar('empresa.p_gestion_video_portal', video({ seccion: 'MODULOS', id_modulo: sac }))).correcto, true);
+    assert.equal((await llamar('empresa.p_gestion_video_portal', video({ seccion: 'MODULOS', id_modulo: sac }))).correcto, true);
+    assert.match((await llamar('empresa.p_gestion_video_portal', video({ seccion: 'MODULOS', id_modulo: sac }))).notificacion, /máximo/, 'dos por lugar');
+    const pv = await llamar('empresa.p_gestion_video_portal', video({ seccion: 'MODULOS', id_modulo: pere }));
+    assert.equal(pv.correcto, true, 'otro lugar, otro cupo');
+    assert.equal((await llamar('empresa.p_gestion_video_portal', { transaccion: 'EDITAR_VIDEO', id: pv.datoadicional, titulo: 'Qué es', seccion: 'QUE_ES' })).correcto, true);
+    // Versión vertical para el celular: una por formato; la única versión no se quita sola.
+    const vertical = (x) => video({ transaccion: 'AGREGAR_VERSION', id: pv.datoadicional, formato: 'VERTICAL', ...x });
+    assert.match((await llamar('empresa.p_gestion_video_portal', { transaccion: 'QUITAR_VERSION', id: pv.datoadicional, formato: 'HORIZONTAL' })).notificacion, /única/);
+    assert.equal((await llamar('empresa.p_gestion_video_portal', vertical())).correcto, true);
+    assert.match((await llamar('empresa.p_gestion_video_portal', vertical())).notificacion, /ya tiene/);
+    let [{ f }] = await q('SELECT array_agg(a ORDER BY a) f FROM empresa.f_archivos_video($1) a', [pv.datoadicional]);
+    assert.equal(f.length, 2);
+    assert.equal((await llamar('empresa.p_gestion_video_portal', { transaccion: 'QUITAR_VERSION', id: pv.datoadicional, formato: 'HORIZONTAL' })).correcto, true);
+    assert.equal((await llamar('empresa.p_gestion_video_portal', video({ transaccion: 'AGREGAR_VERSION', id: pv.datoadicional }))).correcto, true, 'vuelve a subir la horizontal');
+    await comoDueno();
+    await c.query('SET LOCAL ROLE pc_app');
+    const [{ v }] = await q('SELECT empresa.f_videos_portal() v');
+    assert.equal(v.filter((x) => x.seccion === 'QUE_ES').length, 2);
+    assert.deepEqual(Object.keys(v.find((x) => x.id === pv.datoadicional).archivos).sort(), ['HORIZONTAL', 'VERTICAL']);
+    assert.ok(v.every((x) => (x.seccion === 'QUE_ES') === (x.id_modulo === null)), 'Qué es no lleva módulo');
+    const [mod] = await q(`SELECT descripcion, funciones FROM empresa.f_portal_modulos(true) WHERE codigo = 'PEREGRINACIONES'`);
+    assert.match(mod.descripcion, /movimientos, carismas y grupos/);
+    assert.ok(mod.funciones.length >= 5);
+    await comoApp(parroco, p);
+    assert.equal((await llamar('empresa.p_gestion_video_portal', video({ seccion: 'QUE_ES' }))).correcto, false, 'sólo la empresa');
+    [{ f }] = await q('SELECT array_agg(a) f FROM empresa.f_archivos_video($1) a', [pv.datoadicional]);
+    assert.equal(f, null, 'fuera de la empresa no se obtienen los archivos');
   });
 
   it('publicaciones de la parroquia: fechas, red y vigencia en la portada', async () => {

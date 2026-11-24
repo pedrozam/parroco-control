@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Respaldo cifrado de la base y de los archivos subidos, en un solo archivo. Conserva los últimos 14 días en RESPALDO_DIR.
+# Los videos del portal no entran: pesan mucho y se vuelven a subir desde Sistema > Portal.
 # El Superadministrador lo descarga desde Administración > Respaldos para guardarlo fuera del servidor.
 # Uso desde cron: 0 3 * * * /var/www/parroco-control/docker/respaldo.sh
 set -euo pipefail
@@ -18,7 +19,7 @@ temporal="$(mktemp -d)"
 trap 'rm -rf "$temporal"' EXIT
 
 docker exec pc_db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner > "$temporal/base.sql"
-docker run --rm -v parroco-control_pc_archivos:/datos:ro -v "$temporal":/salida alpine tar -cf /salida/archivos.tar -C /datos .
+docker run --rm -v parroco-control_pc_archivos:/datos:ro -v "$temporal":/salida alpine tar -cf /salida/archivos.tar --exclude=./videos -C /datos .
 
 tar -C "$temporal" -cf - base.sql archivos.tar \
   | gzip \

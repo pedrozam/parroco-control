@@ -3,12 +3,11 @@
     <header class="sticky top-0 z-30 border-b border-borde bg-fondo/90 pt-[env(safe-area-inset-top)] backdrop-blur print:hidden">
       <div class="mx-auto flex min-h-16 max-w-[96rem] items-center gap-3 px-4 sm:px-6">
         <RouterLink to="/inicio" class="shrink-0" aria-label="Ir al inicio"><PcLogo :letras="false" /></RouterLink>
-        <AppMenu :menu="menu" class="hidden flex-1 xl:flex" />
-        <div class="min-w-0 flex-1 xl:max-w-44 xl:flex-none xl:text-right">
+        <div class="min-w-0 flex-1 sm:text-right">
           <button
             v-if="sesion.parroquias.length > 1 || sesion.esEmpresa"
             type="button"
-            class="flex max-w-full items-center gap-1 rounded-lg py-1 text-left hover:text-acento xl:ml-auto"
+            class="flex max-w-full items-center gap-1 rounded-lg py-1 text-left hover:text-acento sm:ml-auto"
             @click="cambiarParroquia"
           >
             <span class="truncate text-sm font-semibold">{{ tituloAmbito }}</span>
@@ -17,6 +16,7 @@
           <p v-else class="truncate text-sm font-semibold">{{ tituloAmbito }}</p>
           <RouterLink to="/mi-cuenta" class="block truncate text-xs text-suave hover:text-acento" title="Mi cuenta">{{ sesion.usuario?.nombre }}</RouterLink>
         </div>
+        <PcAvisosCampana />
         <PcThemeToggle />
         <button type="button" class="flex size-11 shrink-0 items-center justify-center rounded-xl text-suave hover:bg-hover hover:text-texto" aria-label="Cerrar sesión" @click="cerrar">
           <PcIcono nombre="logout" />
@@ -40,38 +40,45 @@
       </div>
     </div>
 
-    <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-28 sm:px-6 lg:py-8 xl:pb-8">
+    <!-- El espacio de abajo queda reservado para la barra: el contenido nunca pasa por debajo de ella. -->
+    <main class="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:pt-8 print:p-0">
       <RouterView :key="sesion.idParroquia ?? 'empresa'" />
     </main>
 
-    <!-- En el celular, los accesos más usados y el menú completo quedan al alcance del pulgar. -->
-    <nav class="fixed inset-x-0 bottom-0 z-30 flex border-t border-borde bg-superficie/95 pb-[env(safe-area-inset-bottom)] backdrop-blur xl:hidden print:hidden" aria-label="Navegación principal">
-      <RouterLink
-        v-for="m in rapidos"
-        :key="m.nro_menu"
-        :to="m.ruta"
-        class="flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] text-suave"
-        active-class="!text-acento"
-      >
-        <PcIcono :nombre="m.icono" :tamano="22" />
-        <span class="max-w-full truncate">{{ m.nombre }}</span>
-      </RouterLink>
-      <button type="button" class="flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-acento" :aria-expanded="menuAbierto" @click="menuAbierto = true">
-        <PcIcono nombre="apps" :tamano="24" />
-        <span>Menú</span>
-      </button>
+    <!-- En todas las pantallas, los accesos más usados y el menú completo van en la barra inferior: al alcance del pulgar
+         y sin chocar con el logo ni con el contenido. Desde la tableta caben más accesos. -->
+    <nav class="fixed inset-x-0 bottom-0 z-30 border-t border-borde bg-superficie/95 pb-[env(safe-area-inset-bottom)] backdrop-blur print:hidden" aria-label="Navegación principal">
+      <div class="mx-auto flex max-w-3xl">
+        <RouterLink
+          v-for="(m, i) in rapidos"
+          :key="m.nro_menu"
+          :to="m.ruta"
+          class="min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] text-suave transition hover:text-texto sm:text-xs"
+          :class="i < MAXIMO_RAPIDOS_CELULAR ? 'flex' : 'hidden md:flex'"
+          active-class="!text-acento"
+        >
+          <PcIcono :nombre="m.icono" :tamano="22" />
+          <span class="max-w-full truncate">{{ m.nombre }}</span>
+        </RouterLink>
+        <button type="button" class="flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-acento sm:text-xs" :aria-expanded="menuAbierto" @click="menuAbierto = true">
+          <PcIcono nombre="apps" :tamano="24" />
+          <span>Menú</span>
+        </button>
+      </div>
     </nav>
 
     <!-- Menú a pantalla completa -->
-    <div v-if="menuAbierto" class="animate-fade-in animate-duration-150 fixed inset-0 z-40 overflow-y-auto bg-fondo pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] xl:hidden" role="dialog" aria-modal="true" aria-label="Menú" @keydown.esc="menuAbierto = false">
-      <div class="sticky top-0 z-10 flex min-h-16 items-center justify-between border-b border-borde bg-fondo px-4">
-        <PcLogo />
-        <button ref="botonCerrar" type="button" class="flex size-11 items-center justify-center rounded-xl hover:bg-hover" aria-label="Cerrar menú" @click="menuAbierto = false">
-          <PcIcono nombre="close" />
-        </button>
+    <div v-if="menuAbierto" class="animate-fade-in animate-duration-150 fixed inset-0 z-40 overflow-y-auto bg-fondo pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" role="dialog" aria-modal="true" aria-label="Menú" @keydown.esc="menuAbierto = false">
+      <div class="sticky top-0 z-10 border-b border-borde bg-fondo">
+        <div class="mx-auto flex min-h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+          <PcLogo />
+          <button ref="botonCerrar" type="button" class="flex size-11 items-center justify-center rounded-xl hover:bg-hover" aria-label="Cerrar menú" @click="menuAbierto = false">
+            <PcIcono nombre="close" />
+          </button>
+        </div>
       </div>
-      <div class="px-4 py-5">
-        <AppMenu :menu="menu" modo="completo" @elegir="menuAbierto = false" />
+      <div class="mx-auto max-w-6xl px-4 py-5 sm:px-6">
+        <AppMenu :menu="menu" @elegir="menuAbierto = false" />
       </div>
     </div>
   </div>
@@ -102,8 +109,10 @@ const menu = computed(() => {
   return i < 0 ? [...sesion.menu, contabilidad] : [...sesion.menu.slice(0, i), contabilidad, ...sesion.menu.slice(i)];
 });
 
-const MAXIMO_RAPIDOS = 3;
-// En la barra del celular van primero los enlaces directos y luego las opciones de cada grupo.
+// En el celular caben tres accesos y el menú; desde la tableta, cinco.
+const MAXIMO_RAPIDOS_CELULAR = 3;
+const MAXIMO_RAPIDOS = 5;
+// En la barra van primero los enlaces directos y luego las opciones de cada grupo.
 const rapidos = computed(() => {
   const conRuta = menu.value.filter((m) => m.ruta);
   return [...conRuta.filter((m) => !m.nro_menu_padre), ...conRuta.filter((m) => m.nro_menu_padre)].slice(0, MAXIMO_RAPIDOS);

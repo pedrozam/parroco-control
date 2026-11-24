@@ -1,5 +1,5 @@
 <template>
-  <button type="button" :class="conBarra ? 'bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-4' : 'bottom-[max(1rem,env(safe-area-inset-bottom))]'" class="fixed right-4 z-30 flex size-14 items-center justify-center rounded-full bg-acento text-sobre-acento shadow-lg shadow-black/30 transition hover:bg-acento-fuerte"
+  <button type="button" :class="conBarra ? 'bottom-[calc(5rem+env(safe-area-inset-bottom))]' : 'bottom-[max(1rem,env(safe-area-inset-bottom))]'" class="fixed right-4 z-30 flex size-14 items-center justify-center rounded-full bg-acento text-sobre-acento shadow-lg shadow-black/30 transition hover:bg-acento-fuerte"
     aria-label="Soporte: contáctenos" @click="abrir">
     <PcIcono nombre="support_agent" :tamano="28" />
   </button>

@@ -98,6 +98,24 @@ export const subirArchivo = async (ruta, archivo, { tipo = archivo.type, headers
   return datos;
 };
 
+// Subida de un archivo grande (un video) con el avance en porcentaje. fetch no informa el avance de lo que envía.
+export const subirConAvance = (ruta, archivo, { parametros = {}, alAvanzar = () => {} } = {}) => new Promise((resolver, rechazar) => {
+  const consulta = new URLSearchParams(Object.entries(parametros).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => [k, String(v)]));
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', `/api${ruta}${consulta.size ? `?${consulta}` : ''}`);
+  for (const [k, v] of Object.entries(encabezados())) xhr.setRequestHeader(k, v);
+  xhr.setRequestHeader('Content-Type', archivo.type || 'application/octet-stream');
+  xhr.upload.onprogress = (e) => { if (e.lengthComputable) alAvanzar(Math.min(100, Math.round((e.loaded / e.total) * 100))); };
+  xhr.onload = () => {
+    let datos = {};
+    try { datos = JSON.parse(xhr.responseText); } catch { /* respuesta sin JSON, por ejemplo del nginx */ }
+    if (xhr.status >= 200 && xhr.status < 300) resolver(datos);
+    else rechazar(new ErrorApi(xhr.status, datos.mensaje ?? (xhr.status === 413 ? 'El archivo es demasiado grande para el servidor' : 'No se pudo subir el archivo')));
+  };
+  xhr.onerror = () => rechazar(new ErrorApi(0, 'No hay conexión con el servidor'));
+  xhr.send(archivo);
+});
+
 export const api = {
   get: (ruta) => pedir('GET', ruta),
   post: (ruta, cuerpo = {}) => pedir('POST', ruta, cuerpo),
