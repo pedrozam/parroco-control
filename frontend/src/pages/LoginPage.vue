@@ -72,6 +72,7 @@
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/services/api';
+import { esApp } from '@/services/base';
 import { useSesion } from '@/stores/sesion';
 import { useToasts } from '@/stores/toasts';
 
@@ -233,7 +234,8 @@ const volverDeGoogle = async () => {
 };
 
 onMounted(() => {
-  api.get('/auth/opciones').then((o) => { googleDisponible.value = o.google; }).catch(() => {});
+  // En la app de Android Google volvería a la web y no a la app (falta su cliente de Android): sólo usuario y contraseña.
+  if (!esApp()) api.get('/auth/opciones').then((o) => { googleDisponible.value = o.google; }).catch(() => {});
   volverDeGoogle();
 });
 </script>

@@ -30,7 +30,7 @@
       <PcBoton v-if="!cuenta.mfaObligatorio" variante="secundario" icono="shield" class="shrink-0" @click="abrirMfa">{{ cuenta.mfaActivo ? 'Desactivar' : 'Activar' }}</PcBoton>
     </section>
 
-    <section v-if="cuenta.googleDisponible" class="rounded-2xl border border-borde bg-superficie p-5">
+    <section v-if="cuenta.googleDisponible && !enApp" class="rounded-2xl border border-borde bg-superficie p-5">
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="font-semibold">Ingreso con Google</h2>
         <PcEstadoBadge :texto="cuenta.googleVinculado ? 'En uso' : 'Sin usar'" :tono="cuenta.googleVinculado ? 'exito' : 'neutro'" />
@@ -69,10 +69,13 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
 import { api } from '@/services/api';
+import { esApp } from '@/services/base';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
 const toasts = useToasts();
+// Vincular Google necesita volver a la web: en la app de Android no se ofrece.
+const enApp = esApp();
 const { cargando: guardando, ejecutar } = useCarga();
 
 const cuenta = ref(null);

@@ -54,8 +54,7 @@ const aceptar = () => ejecutar(async () => {
 });
 
 const salir = async () => {
-  await sesion.salir();
-  router.push('/login');
+  router.push(await sesion.salir());
 };
 
 onMounted(() => ejecutar(async () => {

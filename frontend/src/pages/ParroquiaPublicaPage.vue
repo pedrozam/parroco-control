@@ -3,8 +3,11 @@
     <header class="sticky top-0 z-30 border-b border-borde bg-fondo/85 pt-[env(safe-area-inset-top)] backdrop-blur">
       <div class="mx-auto flex min-h-16 max-w-5xl items-center gap-2 px-4 sm:px-6">
         <a href="#inicio" class="mr-auto min-w-0 truncate font-titulo text-lg font-semibold">{{ p?.nombre ?? 'Parroquia' }}</a>
+        <PcBotonInstalar compacto clase="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde px-3 text-sm font-semibold transition hover:bg-hover" />
         <PcThemeToggle />
-        <RouterLink to="/login" class="inline-flex min-h-11 items-center rounded-xl border border-borde px-3 text-sm font-semibold transition hover:bg-hover">Ingresar</RouterLink>
+        <RouterLink :to="sesion.usuario ? '/inicio' : '/login'" class="inline-flex min-h-11 items-center rounded-xl border border-borde px-3 text-sm font-semibold transition hover:bg-hover">
+          {{ sesion.usuario ? 'Ir al sistema' : 'Ingresar' }}
+        </RouterLink>
       </div>
     </header>
 
@@ -35,7 +38,7 @@
             <li v-for="u in p.publicaciones" :key="u.id">
               <a :href="u.url" target="_blank" rel="noopener noreferrer" :aria-label="`${u.titulo}, en ${u.red} (se abre en otra pestaña)`"
                  class="group flex h-full flex-col overflow-hidden rounded-2xl border border-borde bg-superficie transition hover:border-acento">
-                <img v-if="u.foto" :src="`/api/publico/p/${encodeURIComponent(route.params.slug)}/publicaciones/${u.id}/foto`" alt="" loading="lazy" class="aspect-video w-full object-cover" />
+                <img v-if="u.foto" :src="urlApi(`/publico/p/${encodeURIComponent(route.params.slug)}/publicaciones/${u.id}/foto`)" alt="" loading="lazy" class="aspect-video w-full object-cover" />
                 <span class="flex flex-1 flex-col p-4">
                   <span class="flex items-center gap-2 text-sm font-medium text-suave"><PcRedIcono :codigo="u.codigo" :tamano="22" color />{{ u.red }}</span>
                   <span class="mt-2 font-semibold group-hover:text-acento">{{ u.titulo }}</span>
@@ -163,7 +166,7 @@
           <p class="mb-4 text-suave">Su aporte voluntario sostiene la vida de la parroquia. Escanee el QR desde la aplicación de su banco.</p>
           <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <li v-for="c in p.donaciones" :key="c.id" class="rounded-2xl border border-borde bg-superficie p-4 text-center">
-              <img :src="`/api/publico/p/${p.slug}/qr/${c.id}`" :alt="`QR de la cuenta ${c.nombre}`" loading="lazy" class="mx-auto aspect-square w-full max-w-60 rounded-xl bg-white object-contain p-2" />
+              <img :src="urlApi(`/publico/p/${p.slug}/qr/${c.id}`)" :alt="`QR de la cuenta ${c.nombre}`" loading="lazy" class="mx-auto aspect-square w-full max-w-60 rounded-xl bg-white object-contain p-2" />
               <p class="mt-3 font-semibold">{{ c.nombre }}</p>
               <p class="text-sm text-suave">{{ c.banco }}<template v-if="c.numero"> · {{ c.numero }}</template></p>
             </li>
@@ -243,14 +246,17 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { api } from '@/services/api';
+import { urlApi } from '@/services/base';
 import { useTema } from '@/composables/useTema';
 import { useToasts } from '@/stores/toasts';
+import { useSesion } from '@/stores/sesion';
 
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const VACIO = { nombre: '', telefono: '', correo: '', sacramento: null, fecha_deseada: '', mensaje: '', sitio_web: '' };
 
 const route = useRoute();
 const toasts = useToasts();
+const sesion = useSesion();
 const { tema } = useTema();
 const p = ref(null);
 const cargando = ref(true);

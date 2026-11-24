@@ -903,3 +903,13 @@ figuraba en el sitio) y "Personal".
 - Combos: las etiquetas usan guion simple (Achacachi - La Paz) y la búsqueda compara palabra por palabra, sin tildes ni guiones.
 - Avisos de la empresa: días de publicación (7 por defecto) y popup opcional con sus días (3 por defecto), que obliga a pulsar «Ya he leído» y después no vuelve a abrirse. Se releen desde la campana mientras estén publicados; el número rojo cuenta los no leídos. Nuevos destinatarios: personal de la empresa, colaboradores aceptados con cuenta, transcriptores y la página pública (sin correo; lo leído se recuerda en el navegador).
 - Módulos del portal: arriba los incluidos en el plan; debajo los adicionales en una sola fila deslizante, con borde dorado neón, que avanza sola (se pausa con el mouse o el foco y se detiene al moverla). Peregrinaciones la encabeza con el espacio de dos tarjetas.
+
+## App de Android e instalación en equipos (2026-11-24)
+
+- Se instala desde el botón «Instalar» del portal y de la página de cada parroquia: en Android descarga el APK (`/descargas/parroco-control.apk`); en Windows o Mac instala la app del navegador; en iPhone explica «Agregar a inicio». Por ahora sin Play Store. Detalle en docs/app-movil.md.
+- La app abre en el portal público; con sesión entra directo al sistema.
+- Quien trabaja en una parroquia: el equipo recuerda la página pública de su parroquia; al cerrar sesión vuelve a ella (no al portal de la empresa) y la app abre ahí. Se recuerda la última parroquia elegida. El personal de la empresa no cambia su página al dar soporte. Al vencer la sesión se sigue yendo al ingreso, para volver a entrar.
+- Sin conexión: no se amplía. Una franja avisa «Sin conexión a internet»; sólo los viajes guardados de Peregrinaciones se usan sin internet, igual que antes.
+- En la app: sin ingreso con Google (falta el cliente OAuth de Android); las descargas se guardan en Documentos/Parroco Control y se comparten; los respaldos de la empresa se descargan desde una computadora.
+- Servidor: crear `/var/www/parroco-control/descargas`, levantar de nuevo `web` (monta esa carpeta) y aplicar la migración `1838700000000`.
+- Pendiente: probar en un teléfono las subidas de fotos y comprobantes, el avance de la subida de videos, los enlaces a WhatsApp y redes, y las descargas.

@@ -5,6 +5,7 @@
 **/.env
 **/.env.*
 !**/.env.example
+!**/.env.*.example
 
 # Dependencias y compilados
 node_modules/
@@ -18,7 +19,12 @@ documentacion/
 
 # Datos en tiempo de ejecución
 datos/
+descargas/
 *.log
+
+# App de Android: lo compilado y el APK listo para subir al servidor
+frontend/android/app/build/
+frontend/salida-apk/
 
 .vscode/
 .DS_Store

@@ -4,6 +4,26 @@ import { api } from '@/services/api';
 import { borrarViajes } from '@/services/sinConexion';
 
 const CLAVE_PARROQUIA = 'pc-parroquia';
+// Página pública de la parroquia (o movimiento) de quien trabaja en este equipo. Queda guardada aunque cierre sesión: al
+// salir vuelve a ella y la app la abre al iniciar, para que cada parroquia sienta el sistema como suyo.
+const CLAVE_INICIO = 'pc-pagina-inicio';
+
+export const leerPaginaInicio = () => {
+  try {
+    const d = JSON.parse(localStorage.getItem(CLAVE_INICIO) ?? 'null');
+    return d?.slug ? d : null;
+  } catch {
+    return null;
+  }
+};
+
+const guardarPaginaInicio = (lugar) => {
+  try {
+    if (lugar?.slug) localStorage.setItem(CLAVE_INICIO, JSON.stringify({ slug: lugar.slug, nombre: lugar.nombre }));
+  } catch {
+    // Sin almacenamiento, al salir se va al ingreso.
+  }
+};
 
 const leerParroquia = () => {
   try {
@@ -92,10 +112,13 @@ export const useSesion = defineStore('sesion', () => {
     elegirParroquia(null);
   };
 
+  // Devuelve a dónde ir después: la página de su parroquia si la tiene guardada, o el ingreso.
   const salir = async () => {
     await api.post('/auth/logout').catch(() => {});
     borrarViajes();
     limpiar();
+    const inicio = leerPaginaInicio();
+    return inicio ? `/p/${inicio.slug}` : '/login';
   };
 
   const expirar = () => {
@@ -106,6 +129,8 @@ export const useSesion = defineStore('sesion', () => {
   function elegirParroquia(id) {
     idParroquia.value = id;
     guardarParroquia(id);
+    // El personal de la empresa entra a las parroquias para dar soporte: su página sigue siendo la de la empresa.
+    if (id && !esEmpresa.value) guardarPaginaInicio(parroquias.value.find((p) => p.id_parroquia === id));
   }
 
   const cargarInicio = async () => {

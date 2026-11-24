@@ -1,5 +1,6 @@
 import { useSesion } from '@/stores/sesion';
 import { useVisor } from '@/stores/visor';
+import { esApp, urlApi } from '@/services/base';
 
 export class ErrorApi extends Error {
   constructor(estado, mensaje) {
@@ -16,7 +17,7 @@ const pedir = async (metodo, ruta, cuerpo) => {
 
   let respuesta;
   try {
-    respuesta = await fetch(`/api${ruta}`, {
+    respuesta = await fetch(urlApi(ruta), {
       method: metodo,
       headers,
       credentials: 'same-origin',
@@ -63,36 +64,42 @@ export const verBlob = (b, nombre) => useVisor().mostrarBlob(b, nombre);
 export const verUrl = (url, tipo, nombre) => useVisor().mostrar({ url, tipo, nombre });
 
 // Los archivos requieren los encabezados de sesión, por eso no se abren con un enlace directo.
-export const urlArchivo = async (ruta) => URL.createObjectURL(await blob(await fetch(`/api${ruta}`, { headers: encabezados() })));
+export const urlArchivo = async (ruta) => URL.createObjectURL(await blob(await fetch(urlApi(ruta), { headers: encabezados() })));
 
-export const abrirArchivo = async (ruta) => abrir(await fetch(`/api${ruta}`, { headers: encabezados() }));
+export const abrirArchivo = async (ruta) => abrir(await fetch(urlApi(ruta), { headers: encabezados() }));
 
-export const abrirArchivoPost = async (ruta, cuerpo) => abrir(await fetch(`/api${ruta}`, {
+export const abrirArchivoPost = async (ruta, cuerpo) => abrir(await fetch(urlApi(ruta), {
   method: 'POST', headers: { ...encabezados(), 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
 }));
 
-export const guardarBlob = (b, nombre) => {
+// En la app de Android la descarga del navegador no funciona: se guarda en Documentos/Parroco Control y se ofrece abrirlo
+// o enviarlo (WhatsApp, Drive, correo).
+export const guardarBlob = async (b, nombre) => {
+  if (esApp()) {
+    const { guardarYCompartir } = await import('@/services/archivosApp');
+    return guardarYCompartir(b, nombre);
+  }
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(b), download: nombre });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 
 // Descarga lo que la API genera con lo que se le manda (por ejemplo, el Excel de las estadísticas).
-export const descargarPost = async (ruta, cuerpo, nombre) => guardarBlob(await blob(await fetch(`/api${ruta}`, {
+export const descargarPost = async (ruta, cuerpo, nombre) => guardarBlob(await blob(await fetch(urlApi(ruta), {
   method: 'POST', headers: { ...encabezados(), 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
 })), nombre);
 
-export const descargarArchivo = async (ruta, nombre) => guardarBlob(await blob(await fetch(`/api${ruta}`, { headers: encabezados() })), nombre);
+export const descargarArchivo = async (ruta, nombre) => guardarBlob(await blob(await fetch(urlApi(ruta), { headers: encabezados() })), nombre);
 
 // Guarda el archivo y devuelve el valor de un encabezado de la respuesta.
 export const descargarConEncabezado = async (ruta, nombre, encabezado) => {
-  const respuesta = await fetch(`/api${ruta}`, { headers: encabezados() });
-  guardarBlob(await blob(respuesta), nombre);
+  const respuesta = await fetch(urlApi(ruta), { headers: encabezados() });
+  await guardarBlob(await blob(respuesta), nombre);
   return respuesta.headers.get(encabezado);
 };
 
 export const subirArchivo = async (ruta, archivo, { tipo = archivo.type, headers = {} } = {}) => {
-  const respuesta = await fetch(`/api${ruta}`, { method: 'POST', headers: { ...encabezados(), ...headers, 'Content-Type': tipo }, body: archivo });
+  const respuesta = await fetch(urlApi(ruta), { method: 'POST', headers: { ...encabezados(), ...headers, 'Content-Type': tipo }, body: archivo });
   const datos = await respuesta.json().catch(() => ({}));
   if (!respuesta.ok) throw new ErrorApi(respuesta.status, datos.mensaje ?? 'No se pudo subir el archivo');
   return datos;
@@ -102,7 +109,7 @@ export const subirArchivo = async (ruta, archivo, { tipo = archivo.type, headers
 export const subirConAvance = (ruta, archivo, { parametros = {}, alAvanzar = () => {} } = {}) => new Promise((resolver, rechazar) => {
   const consulta = new URLSearchParams(Object.entries(parametros).filter(([, v]) => v !== null && v !== undefined && v !== '').map(([k, v]) => [k, String(v)]));
   const xhr = new XMLHttpRequest();
-  xhr.open('POST', `/api${ruta}${consulta.size ? `?${consulta}` : ''}`);
+  xhr.open('POST', `${urlApi(ruta)}${consulta.size ? `?${consulta}` : ''}`);
   for (const [k, v] of Object.entries(encabezados())) xhr.setRequestHeader(k, v);
   xhr.setRequestHeader('Content-Type', archivo.type || 'application/octet-stream');
   xhr.upload.onprogress = (e) => { if (e.lengthComputable) alAvanzar(Math.min(100, Math.round((e.loaded / e.total) * 100))); };

@@ -38,12 +38,19 @@ const registrar = (correo, id, resultado, req) =>
   pool.query('SELECT workflow.f_registrar_acceso($1, $2, $3, $4, $5)', [correo, id, resultado, req.ip, req.get('user-agent') ?? '']);
 
 const datosSesion = async (idUsuario) => {
-  const [parroquias, empresa, acuerdos] = await Promise.all([
+  const [parroquias, empresa, acuerdos, paginas] = await Promise.all([
     pool.query('SELECT * FROM workflow.f_mis_parroquias($1)', [idUsuario]),
     pool.query('SELECT workflow.f_es_usuario_empresa($1) AS es', [idUsuario]),
     pool.query('SELECT jsonb_array_length(empresa.f_confidencialidad_pendiente($1)) AS n', [idUsuario]),
+    pool.query('SELECT * FROM web.f_mis_paginas($1)', [idUsuario]),
   ]);
-  return { parroquias: parroquias.rows, esEmpresa: empresa.rows[0].es, confidencialidadPendiente: acuerdos.rows[0].n > 0 };
+  // La página pública de cada lugar: al cerrar sesión se vuelve a ella (ver stores/sesion.js del frontend).
+  const slugs = new Map(paginas.rows.map((p) => [p.id_parroquia, p.slug]));
+  return {
+    parroquias: parroquias.rows.map((p) => ({ ...p, slug: slugs.get(p.id_parroquia) ?? null })),
+    esEmpresa: empresa.rows[0].es,
+    confidencialidadPendiente: acuerdos.rows[0].n > 0,
+  };
 };
 
 const usuarioPorCorreo = async (correo) => (await pool.query('SELECT * FROM workflow.f_usuario_login($1)', [correo])).rows[0];

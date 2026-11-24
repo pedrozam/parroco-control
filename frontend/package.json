@@ -6,9 +6,17 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "app:build": "npm run build -- --mode app && npx cap sync android",
+    "app:abrir": "npx cap open android",
+    "app:iconos": "node scripts/generar-iconos-app.mjs && npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor #fbf8f1 --iconBackgroundColorDark #fbf8f1 --splashBackgroundColor #fbf8f1 --splashBackgroundColorDark #fbf8f1",
+    "app:apk": "npm run app:build && cd android && .\\gradlew.bat assembleDebug && cd .. && node scripts/publicar-apk.mjs",
+    "app:version": "node scripts/version-app.mjs"
   },
   "dependencies": {
+    "@capacitor/core": "^7.6.10",
+    "@capacitor/filesystem": "^7.1.9",
+    "@capacitor/share": "^7.0.4",
     "@fontsource-variable/fraunces": "^5.2.0",
     "@fontsource-variable/inter": "^5.2.0",
     "chart.js": "4.5.1",
@@ -21,6 +29,9 @@
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^7.6.10",
+    "@capacitor/cli": "^7.6.10",
+    "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/vite": "^4.1.0",
     "@vitejs/plugin-vue": "^6.0.0",
     "tailwind-animations": "^1.0.2",

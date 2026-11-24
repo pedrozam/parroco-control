@@ -37,6 +37,9 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui';
 import { useVisor } from '@/stores/visor';
+import { useToasts } from '@/stores/toasts';
+import { guardarBlob } from '@/services/api';
+import { esApp } from '@/services/base';
 
 const visor = useVisor();
 const zoom = ref(1);
@@ -89,8 +92,13 @@ watch(() => visor.actual, async (a) => {
   if (a?.tipo === 'application/pdf') { await nextTick(); dibujarPdf(a.url); }
 });
 
-const descargar = () => {
-  const el = Object.assign(document.createElement('a'), { href: visor.actual.url, download: visor.actual.nombre });
-  el.click();
+// En la app de Android se guarda en el teléfono y se ofrece abrirlo o enviarlo; en el navegador, una descarga normal.
+const descargar = async () => {
+  const { url, nombre } = visor.actual;
+  if (!esApp()) {
+    Object.assign(document.createElement('a'), { href: url, download: nombre }).click();
+    return;
+  }
+  await guardarBlob(await (await fetch(url)).blob(), nombre).catch((e) => useToasts().error(e.message));
 };
 </script>

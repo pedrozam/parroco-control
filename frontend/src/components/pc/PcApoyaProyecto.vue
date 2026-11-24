@@ -47,11 +47,12 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api, subirArchivo } from '@/services/api';
+import { urlApi } from '@/services/base';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
 // Es una imagen pública de la API: va como valor para que el empaquetador no la busque entre los archivos.
-const QR = '/api/publico/donaciones/qr';
+const QR = urlApi('/publico/donaciones/qr');
 const router = useRouter();
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();

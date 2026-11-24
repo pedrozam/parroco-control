@@ -103,6 +103,9 @@ services:
     restart: unless-stopped
     ports:
       - 127.0.0.1:8082:80
+    # El APK de Android y su version.json se copian a ./descargas del servidor (fuera del repositorio).
+    volumes:
+      - ./descargas:/usr/share/nginx/html/descargas:ro
     depends_on:
       - api
     mem_limit: 64m

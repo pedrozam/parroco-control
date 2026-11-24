@@ -137,8 +137,7 @@ const cargar = () => sesion.cargarInicio().catch((e) => toasts.error(e.message))
 const cambiarParroquia = () => router.push('/elegir-parroquia');
 
 const cerrar = async () => {
-  await sesion.salir();
-  router.push('/login');
+  router.push(await sesion.salir());
 };
 
 onMounted(cargar);

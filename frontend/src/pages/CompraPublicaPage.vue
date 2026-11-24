@@ -17,7 +17,7 @@
         <template v-if="k.estado === 'RESERVADA'">
           <h2 class="font-semibold">1. Pague por QR</h2>
           <p class="text-sm text-suave">Escanee el QR desde la aplicación de su banco y pague {{ bs(k.monto) }}.</p>
-          <img v-if="k.cuenta" :src="`/api/publico/p/${route.params.slug}/campanas/${k.id_campana}/qr/${k.cuenta.id}`" :alt="`QR de ${k.cuenta.nombre}`" class="mx-auto mt-3 aspect-square w-full max-w-64 rounded-xl bg-white object-contain p-2" />
+          <img v-if="k.cuenta" :src="urlApi(`/publico/p/${route.params.slug}/campanas/${k.id_campana}/qr/${k.cuenta.id}`)" :alt="`QR de ${k.cuenta.nombre}`" class="mx-auto mt-3 aspect-square w-full max-w-64 rounded-xl bg-white object-contain p-2" />
           <p v-if="k.cuenta" class="mt-2 text-center text-sm">{{ k.cuenta.nombre }} · {{ k.cuenta.banco }}{{ k.cuenta.numero ? ` · ${k.cuenta.numero}` : '' }}</p>
           <h2 class="mt-5 font-semibold">2. Suba el comprobante</h2>
           <p class="text-sm text-suave">Antes del {{ fechaHora(k.reserva_hasta) }}. Si no, sus tickets se liberan.</p>
@@ -52,6 +52,7 @@
 import { onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { abrirArchivo, api, subirArchivo } from '@/services/api';
+import { urlApi } from '@/services/base';
 import { useToasts } from '@/stores/toasts';
 
 const route = useRoute();

@@ -4,11 +4,14 @@ import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+// mode "app": compilación para la app de Android (npm run app:build). Las pantallas van dentro del APK y sólo cambian con
+// un APK nuevo, así que no lleva service worker.
+export default defineConfig(({ mode }) => ({
   plugins: [
     vue(),
     tailwindcss(),
     VitePWA({
+      disable: mode === 'app',
       registerType: 'autoUpdate',
       manifest: {
         name: 'Párroco Control',
@@ -18,7 +21,7 @@ export default defineConfig({
         theme_color: '#0b0e10',
         background_color: '#0b0e10',
         display: 'standalone',
-        start_url: '/inicio',
+        start_url: '/',
         icons: [
           { src: '/icono-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: '/icono-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
@@ -38,4 +41,4 @@ export default defineConfig({
     port: Number(process.env.VITE_PORT ?? 5173),
     proxy: { '/api': process.env.VITE_API_PROXY ?? 'http://localhost:5000' },
   },
-});
+}));

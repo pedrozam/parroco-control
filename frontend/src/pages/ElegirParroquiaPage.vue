@@ -63,7 +63,6 @@ const elegir = (id) => {
 };
 
 const salir = async () => {
-  await sesion.salir();
-  router.push('/login');
+  router.push(await sesion.salir());
 };
 </script>

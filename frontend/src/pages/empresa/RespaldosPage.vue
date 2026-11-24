@@ -20,7 +20,8 @@
           <PcIcono nombre="inventory_2" class="text-acento" />
           <span class="min-w-0 flex-1"><b>{{ fechaHora(a.fecha) }}</b><span v-if="i === 0" class="text-suave"> · el más reciente</span>
             <span class="block text-xs break-all text-suave">{{ a.archivo }} · {{ tamano(a.tamano) }}</span></span>
-          <a :href="`/api/empresa/respaldos/${a.archivo}`" download class="inline-flex min-h-11 items-center gap-2 rounded-xl px-4 font-semibold"
+          <span v-if="enApp" class="text-xs text-suave">Descárgalo desde una computadora</span>
+          <a v-else :href="`/api/empresa/respaldos/${a.archivo}`" download class="inline-flex min-h-11 items-center gap-2 rounded-xl px-4 font-semibold"
              :class="i === 0 ? 'bg-acento text-sobre-acento hover:bg-acento-fuerte' : 'border border-borde hover:bg-hover'" @click="alDescargar">
             <PcIcono nombre="download" :tamano="18" />Descargar
           </a>
@@ -41,9 +42,12 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { api } from '@/services/api';
+import { esApp } from '@/services/base';
 import { useCarga } from '@/composables/useCarga';
 
 const { ejecutar } = useCarga();
+// Un respaldo pesa demasiado para bajarlo al teléfono por la app: se descarga desde una computadora.
+const enApp = esApp();
 const d = ref(null);
 const atrasado = computed(() => d.value && d.value.dias_sin_descargar >= d.value.dias_recordatorio);
 const fechaHora = (x) => new Date(x).toLocaleString('es-BO', { dateStyle: 'medium', timeStyle: 'short' });

@@ -1,5 +1,6 @@
-import { createRouter, createWebHistory } from 'vue-router';
-import { useSesion } from '@/stores/sesion';
+import { START_LOCATION, createRouter, createWebHistory } from 'vue-router';
+import { leerPaginaInicio, useSesion } from '@/stores/sesion';
+import { esAppInstalada } from '@/services/base';
 import { cargarInstalacion } from '@/composables/useInstalacion';
 
 const routes = [
@@ -152,12 +153,19 @@ export const router = createRouter({
   scrollBehavior: (to) => (to.hash ? { el: to.hash } : { top: 0 }),
 });
 
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
   const sesion = useSesion();
   await sesion.cargar();
 
+  // La app (la de Android o la instalada en el equipo) abre en el portal: con sesión entra directo al sistema y, si no,
+  // a la página de la parroquia de quien trabaja en este equipo. Sólo al abrir: después el portal se visita normal.
   // En una instalación local no hay portal de la empresa: se entra directo al ingreso.
   if (to.path === '/' && (await cargarInstalacion()).local) return sesion.usuario ? '/inicio' : '/login';
+  if (from === START_LOCATION && to.path === '/' && esAppInstalada() && !sesion.sinRed) {
+    if (sesion.usuario) return '/inicio';
+    const inicio = leerPaginaInicio();
+    if (inicio) return `/p/${inicio.slug}`;
+  }
   if (to.meta.publica) return to.path === '/login' && sesion.usuario ? '/inicio' : true;
   // Sin internet no se puede validar la sesión: se abre lo que la persona guardó en su dispositivo.
   if (!sesion.usuario && sesion.sinRed) return '/sin-conexion';

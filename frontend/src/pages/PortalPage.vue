@@ -5,6 +5,7 @@
         <!-- Las secciones van en la barra inferior, en todas las pantallas: arriba sólo el logo, los avisos, el tema y el ingreso. -->
         <a href="#inicio" class="mr-auto" aria-label="Párroco Control, inicio"><PcLogo /></a>
         <PcAvisosCampana publico />
+        <PcBotonInstalar compacto clase="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde px-3 text-sm font-semibold transition hover:bg-hover" />
         <PcThemeToggle />
         <RouterLink :to="sesion.usuario ? '/inicio' : '/login'" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-acento px-4 text-sm font-semibold text-sobre-acento transition hover:bg-acento-fuerte">
           {{ sesion.usuario ? 'Ir al sistema' : 'Ingresar' }}
@@ -231,6 +232,7 @@
         </button>
         <RouterLink to="/quienes-somos" :class="mosaico"><PcIcono nombre="info" :tamano="28" class="text-acento" />Quiénes somos</RouterLink>
         <RouterLink to="/parroquias" :class="mosaico"><PcIcono nombre="search" :tamano="28" class="text-acento" />Buscar parroquia</RouterLink>
+        <PcBotonInstalar :clase="mosaico" />
         <RouterLink to="/centro-de-ayuda" :class="mosaico"><PcIcono nombre="help" :tamano="28" class="text-acento" />Centro de ayuda</RouterLink>
         <RouterLink :to="sesion.usuario ? '/inicio' : '/login'" :class="mosaico"><PcIcono nombre="login" :tamano="28" class="text-acento" />{{ sesion.usuario ? 'Ir al sistema' : 'Ingresar' }}</RouterLink>
       </div>
