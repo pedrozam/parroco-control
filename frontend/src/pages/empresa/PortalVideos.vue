@@ -31,7 +31,7 @@
           <div v-for="f in FORMATOS" :key="f.id" class="flex flex-col gap-1 rounded-xl border border-borde bg-elevada p-2">
             <p class="flex items-center gap-1 text-xs font-semibold"><PcIcono :nombre="f.icono" :tamano="16" class="text-acento" />{{ f.nombre }}</p>
             <template v-if="v.archivos[f.id]">
-              <video :src="urlApi(`/publico/videos/${v.archivos[f.id].archivo}#t=0.1`)" preload="metadata" muted playsinline controls
+              <video :src="`/api/publico/videos/${v.archivos[f.id].archivo}#t=0.1`" preload="metadata" muted playsinline controls
                      class="mx-auto max-h-48 w-full rounded-lg bg-black object-contain" :class="f.id === 'VERTICAL' ? 'aspect-9/16 max-w-27' : 'aspect-video'" />
               <p class="text-xs text-suave">{{ detalle(v.archivos[f.id]) }}</p>
               <p v-if="v.archivos[f.id].sin_archivo" class="flex items-start gap-1 text-xs text-alerta">
@@ -111,7 +111,6 @@
 // Párroco Control o la tarjeta de un módulo), ordenar, editar y eliminar (borra los archivos del servidor).
 import { computed, onMounted, reactive, ref } from 'vue';
 import { api, subirConAvance } from '@/services/api';
-import { urlApi } from '@/services/base';
 import { useToasts } from '@/stores/toasts';
 import VideoLugar from './PortalVideoLugar.vue';
 

@@ -6,7 +6,7 @@
       <video
         :key="`${actual.id}-${version(actual).archivo}`"
         ref="reproductor"
-        :src="urlApi(`/publico/videos/${version(actual).archivo}#t=0.1`)"
+        :src="`/api/publico/videos/${version(actual).archivo}#t=0.1`"
         :aria-label="actual.titulo"
         preload="metadata"
         playsinline
@@ -39,7 +39,6 @@
 // Cada video puede tener versión horizontal (computadora) y vertical (celular): se muestra la que va con la pantalla y,
 // si falta, la otra.
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
-import { urlApi } from '@/services/base';
 
 const props = defineProps({ videos: { type: Array, required: true } });
 
