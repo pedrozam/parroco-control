@@ -56,7 +56,22 @@ scp salida-apk/parroco-control.apk salida-apk/version.json root@IP_DEL_DROPLET:/
   contenedor monta esa carpeta en `/descargas/`).
 - Para comprobar: `https://parrocontrol.pymsystems.com/descargas/version.json` muestra la versión nueva.
 
-Después guarde el cambio de versión en el repositorio (`git commit -am "App Android 1.1"`).
+Después guarde el cambio de versión en el repositorio:
+
+```powershell
+# PowerShell 5.1 (la terminal por defecto de Windows y VS Code): no acepta &&
+git commit -am "App Android 1.1"; if ($?) { git push }
+```
+
+```bash
+# Git Bash o PowerShell 7
+git commit -am "App Android 1.1" && git push
+```
+
+- En PowerShell 5.1, `&&` da un error de sintaxis y no se ejecuta nada de la línea. `if ($?)` hace lo mismo que `&&`:
+  sube los cambios sólo si el commit salió bien. Con `git commit -am "..."; git push` se ejecutan los dos siempre.
+- PowerShell 7 (`winget install Microsoft.PowerShell`) sí acepta `&&` y `||`.
+- `-a` sólo incluye archivos que git ya seguía; si hay archivos nuevos, antes ejecute `git add .`.
 
 ### Otros comandos
 
