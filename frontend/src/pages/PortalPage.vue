@@ -2,10 +2,10 @@
   <div class="min-h-dvh overflow-x-clip">
     <header class="sticky top-0 z-30 border-b border-borde bg-fondo/85 pt-[env(safe-area-inset-top)] backdrop-blur">
       <div class="mx-auto flex min-h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
-        <!-- Las secciones van en la barra inferior, en todas las pantallas: arriba sólo el logo, los avisos, el tema y el ingreso. -->
+        <!-- Las secciones van en la barra inferior, en todas las pantallas: arriba sólo el logo, los avisos, el tema y el ingreso.
+             El botón Instalar está en la portada, debajo de Ver módulos. -->
         <a href="#inicio" class="mr-auto" aria-label="Párroco Control, inicio"><PcLogo /></a>
         <PcAvisosCampana publico />
-        <PcBotonInstalar compacto clase="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde px-3 text-sm font-semibold transition hover:bg-hover" />
         <PcThemeToggle />
         <RouterLink :to="sesion.usuario ? '/inicio' : '/login'" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-acento px-4 text-sm font-semibold text-sobre-acento transition hover:bg-acento-fuerte">
           {{ sesion.usuario ? 'Ir al sistema' : 'Ingresar' }}
@@ -21,9 +21,11 @@
           <p class="animate-fade-in-up animate-duration-300 mb-3 text-sm font-semibold tracking-wide text-[#9becfa] uppercase">Hecho en Bolivia para parroquias católicas</p>
           <h1 class="animate-fade-in-up animate-duration-300 max-w-2xl text-4xl leading-tight font-semibold sm:text-6xl">La vida de tu parroquia, en orden y al alcance de la mano</h1>
           <p class="animate-fade-in-up animate-duration-300 mt-5 max-w-xl text-lg text-[#d3dfe4]">Sacramentos, misas, contabilidad y comunidad en un solo lugar, desde el celular o la computadora, con los datos de tus feligreses protegidos.</p>
-          <div class="animate-fade-in-up animate-duration-300 mt-8 flex flex-col gap-3 sm:flex-row">
+          <!-- En celular, los tres botones uno debajo del otro; en pantallas anchas, Instalar queda justo debajo de Ver módulos. -->
+          <div class="animate-fade-in-up animate-duration-300 mt-8 grid gap-3 sm:grid-cols-2 sm:self-start">
             <button type="button" class="inline-flex min-h-12 items-center justify-center rounded-xl bg-[#5fe0f5] px-6 font-semibold text-[#03232a] transition hover:bg-[#9becfa]" @click="abrirSolicitud()">Solicitar acceso</button>
             <a href="#modulos" class="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/30 px-6 font-semibold transition hover:bg-white/10">Ver módulos</a>
+            <PcBotonInstalar clase="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#5fe0f5]/50 px-6 font-semibold text-[#9becfa] transition hover:bg-white/10 sm:col-start-2" />
           </div>
         </div>
       </section>
