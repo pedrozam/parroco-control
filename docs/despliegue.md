@@ -324,3 +324,20 @@ La migración `1837900000000` agrega las donaciones. Quedan apagadas: para mostr
 Cobros > Donaciones > Configurar, elija una cuenta de cobro con QR (se sube en Cobros > Pagos), escriba el mensaje y
 marque «Mostrar en el portal». Los comprobantes se guardan en la carpeta `donaciones` del volumen de archivos. Antes,
 complete en Configuración la razón social, el NIT, el domicilio y el correo de la empresa: la constancia los muestra.
+
+## Fotos del portal, contratos en PDF y entrega de dinero de la empresa
+
+La migración `1838800000000` corrige el acceso directo de la contabilidad de la empresa que muestra el dinero por
+confirmar entre cajas: antes se buscaba por su número, que cambia de una base a otra, y ahora por su función. No pide
+pasos manuales.
+
+La migración `1838900000000` agrega las fotos del portal (Sistema > Portal > Imágenes) y registra como «Del sistema»
+las que ya venían con la página. Las fotos nuevas se guardan en la carpeta `portal-imagenes` del volumen de archivos y,
+a diferencia de los videos, sí entran en el respaldo. Al arrancar, la API borra los archivos que quedaron sin ficha. Las
+fotos pesan hasta 5 MB y nginx ya acepta 6 MB por petición: no hace falta cambiarlo.
+
+La migración `1839000000000` permite descargar en PDF cada versión publicada del contrato, desde Sistema > Contratos.
+No pide pasos manuales.
+
+Después de aplicarlas, abra el portal y compruebe que la portada, Peregrinaciones, la sección de seguridad y el inicio de
+sesión muestran una foto.

@@ -1,5 +1,5 @@
 <template>
-  <PcPageHeader titulo="Portal" descripcion="El texto de «Qué es Párroco Control», los videos de presentación y las redes sociales del portal">
+  <PcPageHeader titulo="Portal" descripcion="El texto de «Qué es Párroco Control», las fotos de parroquias, los videos de presentación y las redes sociales del portal">
     <a href="/quienes-somos" target="_blank" rel="noopener" class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde bg-elevada px-4 text-sm font-semibold hover:bg-hover">
       <PcIcono nombre="open_in_new" :tamano="20" />Ver la página</a>
   </PcPageHeader>
@@ -9,6 +9,7 @@
             :class="ver === t.id ? 'bg-acento/15 text-acento' : 'text-suave hover:text-texto'" @click="ver = t.id">{{ t.nombre }}</button>
   </div>
   <PortalVideos v-if="ver === 'videos'" />
+  <PortalImagenes v-else-if="ver === 'imagenes'" />
   <PcSkeleton v-else-if="!d" class="h-64" />
 
   <!-- ---------------------------------------------------------------- qué es Párroco Control -->
@@ -141,8 +142,9 @@ import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 import { ayudaDireccion, dominiosDe } from '@/utils/redes';
 import PortalVideos from './PortalVideos.vue';
+import PortalImagenes from './PortalImagenes.vue';
 
-const PESTANAS = [{ id: 'quienes', nombre: 'Qué es Párroco Control' }, { id: 'videos', nombre: 'Videos' }, { id: 'redes', nombre: 'Redes sociales' }];
+const PESTANAS = [{ id: 'quienes', nombre: 'Qué es Párroco Control' }, { id: 'imagenes', nombre: 'Imágenes' }, { id: 'videos', nombre: 'Videos' }, { id: 'redes', nombre: 'Redes sociales' }];
 const icono = 'flex size-10 items-center justify-center rounded-lg text-suave hover:bg-hover disabled:opacity-30';
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();

@@ -1,7 +1,7 @@
 <template>
   <main class="grid min-h-dvh lg:grid-cols-2">
     <section class="relative hidden overflow-hidden bg-superficie lg:flex lg:flex-col lg:justify-end lg:p-14">
-      <img src="/img/portal/parroquia-fachada.webp" alt="" class="absolute inset-0 size-full object-cover" />
+      <img v-if="fondo" :src="fondo" alt="" class="animate-fade-in absolute inset-0 size-full object-cover" />
       <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/60 to-black/30" />
       <div class="animate-fade-in-up relative max-w-md text-[#e8f0f3]">
         <h2 class="text-4xl leading-tight font-semibold">La vida de tu parroquia, en orden y al alcance.</h2>
@@ -75,6 +75,13 @@ import { api } from '@/services/api';
 import { esApp } from '@/services/base';
 import { useSesion } from '@/stores/sesion';
 import { useToasts } from '@/stores/toasts';
+import { elegirFotos } from '@/utils/imagen';
+
+// Fondo de la computadora (en el celular no se muestra): una de las fotos de «Inicio de sesión», al azar.
+const fondo = ref(null);
+if (window.matchMedia('(min-width: 1024px)').matches) {
+  api.get('/publico/imagenes').catch(() => null).then((l) => { fondo.value = elegirFotos(l).INGRESO.src; });
+}
 
 const CLAVE_VOLVER = 'pc-login-volver';
 

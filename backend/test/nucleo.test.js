@@ -6729,8 +6729,9 @@ describe('contabilidad de la empresa', () => {
     assert.deepEqual((await movimientos('GASTO_PROG')).map((x) => [x.tipo, Number(x.monto), x.codigo]), [['GASTO', 125.5, 'HOSTING']]);
     await comoDueno();
     const [{ proximo }] = await q('SELECT proximo::text FROM empresa.gastos_programados WHERE id_gasto = $1', [g.datoadicional]);
-    const esperado = new Date(dia(3)); esperado.setMonth(esperado.getMonth() + 1);
-    assert.equal(proximo, esperado.toISOString().slice(0, 10), 'pasa al mes siguiente');
+    // El mes siguiente se calcula en la base: en JavaScript la zona horaria y los fines de mes lo correrían un día.
+    const [{ esperado }] = await q(`SELECT ($1::date + interval '1 month')::date::text esperado`, [dia(3)]);
+    assert.equal(proximo, esperado, 'pasa al mes siguiente');
 
     await enLugar();
     const [{ s }] = await q('SELECT empresa.f_sostenibilidad() s');

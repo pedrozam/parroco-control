@@ -15,6 +15,7 @@ import { ticketsPdf } from '../utils/ticketsPdf.js';
 import { constanciaDonacionPdf } from '../utils/constanciaDonacionPdf.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 import { DIR_VIDEOS, NOMBRE_VIDEO, videosConArchivo } from '../utils/videos.js';
+import { DIR_IMAGENES, imagenesConArchivo, NOMBRE_IMAGEN } from '../utils/imagenesPortal.js';
 
 export const rutas = Router();
 
@@ -43,7 +44,7 @@ rutas.get('/portal', async (_req, res) => {
     pool.query('SELECT * FROM empresa.f_portal_paises()'),
     pool.query('SELECT empresa.f_portal_colaboradores() AS datos'),
     pool.query('SELECT empresa.f_portal_grupos() AS datos'),
-    pool.query('SELECT empresa.f_quienes_somos() AS q, empresa.f_redes_empresa() AS r, empresa.f_videos_portal() AS v'),
+    pool.query('SELECT empresa.f_quienes_somos() AS q, empresa.f_redes_empresa() AS r, empresa.f_videos_portal() AS v, empresa.f_imagenes_portal() AS i'),
     // Peregrinaciones no es un módulo del plan, pero el portal lo presenta como una tarjeta más.
     pool.query("SELECT id, titulo, descripcion, imagen, estado, funciones FROM empresa.f_portal_modulos(true) WHERE codigo = 'PEREGRINACIONES'"),
   ]);
@@ -60,6 +61,21 @@ rutas.get('/portal', async (_req, res) => {
     redes: portal.rows[0].r,
     peregrinaciones: peregrinaciones.rows[0] ?? null,
     videos: await videosConArchivo(portal.rows[0].v),
+    imagenes: await imagenesConArchivo(portal.rows[0].i),
+  });
+});
+
+// Fotos del portal por lugar, para las páginas que no piden /portal (el inicio de sesión).
+rutas.get('/imagenes', async (_req, res) => {
+  const { rows } = await pool.query('SELECT empresa.f_imagenes_portal() AS i');
+  res.set('Cache-Control', 'no-cache').json(await imagenesConArchivo(rows[0].i));
+});
+
+// El archivo de una foto subida: el nombre es al azar y no cambia, así que se puede guardar en caché.
+rutas.get('/imagenes/:archivo', (req, res, next) => {
+  if (!NOMBRE_IMAGEN.test(req.params.archivo)) throw new ErrorApi(404, 'Foto no encontrada');
+  res.sendFile(req.params.archivo, { root: DIR_IMAGENES, maxAge: '30d', immutable: true }, (e) => {
+    if (e && !res.headersSent) next(e.code === 'ENOENT' || e.status === 404 ? new ErrorApi(404, 'Foto no encontrada') : e);
   });
 });
 

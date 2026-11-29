@@ -2,13 +2,14 @@ import { createReadStream } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { env } from '../config/env.js';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereRolEmpresa } from '../middlewares/autenticar.js';
 import { avisarAccesoAgregado, avisarDonacionResultado, avisarFinResponsable, avisarRechazoSolicitud, avisarResultadoServicio, entregarBienvenida } from '../utils/correo.js';
 import { constanciaDonacionPdf } from '../utils/constanciaDonacionPdf.js';
-import { enviarArchivo, leerArchivo } from '../utils/archivos.js';
+import { borrarArchivo, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
+import { borrarImagen, marcarImagenesSinArchivo, SUB_IMAGENES } from '../utils/imagenesPortal.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 import { borrarVideo, marcarVideosSinArchivo, recibirVideo } from '../utils/videos.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
@@ -129,6 +130,44 @@ rutas.post('/portal/videos/gestion', async (req, res) => {
     return { r: await gestionar(c, 'empresa.p_gestion_video_portal', req.body), archivos: borrar };
   });
   for (const a of archivos) await borrarVideo(a);
+  res.json(r);
+});
+
+// ---------------------------------------------------------------- fotos de parroquias del portal
+const imagenesAdmin = async (req) => (await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_imagenes_admin() AS d')))[0].d;
+
+rutas.get('/portal/imagenes', async (req, res) => {
+  const d = await imagenesAdmin(req);
+  res.json({ ...d, imagenes: await marcarImagenesSinArchivo(d.imagenes) });
+});
+
+// La foto llega como cuerpo binario (el navegador ya la achicó a WebP); el lugar, la descripción y las medidas, en la URL.
+// Si la base la rechaza, el archivo se borra.
+rutas.post('/portal/imagenes', express.raw({ type: () => true, limit: '6mb' }), async (req, res) => {
+  const { limites } = await imagenesAdmin(req);
+  if (req.body?.length > Number(limites.max_mb) * 1048576) throw new ErrorApi(413, `La foto pasa de ${limites.max_mb} MB`);
+  const a = await guardarArchivo(req.body, ['webp', 'jpg', 'png'], [SUB_IMAGENES]);
+  const medida = (x) => (/^\d{1,5}$/.test(String(x ?? '')) ? Number(x) : null);
+  try {
+    res.status(201).json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_imagen_portal', {
+      transaccion: 'REGISTRAR_IMAGEN', lugar: String(req.query.lugar ?? ''), descripcion: String(req.query.descripcion ?? ''),
+      archivo: a.nombre, tipo: a.tipo, tamano: req.body.length, ancho: medida(req.query.ancho), alto: medida(req.query.alto),
+    })));
+  } catch (e) {
+    await borrarArchivo(a.ruta);
+    throw e;
+  }
+});
+
+rutas.post('/portal/imagenes/gestion', async (req, res) => {
+  const tr = req.body?.transaccion;
+  if (!['EDITAR_IMAGEN', 'MOSTRAR_IMAGEN', 'OCULTAR_IMAGEN', 'ELIMINAR_IMAGEN'].includes(tr)) throw new ErrorApi(400, 'Transacción no válida');
+  // Al quitar una foto subida, el archivo se borra del disco después de confirmar la baja en la base.
+  const { r, archivo } = await enContexto(req.ctx, async (c) => {
+    const x = tr === 'ELIMINAR_IMAGEN' ? (await filas(c, 'SELECT empresa.f_archivo_imagen($1) AS a', [Number(req.body.id) || 0]))[0]?.a : null;
+    return { r: await gestionar(c, 'empresa.p_gestion_imagen_portal', req.body), archivo: x };
+  });
+  if (archivo) await borrarImagen(archivo);
   res.json(r);
 });
 

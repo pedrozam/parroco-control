@@ -514,8 +514,8 @@ figuraba en el sitio) y "Personal".
   la parroquia, cómo se cuidan, la sección de Google Calendar con la declaración de uso limitado que exige Google,
   proveedores, conservación y cookies.
 - Nuevo parámetro `EMPRESA_CORREO` (tipo CORREO, se valida al guardarlo en *Configuración*).
-- Pendiente: completar en *Configuración* la razón social (hoy dice "Párroco Control", mientras el pie del portal
-  dice PyM Systems), el domicilio y el correo; y, si se quiere, una página de condiciones de uso.
+- Completados en *Configuración* el domicilio y el correo de la empresa (2026-11-29); la razón social se dejó como
+  "Párroco Control". Queda opcional una página de condiciones de uso.
 
 ## Página web parroquial (Fase 9, 3.10)
 
@@ -913,3 +913,20 @@ figuraba en el sitio) y "Personal".
 - En la app: sin ingreso con Google (falta el cliente OAuth de Android); las descargas se guardan en Documentos/Parroco Control y se comparten; los respaldos de la empresa se descargan desde una computadora.
 - Servidor: crear `/var/www/parroco-control/descargas`, levantar de nuevo `web` (monta esa carpeta) y aplicar la migración `1838700000000`.
 - Pendiente: probar en un teléfono las subidas de fotos y comprobantes, el avance de la subida de videos, los enlaces a WhatsApp y redes, y las descargas.
+
+## Fotos del portal y PDF de las versiones del contrato (2026-11-29)
+
+- Fotos de parroquias (Sistema > Portal > Imágenes), por lugar: portada, tarjeta de Peregrinaciones, «Los datos de tus fieles, bien cuidados», galería «Cada comunidad tiene su historia» y fondo del inicio de sesión (en la computadora).
+- Rotación: en cada visita el portal elige al azar entre las fotos visibles de cada lugar; una por lugar y cinco en la galería (la primera más grande). Una foto se puede ocultar (sale de la rotación sin perderla) o quitar.
+- La portada, Peregrinaciones, la sección de seguridad y el inicio de sesión deben conservar al menos una foto visible; la galería puede quedar vacía y entonces no se muestra. Si el portal no responde, se usan las fotos que vienen con el sistema.
+- Las fotos que ya traía el sistema quedan registradas como «Del sistema»: al quitarlas no se borra ningún archivo. Las nuevas se achican en el navegador a 1920 píxeles y se suben en WebP (JPG, PNG o WebP de hasta 5 MB; hasta 20 por lugar, configurable). Se guardan en el disco de la API (`portal-imagenes`), como los videos.
+- Contratos: cada versión publicada (la vigente y las retiradas) se descarga en PDF desde Sistema > Contratos, como modelo. Los datos de la empresa se llenan; los de cada párroco, el plan, los montos y la fecha salen como «________».
+- Servidor: aplicar las migraciones `1838900000000` y `1839000000000` (con `1838800000000`, ver más abajo).
+
+## Correcciones de la contabilidad de la empresa (2026-11-29)
+
+- La corrida completa de pruebas sobre una base limpia dio 375 de 377. Las dos fallas estaban en la contabilidad de la empresa, no en los módulos de la parroquia.
+- Entrega de dinero entre cajas: el acceso directo «por confirmar» se ocultaba porque la función de accesos lo buscaba por su número (98), que cambia según el orden en que se crean los datos. La migración `1838800000000` lo identifica por su función (`contabilidad.f_contar_por_confirmar`).
+- Gastos programados: la prueba calculaba en JavaScript el siguiente vencimiento y la zona horaria y los fines de mes lo corrían un día. Ahora la fecha esperada se calcula en PostgreSQL, igual que en el sistema.
+- Resultado: 377 de 377 pruebas aprobadas.
+- Servidor: aplicar la migración `1838800000000` junto con `1838900000000` y `1839000000000`.

@@ -209,6 +209,13 @@ rutasEmpresa.get('/contratos', async (req, res) => {
   res.json(f.datos);
 });
 
+// Una versión publicada (vigente o retirada) como modelo en PDF: los datos de cada suscripción salen en blanco.
+rutasEmpresa.get('/contratos/versiones/:id/pdf', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_contrato_version($1) AS datos', [id(req.params.id)]));
+  if (!f.datos) throw new ErrorApi(404, 'Esa versión del contrato no se publicó');
+  enviarArchivo(res, Buffer.from(await contratoPdf(f.datos)), 'application/pdf', `contrato-version-${f.datos.version}.pdf`);
+});
+
 rutasEmpresa.post('/contratos/versiones', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_contrato_version', req.body)));
 });

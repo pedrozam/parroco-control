@@ -12,6 +12,8 @@
           <span v-if="v.publicada_en" class="block text-xs text-suave">Publicada el {{ dmy(v.publicada_en) }}</span></span>
         <PcEstadoBadge :texto="v.estado_descripcion" :tono="v.estado_tono" />
         <PcBoton v-if="!puedeEditar(v)" variante="secundario" icono="visibility" @click="abrir(v, true)">Ver</PcBoton>
+        <!-- Las publicadas (vigente o retiradas) se descargan como modelo, con los datos de cada párroco en blanco. -->
+        <PcBoton v-if="v.publicada_en" variante="secundario" icono="download" @click="descargarVersion(v)">PDF</PcBoton>
         <PcAccionesWorkflow :acciones="v.acciones" @accion="(a) => accionVersion(v, a)" />
       </li>
     </ul>
@@ -68,7 +70,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
-import { abrirArchivo, api } from '@/services/api';
+import { abrirArchivo, api, descargarArchivo } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
@@ -97,6 +99,7 @@ const puedeEditar = (v) => v.acciones.some((a) => a.transaccion === 'EDITAR_VERS
 
 const cargar = () => ejecutar(async () => { datos.value = await api.get(`${BASE}/contratos`); });
 const ver = (ruta) => ejecutar(() => abrirArchivo(`${BASE}${ruta}`));
+const descargarVersion = (v) => ejecutar(() => descargarArchivo(`${BASE}/contratos/versiones/${v.id}/pdf`, `contrato-version-${v.version}.pdf`));
 
 // Una versión nueva parte del texto de la última.
 const abrir = (v, lectura = false) => {

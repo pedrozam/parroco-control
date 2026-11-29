@@ -15,7 +15,8 @@
 
     <main>
       <section id="inicio" class="relative isolate overflow-hidden">
-        <img src="/img/portal/parroquia-plaza.webp" alt="Patio y templo de una parroquia en La Paz" class="absolute inset-0 -z-20 size-full object-cover" fetchpriority="high" />
+        <!-- Las fotos se eligen al azar en cada visita entre las de Sistema › Portal › Imágenes. -->
+        <img v-if="fotos" :src="fotos.PORTADA.src" :alt="fotos.PORTADA.alt" class="animate-fade-in animate-duration-300 absolute inset-0 -z-20 size-full object-cover" fetchpriority="high" />
         <div class="absolute inset-0 -z-10 bg-linear-to-r from-black/90 via-black/75 to-black/35" />
         <div class="mx-auto flex min-h-[78dvh] max-w-6xl flex-col justify-center px-4 py-20 text-[#e8f0f3] sm:px-6">
           <p class="animate-fade-in-up animate-duration-300 mb-3 text-sm font-semibold tracking-wide text-[#9becfa] uppercase">Hecho en Bolivia para parroquias católicas</p>
@@ -101,7 +102,7 @@
               <!-- Peregrinaciones: sin montos, para qué sirve y a quiénes va dirigido. -->
               <article v-if="peregrinacion" id="peregrinaciones"
                        :class="[dorado, 'flex w-[85%] shrink-0 snap-start scroll-mt-20 flex-col sm:w-full sm:flex-row lg:w-[calc((100%-1rem)/2)]']">
-                <img src="/img/portal/galeria-1.webp" alt="Iglesia celeste con torre entre montañas verdes" class="aspect-video w-full object-cover sm:aspect-auto sm:w-2/5" loading="lazy" />
+                <img v-if="fotos" :src="fotos.PEREGRINACIONES.src" :alt="fotos.PEREGRINACIONES.alt" class="aspect-video w-full object-cover sm:aspect-auto sm:w-2/5" loading="lazy" />
                 <div class="flex flex-1 flex-col gap-2 p-4 sm:p-5">
                   <p class="text-xs font-semibold tracking-wide text-dorado uppercase">Parroquias, movimientos, carismas y grupos</p>
                   <h4 class="font-titulo text-xl font-semibold sm:text-2xl">{{ peregrinacion.titulo }}</h4>
@@ -136,7 +137,8 @@
 
       <section id="seguridad" class="scroll-mt-20 border-y border-borde bg-superficie">
         <div class="mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2">
-          <img src="/img/portal/parroquia-fachada.webp" alt="Fachada de un templo con una gran cruz blanca" class="aspect-4/3 w-full rounded-2xl object-cover" loading="lazy" />
+          <img v-if="fotos" :src="fotos.SEGURIDAD.src" :alt="fotos.SEGURIDAD.alt" class="aspect-4/3 w-full rounded-2xl object-cover" loading="lazy" />
+          <div v-else class="aspect-4/3 w-full rounded-2xl bg-hover" />
           <div>
             <h2 class="text-3xl font-semibold">Los datos de tus fieles, bien cuidados</h2>
             <p class="mt-3 text-suave">Una partida sacramental guarda información sensible que la parroquia custodia por generaciones.</p>
@@ -150,12 +152,13 @@
         </div>
       </section>
 
-      <section class="mx-auto max-w-6xl px-4 pt-16 sm:px-6 sm:pt-20" aria-labelledby="galeria">
+      <!-- La primera foto de la galería va más grande; sin fotos, la sección no se muestra. -->
+      <section v-if="fotos?.GALERIA.length" class="mx-auto max-w-6xl px-4 pt-16 sm:px-6 sm:pt-20" aria-labelledby="galeria">
         <h2 id="galeria" class="text-3xl font-semibold">Cada comunidad tiene su historia</h2>
         <p class="mt-2 text-suave">Templos, capillas y altares que guardan generaciones de fe.</p>
         <div class="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <img src="/img/portal/galeria-1.webp" alt="Iglesia celeste con torre entre montañas verdes" class="row-span-2 size-full rounded-2xl object-cover" loading="lazy" />
-          <img v-for="f in galeria" :key="f.src" :src="`/img/portal/${f.src}.webp`" :alt="f.alt" class="aspect-4/3 w-full rounded-2xl object-cover" loading="lazy" />
+          <img v-for="(f, i) in fotos.GALERIA" :key="f.src" :src="f.src" :alt="f.alt" loading="lazy"
+               :class="i === 0 && fotos.GALERIA.length > 2 ? 'row-span-2 size-full rounded-2xl object-cover' : 'aspect-4/3 w-full rounded-2xl object-cover'" />
         </div>
       </section>
 
@@ -538,7 +541,7 @@
     <PcSoporte con-barra />
 
     <PcDialog :model-value="Boolean(moduloAbierto)" :titulo="moduloAbierto?.titulo ?? ''" @update:model-value="moduloAbierto = null">
-      <img v-if="moduloAbierto" :src="moduloAbierto === peregrinacion ? '/img/portal/galeria-1.webp' : `/img/modulos/${moduloAbierto.imagen}.svg`" alt="" class="mb-4 aspect-video w-full rounded-xl object-cover" />
+      <img v-if="moduloAbierto" :src="moduloAbierto === peregrinacion ? fotos?.PEREGRINACIONES.src : `/img/modulos/${moduloAbierto.imagen}.svg`" alt="" class="mb-4 aspect-video w-full rounded-xl object-cover" />
       <p class="text-suave">{{ moduloAbierto?.descripcion }}</p>
       <h3 class="mt-4 font-semibold">Funcionalidades</h3>
       <ul class="mt-2 space-y-2">
@@ -570,6 +573,7 @@ import { api, ErrorApi, subirArchivo } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useSesion } from '@/stores/sesion';
 import { useToasts } from '@/stores/toasts';
+import { elegirFotos } from '@/utils/imagen';
 
 // Secciones del menú; las principales van además en la barra inferior, en todas las pantallas.
 const SECCIONES = [
@@ -616,12 +620,8 @@ const seguridad = [
   { icono: 'admin_panel_settings', titulo: 'Cada quien ve lo suyo', texto: 'Permisos por perfil, aislamiento entre parroquias y registro de las acciones.' },
 ];
 
-const galeria = [
-  { src: 'galeria-2', alt: 'Templo colonial de piedra bajo un cielo azul' },
-  { src: 'galeria-3', alt: 'Fachada de un templo iluminada de noche' },
-  { src: 'galeria-4', alt: 'Iglesia blanca de campanario alto entre árboles de otoño' },
-  { src: 'galeria-5', alt: 'Retablo dorado en el interior de un templo' },
-];
+// Fotos de esta visita, elegidas al azar entre las de cada lugar (las de siempre si el portal no responde).
+const fotos = ref(null);
 
 const estados = {
   DISPONIBLE: { texto: 'Disponible', tono: 'exito' },
@@ -907,6 +907,7 @@ onMounted(async () => {
   try {
     cotizarViaje();
     portal.value = await api.get('/publico/portal');
+    fotos.value = elegirFotos(portal.value.imagenes);
     registro.value = await api.get('/publico/registro').catch(() => null);
     if (registro.value?.activo) modo.value = 'directo';
     eleccion.parroquias = portal.value.plan.incluye_parroquias;
@@ -916,6 +917,7 @@ onMounted(async () => {
     form.id_pais = portal.value.paises[0]?.id ?? null;
     if (form.id_pais) await cargarDiocesis();
   } catch (e) {
+    fotos.value ??= elegirFotos(null);
     toasts.error(e.message);
   }
 });
