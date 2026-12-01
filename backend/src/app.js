@@ -37,6 +37,7 @@ import { rutas as ayuda } from './modulos/ayuda.rutas.js';
 import { rutas as estadisticas } from './modulos/estadisticas.rutas.js';
 import { bloqueoLicencia, rutasEmpresa as licenciasEmpresa, rutasLocal as licenciaLocal, rutasRenovar as licenciasRenovar } from './modulos/licencias.rutas.js';
 import { rutasEmpresa as cobroEmpresa, rutasParroco as cobroParroco } from './modulos/cobroSuscripcion.rutas.js';
+import { rutas as documentos, rutasEmpresa as documentosEmpresa } from './modulos/documentos.rutas.js';
 import { rutasEmpresa as entregaEmpresa, rutasParroquia as entregaParroquia, rutasSucesor as entregaSucesor } from './modulos/entregas.rutas.js';
 
 export const app = express();
@@ -67,6 +68,8 @@ app.use('/api/empresa/entregas', entregaEmpresa);
 app.use('/api/parroquia', parroquia);
 app.use('/api/empresa/licencias', licenciasEmpresa);
 app.use('/api/empresa/cobro', cobroEmpresa);
+app.use('/api/empresa/documentos', documentosEmpresa);
+app.use('/api/documentos', documentos);
 app.use('/api/empresa', empresa);
 app.use('/api/personas', personas);
 app.use('/api/sacramentos', sacramentos);

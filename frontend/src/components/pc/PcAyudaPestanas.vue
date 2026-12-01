@@ -6,13 +6,17 @@
 </template>
 
 <script setup>
-// Artículos y tickets: los tickets se piden dentro de una parroquia o movimiento.
+// Artículos, manuales y tickets: los tickets se piden dentro de una parroquia o movimiento.
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useSesion } from '@/stores/sesion';
 
 const route = useRoute();
 const sesion = useSesion();
-const pestanas = computed(() => [{ ruta: '/ayuda', nombre: 'Artículos' }, ...(sesion.idParroquia ? [{ ruta: '/ayuda/tickets', nombre: 'Mis tickets' }] : [])]);
+const pestanas = computed(() => [
+  { ruta: '/ayuda', nombre: 'Artículos' },
+  { ruta: '/manuales', nombre: 'Manuales y documentos' },
+  ...(sesion.idParroquia ? [{ ruta: '/ayuda/tickets', nombre: 'Mis tickets' }] : []),
+]);
 const activa = (t) => (t.ruta === '/ayuda' ? route.path === '/ayuda' : route.path.startsWith(t.ruta));
 </script>

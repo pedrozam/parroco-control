@@ -19,6 +19,7 @@
     <div v-else class="space-y-8">
       <PcSuscripcionResumen :suscripcion="detalle" />
       <PcCobroSuscripcion v-if="cobro" :cobro="cobro" base="/empresa/cobro" empresa @cambio="refrescar" />
+      <PcCartasAval v-if="cobro" base="/empresa/cobro" empresa :id-suscripcion="cobro.id" />
     </div>
     <template #pie><PcBoton variante="secundario" @click="dialogoVer = false">Cerrar</PcBoton></template>
   </PcDialog>

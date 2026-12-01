@@ -6,6 +6,7 @@
   <PcSkeleton v-if="!datos" class="h-64" />
   <div v-else class="space-y-8">
     <PcSuscripcionResumen :suscripcion="datos" />
+    <PcCartasAval base="/parroquia/suscripcion" />
     <PcCobroSuscripcion v-if="cobro" :cobro="cobro" base="/parroquia/suscripcion" @cambio="consultar" />
   </div>
 

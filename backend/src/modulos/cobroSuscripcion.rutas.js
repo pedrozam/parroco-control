@@ -4,6 +4,7 @@ import express, { Router } from 'express';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia, requiereRolEmpresa } from '../middlewares/autenticar.js';
 import { borrarArchivo, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
+import { cartaAvalPdf } from '../utils/cartaAvalPdf.js';
 import { contratoPdf } from '../utils/contratoPdf.js';
 import { avisarComprobante, avisarResultadoPago, enviarFactura } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
@@ -60,6 +61,20 @@ const comunes = (r) => {
       transaccion: 'SUBIR_FIRMADO', id_contrato: id(req.params.id), firmado_archivo: a.nombre, firmado_tipo: a.tipo,
     })));
     res.json(r2);
+  });
+
+  // Carta aval institucional: la parroquia ve el aviso y el escaneo firmado; la empresa, además, genera y sube.
+  r.get('/cartas-aval', async (req, res) => {
+    const [f] = await enContexto(req.ctx, (c) => (req.ctx.idParroquia
+      ? filas(c, 'SELECT empresa.f_cartas_aval_suscripcion(empresa.f_suscripcion_de(workflow.f_ctx_parroquia())) AS d')
+      : filas(c, 'SELECT empresa.f_cartas_aval_suscripcion($1) AS d', [id(req.query.id_suscripcion)])));
+    res.json(f.d ?? { parroquias: [] });
+  });
+
+  r.get('/cartas-aval/:id/firmado', async (req, res) => {
+    const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_carta_aval($1) AS d', [id(req.params.id)]));
+    if (!f.d?.firmado_archivo) throw new ErrorApi(404, 'Todavía no se subió la carta firmada');
+    enviarArchivo(res, await leerArchivo([CARPETA, 'cartas-aval'], f.d.firmado_archivo), f.d.firmado_tipo, `carta-aval-firmada-${f.d.id}.${f.d.firmado_archivo.split('.').pop()}`);
   });
 
   r.get('/cuentas/:id/qr', async (req, res) => {
@@ -222,4 +237,37 @@ rutasEmpresa.post('/contratos/versiones', async (req, res) => {
 
 rutasEmpresa.post('/contratos', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_contrato', req.body)));
+});
+
+// ---------------------------------------------------------------- carta aval (empresa)
+rutasEmpresa.get('/cartas-aval/admin', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_cartas_aval_admin() AS d'));
+  res.json(f.d);
+});
+
+rutasEmpresa.post('/cartas-aval/plantilla', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_carta_aval_plantilla', { ...req.body, transaccion: 'EDITAR_PLANTILLA_AVAL' })));
+});
+
+// Generar o anular. Subir el escaneo va por su propia ruta, con el archivo.
+rutasEmpresa.post('/cartas-aval', async (req, res) => {
+  if (!['GENERAR_CARTA_AVAL', 'ANULAR_CARTA_AVAL'].includes(req.body?.transaccion)) throw new ErrorApi(400, 'Transacción no válida');
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_carta_aval', req.body)));
+});
+
+rutasEmpresa.get('/cartas-aval/:id/pdf', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_carta_aval($1) AS d', [id(req.params.id)]));
+  if (!f.d) throw new ErrorApi(404, 'No encontramos la carta aval');
+  enviarArchivo(res, Buffer.from(await cartaAvalPdf(f.d)), 'application/pdf', `carta-aval-${f.d.id}.pdf`);
+});
+
+// El escaneo anterior se borra del disco cuando la base acepta el nuevo.
+rutasEmpresa.post('/cartas-aval/:id/firmado', crudo, async (req, res) => {
+  const r = await conArchivo(req, ['pdf', 'jpg', 'png'], 'cartas-aval', (a) => enContexto(req.ctx, async (c) => {
+    const [{ antes }] = await filas(c, 'SELECT empresa.f_firmado_aval_anterior($1) AS antes', [id(req.params.id)]);
+    const resultado = await gestionar(c, 'empresa.p_gestion_carta_aval', { transaccion: 'SUBIR_AVAL_FIRMADO', id: id(req.params.id), firmado_archivo: a.nombre, firmado_tipo: a.tipo });
+    return { resultado, antes, dir: a.ruta.slice(0, -a.nombre.length) };
+  }));
+  if (r.antes) await borrarArchivo(`${r.dir}${r.antes}`);
+  res.json(r.resultado);
 });

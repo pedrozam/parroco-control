@@ -33,7 +33,50 @@
         </div>
       </template>
     </PcTable>
+
+    <!-- Carta aval institucional: documento opcional que se genera desde la suscripción de cada párroco. -->
+    <template v-if="aval">
+      <div class="mt-10 mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-titulo text-lg font-semibold">Carta aval institucional</h2>
+        <PcBoton variante="secundario" icono="edit" @click="abrirPlantilla">Editar plantilla</PcBoton>
+      </div>
+      <p class="mb-3 text-sm text-suave">Se genera desde Suscripciones › Ver, para las parroquias que forman parte de la implementación del proyecto de grado.
+        Plantilla «{{ aval.plantilla.titulo }}», modificada el {{ dmy(aval.plantilla.fecha) }}.</p>
+      <PcTable :columnas="columnasAval" :filas="aval.cartas" clave="id" icono-vacio="verified" texto-vacio="Todavía no se generó ninguna carta aval">
+        <template #fechas="{ fila }">Generada el {{ dmy(fila.fecha) }}<span v-if="fila.fecha_firmado" class="block text-suave">Firmada subida el {{ dmy(fila.fecha_firmado) }}</span>
+          <span v-if="fila.motivo" class="block text-peligro">{{ fila.motivo }}</span></template>
+        <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
+        <template #acciones="{ fila }">
+          <div class="flex flex-wrap justify-end gap-2">
+            <PcBoton variante="secundario" icono="print" @click="ver(`/cartas-aval/${fila.id}/pdf`)">Carta</PcBoton>
+            <PcBoton v-if="fila.tiene_firmado" variante="secundario" icono="visibility" @click="ver(`/cartas-aval/${fila.id}/firmado`)">Firmada</PcBoton>
+          </div>
+        </template>
+      </PcTable>
+    </template>
   </template>
+
+  <PcDialog v-model="dialogoPlantilla" titulo="Plantilla de la carta aval" ancho="completo" formulario>
+    <form id="form-plantilla-aval" class="space-y-4" @submit.prevent="guardarPlantilla">
+      <PcInput v-model="plantilla.titulo" etiqueta="Título" maxlength="160" requerido />
+      <PcTextarea v-model="plantilla.texto" etiqueta="Texto de la carta" :filas="16" :largo="20000" requerido />
+      <PcTextarea v-model="plantilla.aviso" etiqueta="Aviso que ve la parroquia en su suscripción" :filas="3" :largo="1000" requerido />
+      <div class="text-sm text-suave">
+        <p>Deje una línea en blanco entre bloques. Un bloque que empieza con <code>&gt;</code> y un espacio va centrado; con <code>&gt;&gt;</code>, a la derecha;
+          con <code>-</code>, es una viñeta. El texto entre <code>**</code> va en negrita. El membrete de la parroquia y la firma del párroco se agregan solos.</p>
+        <p class="mt-2">Variables que se llenan con los datos de cada parroquia el día en que se genera la carta:</p>
+        <p class="mt-2 flex flex-wrap gap-1.5">
+          <button v-for="v in aval?.variables ?? []" :key="v" type="button" class="rounded-lg bg-hover px-2 py-1 font-mono text-xs hover:text-acento" @click="plantilla.texto += marca(v)">{{ marca(v) }}</button>
+        </p>
+        <p class="mt-2">Las cartas ya generadas conservan su texto; para usar la plantilla nueva en una parroquia, anule su carta y genérela otra vez.</p>
+      </div>
+    </form>
+    <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(plantilla, { titulo: '', texto: '', aviso: '' })" />
+      <PcBoton variante="secundario" @click="dialogoPlantilla = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-plantilla-aval" :cargando="guardando">Guardar plantilla</PcBoton>
+    </template>
+  </PcDialog>
 
   <PcDialog v-model="dialogo" :titulo="soloVer ? `Versión ${form.version}` : form.id ? `Editar versión ${form.version}` : 'Nueva versión'" ancho="completo" :formulario="!soloVer">
     <form id="form-version" class="space-y-4" @submit.prevent="guardar">
@@ -97,7 +140,26 @@ const dmy = (v) => (v ? String(v).slice(0, 10).split('-').reverse().join('/') : 
 const puedeCrear = computed(() => datos.value?.nueva.some((a) => a.transaccion === 'CREAR_VERSION'));
 const puedeEditar = (v) => v.acciones.some((a) => a.transaccion === 'EDITAR_VERSION');
 
-const cargar = () => ejecutar(async () => { datos.value = await api.get(`${BASE}/contratos`); });
+const columnasAval = [
+  { campo: 'parroquia', titulo: 'Parroquia' },
+  { campo: 'parroco', titulo: 'Párroco' },
+  { campo: 'fechas', titulo: 'Fechas' },
+  { campo: 'estado', titulo: 'Estado' },
+];
+const aval = ref(null);
+const dialogoPlantilla = ref(false);
+const plantilla = reactive({ titulo: '', texto: '', aviso: '' });
+
+const cargar = () => ejecutar(async () => {
+  [datos.value, aval.value] = await Promise.all([api.get(`${BASE}/contratos`), api.get(`${BASE}/cartas-aval/admin`)]);
+});
+const abrirPlantilla = () => { Object.assign(plantilla, aval.value.plantilla); dialogoPlantilla.value = true; };
+const guardarPlantilla = () => ejecutarGuardado(async () => {
+  const { mensaje } = await api.post(`${BASE}/cartas-aval/plantilla`, { titulo: plantilla.titulo, texto: plantilla.texto, aviso: plantilla.aviso });
+  toasts.exito(mensaje);
+  dialogoPlantilla.value = false;
+  await cargar();
+});
 const ver = (ruta) => ejecutar(() => abrirArchivo(`${BASE}${ruta}`));
 const descargarVersion = (v) => ejecutar(() => descargarArchivo(`${BASE}/contratos/versiones/${v.id}/pdf`, `contrato-version-${v.version}.pdf`));
 
