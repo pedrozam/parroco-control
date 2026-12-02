@@ -28,3 +28,6 @@ frontend/salida-apk/
 
 .vscode/
 .DS_Store
+
+# Notas internas de trabajo (sólo en local)
+docs/decisiones-y-pendientes.md
