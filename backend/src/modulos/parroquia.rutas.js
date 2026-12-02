@@ -49,8 +49,46 @@ rutas.get('/clero', async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM parroquia.f_listar_clero($1)', [ministros.length ? ministros : null])) });
 });
 
+// Con «acceso» y su correo, además de guardar el registro se crea el usuario (vicario o diácono, según el tipo) y queda
+// vinculado a este registro. Si el usuario no se puede crear, tampoco se guarda el registro.
 rutas.post('/clero', async (req, res) => {
-  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_clero', req.body)));
+  const { acceso, correo, ...datos } = req.body ?? {};
+  if (!acceso || !['CREAR_CLERO', 'EDITAR_CLERO'].includes(datos.transaccion)) {
+    return res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_clero', datos)));
+  }
+  const temporal = passwordTemporal();
+  const passwordHash = await hashPassword(temporal);
+  const { r, u, aviso } = await enContexto(req.ctx, async (c) => {
+    try {
+      const x = await gestionar(c, 'parroquia.p_gestion_clero', datos);
+      const [tipo] = await filas(c, `SELECT codigo FROM parametricas.f_clasificador('TIPO_CLERO') WHERE id = $1`, [Number(datos.tipo) || 0]);
+      const perfil = { SACERDOTE: 'VICARIO', OBISPO: 'VICARIO', DIACONO: 'DIACONO' }[tipo?.codigo];
+      if (!perfil) throw new ErrorApi(400, 'Sólo sacerdotes, obispos y diáconos reciben acceso desde el clero');
+      await c.query(`SELECT set_config('pc.clero_destino', $1, true)`, [String(x.id)]);
+      const y = await gestionar(c, 'workflow.p_gestion_usuario_parroquia', {
+        transaccion: 'ASIGNAR_USUARIO', correo: String(correo ?? '').trim(), nombres: datos.nombres, apellidos: datos.apellidos, telefono: datos.celular, perfil, password_hash: passwordHash,
+      });
+      const existente = y.codigo !== 201 ? (await filas(c, 'SELECT workflow.f_aviso_acceso($1) AS a', [y.id]))[0].a : null;
+      return { r: x, u: y, aviso: existente };
+    } catch (e) {
+      // El registro del clero y el usuario van juntos: si algo falla, no queda nada a medias.
+      e.confirmar = false;
+      throw e;
+    }
+  });
+  if (u.codigo === 201) {
+    const b = await entregarBienvenida({ ...r, mensaje: `${r.mensaje}. Se creó su usuario y le enviamos la clave temporal a su correo` }, String(correo).trim(), datos.nombres, temporal);
+    return res.json(b.clave_temporal ? { ...b, mensaje: `${r.mensaje}. Se creó su usuario, pero no se pudo enviar el correo` } : b);
+  }
+  const listo = { ...r, mensaje: `${r.mensaje}. Se le dio acceso con su cuenta de siempre` };
+  return res.json(aviso ? await avisarAccesoAgregado(listo, aviso) : listo);
+});
+
+// Usuario vinculado al registro del clero y su conexión con Google Calendar.
+rutas.get('/clero/:id/acceso', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT parroquia.f_acceso_clero($1) AS a', [Number(req.params.id) || 0]));
+  if (!f.a) throw new ErrorApi(404, 'No encontramos el registro');
+  res.json(f.a);
 });
 
 rutas.get('/clero/:id', async (req, res) => {

@@ -98,6 +98,29 @@ Parte 2, hecha:
   para no perder lo escrito. Fuera de esta regla: inicio de sesión, cambio de contraseña, sitio público, filtros de
   búsqueda, el editor de plantillas y la subida de archivos.
 
+## Página web, menú y clero (2026-12-01)
+
+- Pedidos de sacramento: están todos los sacramentos; el párroco habilita cada uno con su anticipación mínima (0 a 365
+  días) y máxima (hasta 730). El fiel elige templo o capilla, fecha y hora, o domicilio en los que lo admiten.
+- Pedidos de intención: en una misa programada o, si la parroquia lo permite, a otra hora como misa particular. Se anota
+  el tipo, por quién se ofrece y el tiempo u ocasión. Quedan como pedido por confirmar: la secretaría lo anota en la
+  misa (y programa la particular). La ofrenda se paga por QR (número de operación y foto opcional del comprobante) o en
+  la oficina; en ese caso la hora queda reservada hasta que pague.
+- Ocupado: la página avisa y no deja enviar si el templo tiene misa, un sacramento programado u otro pedido por
+  confirmar a esa hora, o si la misa particular ya tiene su intención. Un sacramento del mismo tipo a la misma hora se
+  acepta (bautizos en grupo).
+- Fotos: hasta 12 de la parroquia (la portada sale al azar en cada visita) y galerías de hasta 40 fotos, publicadas
+  desde hoy o una fecha futura hasta una fecha obligatoria de un año como máximo. A los 30 días de terminar o retirarse
+  se borran sus fotos. La fecha del evento es opcional y no puede ser futura. Cada foto se achica a 1600 px en WebP.
+- Menú por módulos: cada grupo del menú es un módulo; quien tiene varios elige uno al entrar y el menú y la barra
+  muestran sólo sus opciones, más lo general. El logotipo del módulo va en la cabecera. Cada usuario elige hasta 5
+  accesos de la barra por módulo.
+- Clero y usuarios: al activar un perfil de párroco, vicario o diácono la persona queda en el clero (se vincula a un
+  registro propio con el mismo nombre o se crea). Desde el clero, con correo y «Darle acceso al sistema», se crea el
+  usuario como vicario o diácono, respetando el límite de usuarios del plan.
+- Google Calendar: lo conecta cada usuario con su propia cuenta en Mi cuenta, Mi agenda o Calendario. El detalle del
+  clero muestra si ya lo conectó.
+
 ## Decisiones de negocio
 
 - **Reconciliación**: sólo horarios y estadísticas. Por el secreto de confesión no hay registro por persona.

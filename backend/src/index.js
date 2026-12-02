@@ -8,6 +8,7 @@ import { iniciarCampanas } from './jobs/campanas.js';
 import { iniciarPeregrinaciones } from './jobs/peregrinaciones.js';
 import { iniciarDepuracion } from './jobs/auditoria.js';
 import { iniciarAvisos } from './jobs/avisos.js';
+import { iniciarFotosWeb } from './jobs/web.js';
 import { licencia } from './config/licencia.js';
 import { iniciarInstalacion, renovarSiHaceFalta } from './utils/instalacionLocal.js';
 import { limpiarVideosHuerfanos } from './utils/videos.js';
@@ -24,6 +25,7 @@ app.listen(env.puerto, () => {
   iniciarPeregrinaciones();
   iniciarDepuracion();
   iniciarAvisos();
+  iniciarFotosWeb();
   limpiarVideosHuerfanos().catch((e) => console.error(`Limpieza de videos: ${e.message}`));
   limpiarImagenesHuerfanas().catch((e) => console.error(`Limpieza de fotos del portal: ${e.message}`));
   // Instalación local: su código, y la renovación por internet cuando se acerca el vencimiento.

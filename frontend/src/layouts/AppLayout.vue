@@ -3,6 +3,13 @@
     <header class="sticky top-0 z-30 border-b border-borde bg-fondo/90 pt-[env(safe-area-inset-top)] backdrop-blur print:hidden">
       <div class="mx-auto flex min-h-16 max-w-[96rem] items-center gap-3 px-4 sm:px-6">
         <RouterLink to="/inicio" class="shrink-0" aria-label="Ir al inicio"><PcLogo :letras="false" /></RouterLink>
+        <!-- Logotipo del módulo en que se trabaja: un toque lo cambia. -->
+        <button v-if="actual" type="button" class="flex min-h-11 min-w-0 shrink items-center gap-2 rounded-xl border border-acento/40 bg-acento/10 py-1 pr-2 pl-1 text-left transition hover:bg-acento/20"
+                :title="varios ? 'Cambiar de módulo' : actual.nombre" :aria-label="varios ? `Módulo ${actual.nombre}. Cambiar de módulo` : `Módulo ${actual.nombre}`" @click="abrirMenu(varios)">
+          <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-acento text-sobre-acento"><PcIcono :nombre="actual.icono" :tamano="22" /></span>
+          <span class="hidden max-w-40 truncate text-sm font-semibold sm:block">{{ actual.nombre }}</span>
+          <PcIcono v-if="varios" nombre="unfold_more" :tamano="18" class="shrink-0 text-acento" />
+        </button>
         <div class="min-w-0 flex-1 sm:text-right">
           <button
             v-if="sesion.parroquias.length > 1 || sesion.esEmpresa"
@@ -60,7 +67,7 @@
           <PcIcono :nombre="m.icono" :tamano="22" />
           <span class="max-w-full truncate">{{ m.nombre }}</span>
         </RouterLink>
-        <button type="button" class="flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-acento sm:text-xs" :aria-expanded="menuAbierto" @click="menuAbierto = true">
+        <button type="button" class="flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-acento sm:text-xs" :aria-expanded="menuAbierto" @click="abrirMenu(false)">
           <PcIcono nombre="apps" :tamano="24" />
           <span>Menú</span>
         </button>
@@ -78,16 +85,45 @@
         </div>
       </div>
       <div class="mx-auto max-w-6xl px-4 py-5 sm:px-6">
-        <AppMenu :menu="menu" @elegir="menuAbierto = false" />
+        <AppMenu :modulos="modulos" :actual="actual" :varios="varios" :sueltos="sueltos" :ayuda="ayuda" :eligiendo="eligiendo"
+                 @elegir="menuAbierto = false" @elegir-modulo="elegirModulo" @cambiar-modulo="eligiendo = true" @ver-opciones="eligiendo = false" @personalizar="abrirPersonalizar" />
       </div>
     </div>
+
+    <!-- Accesos de la barra inferior para este módulo -->
+    <PcDialog v-model="personalizando" titulo="Barra de accesos" :descripcion="actual ? `Módulo ${actual.nombre}` : 'Accesos generales'" formulario>
+      <p class="mb-3 text-sm text-suave">Elija hasta {{ MAXIMO_RAPIDOS }} opciones para la barra de abajo, en el orden en que quiere verlas. En el celular caben las {{ MAXIMO_RAPIDOS_CELULAR }} primeras.</p>
+      <ol v-if="elegidos.length" class="mb-4 space-y-1">
+        <li v-for="(m, i) in elegidos" :key="m.nro_menu" class="flex items-center gap-2 rounded-xl border border-acento/40 bg-acento/5 px-2 py-1 text-sm">
+          <span class="w-5 text-center text-xs text-suave">{{ i + 1 }}</span><PcIcono :nombre="m.icono" :tamano="20" class="text-acento" /><span class="min-w-0 flex-1 truncate">{{ m.nombre }}</span>
+          <button type="button" class="flex size-9 items-center justify-center rounded-lg text-suave hover:bg-hover disabled:opacity-30" :disabled="i === 0" :aria-label="`Subir ${m.nombre}`" @click="moverElegido(i, -1)"><PcIcono nombre="arrow_upward" :tamano="18" /></button>
+          <button type="button" class="flex size-9 items-center justify-center rounded-lg text-suave hover:bg-hover disabled:opacity-30" :disabled="i === elegidos.length - 1" :aria-label="`Bajar ${m.nombre}`" @click="moverElegido(i, 1)"><PcIcono nombre="arrow_downward" :tamano="18" /></button>
+          <button type="button" class="flex size-9 items-center justify-center rounded-lg text-suave hover:bg-hover hover:text-peligro" :aria-label="`Quitar ${m.nombre}`" @click="alternar(m)"><PcIcono nombre="close" :tamano="18" /></button>
+        </li>
+      </ol>
+      <ul class="grid gap-1 sm:grid-cols-2">
+        <li v-for="m in disponibles" :key="m.nro_menu">
+          <label class="flex min-h-11 items-center gap-3 rounded-xl px-2 text-sm hover:bg-hover">
+            <input type="checkbox" class="size-5 accent-acento" :checked="seleccion.includes(m.nro_menu)" :disabled="!seleccion.includes(m.nro_menu) && seleccion.length >= MAXIMO_RAPIDOS" @change="alternar(m)" />
+            <PcIcono :nombre="m.icono" :tamano="20" class="text-suave" />{{ m.nombre }}
+          </label>
+        </li>
+      </ul>
+      <template #pie>
+        <PcBotonLimpiar class="sm:mr-auto" @click="seleccion = []" />
+        <PcBoton variante="secundario" @click="personalizando = false">Cancelar</PcBoton>
+        <PcBoton :cargando="guardandoBarra" @click="guardarBarra">{{ seleccion.length ? 'Guardar' : 'Usar los de siempre' }}</PcBoton>
+      </template>
+    </PcDialog>
   </div>
 </template>
 
 <script setup>
 import { useInstalacion } from '@/composables/useInstalacion';
+import { useModulos } from '@/composables/useModulos';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { api } from '@/services/api';
 import { useSesion } from '@/stores/sesion';
 import { useToasts } from '@/stores/toasts';
 import AppMenu from './AppMenu.vue';
@@ -109,14 +145,50 @@ const menu = computed(() => {
   return i < 0 ? [...sesion.menu, contabilidad] : [...sesion.menu.slice(0, i), contabilidad, ...sesion.menu.slice(i)];
 });
 
-// En el celular caben tres accesos y el menú; desde la tableta, cinco.
+// En el celular caben tres accesos y el menú; desde la tableta, cinco. Los accesos son los del módulo en que se trabaja:
+// los que eligió el usuario o, si no eligió, el Inicio y las primeras opciones del módulo.
 const MAXIMO_RAPIDOS_CELULAR = 3;
-const MAXIMO_RAPIDOS = 5;
-// En la barra van primero los enlaces directos y luego las opciones de cada grupo.
-const rapidos = computed(() => {
-  const conRuta = menu.value.filter((m) => m.ruta);
-  return [...conRuta.filter((m) => !m.nro_menu_padre), ...conRuta.filter((m) => m.nro_menu_padre)].slice(0, MAXIMO_RAPIDOS);
-});
+const { modulos, actual, varios, debeElegir, elegir, sueltos, ayuda, area, disponibles, rapidos, MAXIMO_RAPIDOS } = useModulos(menu);
+
+const eligiendo = ref(false);
+const abrirMenu = (elegirModulo) => { eligiendo.value = elegirModulo; menuAbierto.value = true; };
+const elegirModulo = (nro) => { elegir(nro); eligiendo.value = false; };
+// Quien tiene varios módulos y todavía no eligió uno en este equipo lo elige al entrar.
+watch(debeElegir, (v) => { if (v && !menuAbierto.value) abrirMenu(true); }, { immediate: true });
+
+const personalizando = ref(false);
+const guardandoBarra = ref(false);
+const seleccion = ref([]);
+const elegidos = computed(() => seleccion.value.map((n) => disponibles.value.find((m) => m.nro_menu === n)).filter(Boolean));
+const abrirPersonalizar = () => {
+  seleccion.value = rapidos.value.map((m) => m.nro_menu);
+  menuAbierto.value = false;
+  personalizando.value = true;
+};
+const alternar = (m) => {
+  const i = seleccion.value.indexOf(m.nro_menu);
+  if (i >= 0) seleccion.value.splice(i, 1);
+  else if (seleccion.value.length < MAXIMO_RAPIDOS) seleccion.value.push(m.nro_menu);
+};
+const moverElegido = (i, d) => {
+  const x = [...seleccion.value];
+  [x[i], x[i + d]] = [x[i + d], x[i]];
+  seleccion.value = x;
+};
+const guardarBarra = async () => {
+  guardandoBarra.value = true;
+  try {
+    // El acceso virtual de la contabilidad de la empresa no está en el menú de la base.
+    const { mensaje } = await api.post('/inicio/barra', { area: area.value, menus: seleccion.value.filter((n) => n > 0) });
+    await sesion.cargarInicio();
+    toasts.exito(mensaje);
+    personalizando.value = false;
+  } catch (e) {
+    toasts.error(e.message);
+  } finally {
+    guardandoBarra.value = false;
+  }
+};
 
 // Aviso de la suscripción de la parroquia: por vencer, en días de gracia, sólo consulta o suspendida.
 const aviso = computed(() => sesion.avisoSuscripcion);
@@ -144,6 +216,7 @@ onMounted(cargar);
 watch(() => sesion.idParroquia, cargar);
 watch(menuAbierto, async (abierto) => {
   document.body.style.overflow = abierto ? 'hidden' : '';
+  if (!abierto) eligiendo.value = false;
   if (abierto) {
     await nextTick();
     botonCerrar.value?.focus();

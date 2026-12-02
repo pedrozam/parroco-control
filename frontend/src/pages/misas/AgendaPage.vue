@@ -1,5 +1,13 @@
 <template>
-  <PcPageHeader titulo="Mi agenda" descripcion="Misas y sacramentos que tiene asignados en todas las parroquias donde celebra" />
+  <PcPageHeader titulo="Mi agenda" descripcion="Misas y sacramentos que tiene asignados en todas las parroquias donde celebra">
+    <PcBoton v-if="google" variante="secundario" icono="event_available" @click="dialogoGoogle = true">Google Calendar</PcBoton>
+  </PcPageHeader>
+
+  <div v-if="google && !google.conexion" class="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-acento/40 bg-acento/5 p-4 text-sm">
+    <PcIcono nombre="event_available" :tamano="24" class="text-acento" />
+    <span class="min-w-0 flex-1"><b>Lleve su agenda en el celular.</b> Conecte su Google Calendar y cada misa o sacramento que le asignen aparece ahí en un minuto.</span>
+    <PcBoton icono="link" @click="dialogoGoogle = true">Conectar</PcBoton>
+  </div>
 
   <div class="mb-4 flex items-center gap-2">
     <button type="button" class="grid size-10 place-items-center rounded-lg hover:bg-hover" aria-label="Semanas anteriores" @click="mover(-14)"><PcIcono nombre="chevron_left" /></button>
@@ -21,6 +29,11 @@
       <PcEstadoBadge :texto="e.tipo === 'MISA' ? 'Misa' : 'Sacramento'" :tono="e.tipo === 'MISA' ? 'info' : 'exito'" />
     </li>
   </ul>
+
+  <PcDialog v-model="dialogoGoogle" titulo="Google Calendar y celular" descripcion="Su agenda en Google Calendar o en cualquier calendario">
+    <PcGoogleCalendar v-if="dialogoGoogle" :datos="google" @cambio="(g) => (google = g)" />
+    <template #pie><PcBoton variante="secundario" @click="dialogoGoogle = false">Cerrar</PcBoton></template>
+  </PcDialog>
 </template>
 
 <script setup>
@@ -30,6 +43,8 @@ import { useCarga } from '@/composables/useCarga';
 
 const { cargando, ejecutar } = useCarga();
 const agenda = ref([]);
+const google = ref(null);
+const dialogoGoogle = ref(false);
 const desde = ref(new Date().toLocaleDateString('en-CA'));
 
 const fecha = (v) => (v ? String(v).slice(0, 10) : '');
@@ -42,5 +57,8 @@ const cargar = () => ejecutar(async () => {
 });
 const mover = (n) => { desde.value = sumar(desde.value, n); cargar(); };
 
-onMounted(cargar);
+onMounted(async () => {
+  cargar();
+  google.value = await api.get('/pastoral/google').catch(() => null);
+});
 </script>

@@ -3,6 +3,16 @@
 
   <PcSkeleton v-if="!clero" class="h-96" />
   <div v-else class="max-w-4xl space-y-8">
+    <section v-if="acceso" class="space-y-2 rounded-2xl border border-borde bg-superficie p-4" aria-labelledby="t-acceso">
+      <h2 id="t-acceso" class="text-lg font-semibold">Acceso al sistema y Google Calendar</h2>
+      <template v-if="acceso.id_usuario">
+        <p class="text-sm">Usuario <b>{{ acceso.usuario }}</b> ({{ acceso.correo }}) · {{ acceso.perfiles.length ? acceso.perfiles.join(', ') : 'sin perfil activo en esta parroquia' }}.</p>
+        <p v-if="acceso.google" class="flex items-center gap-2 text-sm"><PcIcono :nombre="acceso.google.estado === 'ERROR' ? 'error' : 'event_available'" :tamano="20" :class="acceso.google.estado === 'ERROR' ? 'text-peligro' : 'text-exito'" />
+          Su agenda se sincroniza con Google Calendar ({{ acceso.google.correo }}){{ acceso.google.estado === 'ERROR' ? ', pero la conexión tiene un error: debe volver a conectarla' : '' }}.</p>
+        <p v-else class="text-sm text-suave">Todavía no conectó su Google Calendar. Lo hace al ingresar, en <b>Mi cuenta › Mi calendario en Google</b> o en <b>Mi agenda › Google Calendar</b>: cada uno conecta su propia cuenta de Google.</p>
+      </template>
+      <p v-else class="text-sm text-suave">No tiene usuario en el sistema. Para que vea su agenda y la conecte con Google Calendar, edite su registro en <RouterLink to="/clero" class="text-acento">Clero</RouterLink> y marque «Darle acceso al sistema».</p>
+    </section>
     <template v-if="clero.puede_estipendio">
       <section class="space-y-3 rounded-2xl border border-borde bg-superficie p-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -141,6 +151,7 @@ const motivo = ref('');
 const anulando = ref(null);
 
 const id = computed(() => Number(route.params.id));
+const acceso = ref(null);
 const fecha = (v) => (v ? String(v).slice(0, 10) : '');
 const dmy = (v) => fecha(v).split('-').reverse().join('/');
 const bs = (v) => Number(v ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -217,5 +228,8 @@ const anular = () => ejecutarGuardado(async () => {
   await cargar();
 });
 
-onMounted(() => ejecutar(cargar));
+onMounted(() => {
+  ejecutar(cargar);
+  api.get(`/parroquia/clero/${id.value}/acceso`).then((a) => { acceso.value = a; }).catch(() => {});
+});
 </script>

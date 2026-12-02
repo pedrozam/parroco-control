@@ -78,18 +78,66 @@
           <p class="mt-2 text-xs text-suave">Se eligen de las cuentas de banco de <RouterLink to="/contabilidad/cuentas" class="text-acento">Contabilidad</RouterLink>, que deben tener su QR.</p>
         </section>
 
-        <section class="rounded-2xl border border-borde bg-superficie p-4">
+        <section class="rounded-2xl border border-borde bg-superficie p-4 lg:col-span-2">
           <div class="mb-3 flex items-start justify-between gap-3">
-            <h2 class="font-titulo text-lg font-semibold">Solicitudes de sacramento</h2>
-            <PcBoton v-if="puedeEditar" variante="secundario" icono="edit" @click="abrir('solicitudes')">Editar</PcBoton>
+            <div>
+              <h2 class="font-titulo text-lg font-semibold">Pedidos en línea</h2>
+              <p class="text-sm text-suave">Sacramentos e intenciones de misa que los fieles piden desde la página, eligiendo templo, fecha y hora.</p>
+            </div>
+            <PcBoton v-if="puedeEditar" variante="secundario" icono="edit" @click="abrirPedidos">Configurar</PcBoton>
           </div>
-          <p class="text-sm">{{ datos.pagina.solicitudes ? 'La página recibe solicitudes.' : 'La página no recibe solicitudes.' }}</p>
-          <p v-if="datos.pagina.solicitudes" class="mt-1 text-sm text-suave">
-            La fecha deseada va de {{ datos.pagina.sol_dias_min }} a {{ datos.pagina.sol_dias_max }} días adelante (hoy: del {{ dmy(sumar(datos.pagina.sol_dias_min)) }} al {{ dmy(sumar(datos.pagina.sol_dias_max)) }}).</p>
-          <p class="mt-2 text-xs text-suave">Las actividades del plan pastoral se publican marcándolas al registrarlas en
-            <RouterLink to="/pastoral" class="text-acento">Plan pastoral</RouterLink>.</p>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+              <h3 class="mb-1 text-sm font-semibold">Sacramentos</h3>
+              <p v-if="!pc.solicitudes" class="text-sm text-suave">No se reciben pedidos de sacramentos.</p>
+              <ul v-else class="space-y-1 text-sm">
+                <li v-for="s in pc.sacramentos.filter((x) => x.habilitado)" :key="s.id" class="flex justify-between gap-2">
+                  <span>{{ s.nombre }}</span><span class="text-suave">de {{ s.dias_min }} a {{ s.dias_max }} días antes</span></li>
+              </ul>
+            </div>
+            <div>
+              <h3 class="mb-1 text-sm font-semibold">Intenciones de misa</h3>
+              <p v-if="!pc.intenciones" class="text-sm text-suave">No se reciben pedidos de intenciones.</p>
+              <template v-else>
+                <p class="text-sm">De {{ pc.int_dias_min }} a {{ pc.int_dias_max }} días antes, {{ pc.int_no_programadas ? 'en misas programadas o a otra hora (misa particular)' : 'sólo en misas programadas' }}.</p>
+                <p class="mt-1 text-sm text-suave">{{ cuentaOfrenda ? `Ofrenda por QR: ${cuentaOfrenda.nombre}` : 'Ofrenda sólo en la oficina (no hay cuenta con QR elegida).' }}</p>
+              </template>
+            </div>
+          </div>
+          <p class="mt-3 text-xs text-suave">La página avisa si el templo ya está ocupado a esa hora (misa, sacramento u otro pedido) y no deja enviar el pedido.
+            Las actividades del plan pastoral se publican marcándolas en <RouterLink to="/pastoral" class="text-acento">Plan pastoral</RouterLink>.</p>
         </section>
       </template>
+    </div>
+
+    <!-- ---------------------------------------------------------------- fotos de la parroquia -->
+    <section v-else-if="ver === 'fotos'">
+      <p class="mb-4 text-sm text-suave">Fotos del templo, la fachada o la comunidad. En la página, la portada sale al azar en cada visita y las demás se muestran en «Nuestra parroquia».</p>
+      <PcFotosWeb :fotos="datos.fotos ?? []" :limite="datos.limites?.fotos ?? 12" :editable="puedeEditar" vacio="La parroquia todavía no subió fotos" @cambio="cargar" />
+    </section>
+
+    <!-- ---------------------------------------------------------------- galerías de eventos -->
+    <div v-else-if="ver === 'galerias'">
+      <div class="mb-3 flex flex-wrap items-center gap-2">
+        <p class="min-w-0 flex-1 text-sm text-suave">Fotos de cada evento, publicadas por el tiempo que elija (hasta un año). Treinta días después de terminar o retirarse, sus fotos se borran.</p>
+        <PcBoton v-if="puedeCrearGaleria" icono="photo_library" @click="abrirGaleria(null)">Nueva galería</PcBoton>
+      </div>
+      <PcEmptyState v-if="!datos.galerias?.length" icono="photo_library" titulo="Todavía no hay galerías" />
+      <ul v-else class="space-y-4">
+        <li v-for="g in datos.galerias" :key="g.id" class="rounded-2xl border border-borde bg-superficie p-4">
+          <div class="flex flex-wrap items-start gap-2">
+            <h3 class="min-w-0 flex-1 font-semibold">{{ g.titulo }}</h3>
+            <PcEstadoBadge v-if="g.estado !== 'PUBLICADA'" :texto="g.estado_descripcion" :tono="g.estado_tono" />
+            <PcEstadoBadge v-else :texto="g.vigente ? 'En la página' : g.vencido ? 'Terminada' : 'Programada'" :tono="g.vigente ? 'exito' : g.vencido ? 'neutro' : 'info'" />
+          </div>
+          <p class="mt-1 text-xs text-suave">Se muestra del {{ dmy(g.desde) }} al {{ dmy(g.hasta) }}<template v-if="g.fecha_evento"> · Evento del {{ dmy(g.fecha_evento) }}</template></p>
+          <p v-if="g.descripcion" class="mt-2 text-sm whitespace-pre-line text-suave">{{ g.descripcion }}</p>
+          <p v-if="g.fotos_borradas" class="mt-3 text-sm text-suave">Sus fotos ya se borraron.</p>
+          <PcFotosWeb v-else class="mt-3" :fotos="g.fotos" :galeria="g.id" :limite="datos.limites?.galeria ?? 40" :editable="g.estado === 'PUBLICADA' && !g.vencido"
+                      vacio="Suba las fotos del evento" @cambio="cargar" />
+          <div class="mt-3 flex justify-end"><PcAccionesWorkflow :acciones="g.acciones" @accion="(x) => accionGaleria(g, x)" /></div>
+        </li>
+      </ul>
     </div>
 
     <!-- ---------------------------------------------------------------- publicaciones de redes -->
@@ -115,21 +163,38 @@
 
     <!-- ---------------------------------------------------------------- solicitudes -->
     <div v-else-if="ver === 'solicitudes'">
-      <PcEmptyState v-if="!datos.solicitudes.length" icono="inbox" titulo="No llegaron solicitudes">
-        <p class="text-sm text-suave">{{ datos.pagina.solicitudes ? 'Las solicitudes enviadas desde la página aparecen aquí.' : 'Active las solicitudes en la pestaña Página.' }}</p>
+      <PcEmptyState v-if="!pedidos.length" icono="inbox" titulo="No llegaron pedidos">
+        <p class="text-sm text-suave">{{ pc.solicitudes || pc.intenciones ? 'Los pedidos enviados desde la página aparecen aquí.' : 'Active los pedidos en línea en la pestaña Página.' }}</p>
       </PcEmptyState>
       <ul v-else class="space-y-3">
-        <li v-for="s in datos.solicitudes" :key="s.id" class="rounded-2xl border border-borde bg-superficie p-4">
+        <li v-for="s in pedidos" :key="s.id" class="rounded-2xl border border-borde bg-superficie p-4">
           <div class="flex flex-wrap items-start gap-2">
-            <h3 class="min-w-0 flex-1 font-semibold">{{ s.nombre }} <span class="font-normal text-suave">· {{ s.sacramento }}</span></h3>
+            <PcIcono :nombre="s.clase === 'INTENCION' ? 'volunteer_activism' : 'church'" :tamano="20" class="mt-0.5 text-acento" />
+            <h3 class="min-w-0 flex-1 font-semibold">{{ s.nombre }}
+              <span class="font-normal text-suave">· {{ s.clase === 'INTENCION' ? `Intención: ${s.tipo_intencion}` : s.sacramento }}</span></h3>
             <PcEstadoBadge :texto="s.estado_descripcion" :tono="s.estado_tono" />
           </div>
-          <p class="mt-1 text-sm">Para el {{ dmy(s.fecha_deseada) }} · <a :href="`tel:${s.telefono}`" class="text-acento">{{ s.telefono }}</a>
+          <p class="mt-1 text-sm">
+            {{ dmy(s.fecha_deseada) }}<template v-if="s.hora"> a las {{ s.hora }}</template>
+            · {{ s.a_domicilio ? `A domicilio: ${s.direccion}` : (s.templo ?? 'Sin templo') }}
+            <template v-if="s.misa"> · {{ s.misa.tipo }}</template><template v-else-if="s.clase === 'INTENCION'"> · misa particular por programar</template>
+          </p>
+          <p class="mt-1 text-sm"><a :href="`tel:${s.telefono}`" class="text-acento">{{ s.telefono }}</a>
             <template v-if="s.correo"> · <a :href="`mailto:${s.correo}`" class="break-all text-acento">{{ s.correo }}</a></template></p>
+          <div v-if="s.clase === 'INTENCION'" class="mt-2 rounded-xl bg-hover/60 p-3 text-sm">
+            <p><span class="text-suave">Por:</span> {{ s.intencion }}<template v-if="s.detalle"> <span class="text-suave">·</span> {{ s.detalle }}</template></p>
+            <p class="mt-1">
+              <span class="text-suave">Ofrenda:</span> {{ s.ofrenda != null ? bs(s.ofrenda) : 'según arancel' }}
+              · {{ s.pago === 'QR' ? `Pagó por QR (operación ${s.referencia})` : 'Paga en la oficina' }}
+              <button v-if="s.comprobante" type="button" class="ml-1 font-semibold text-acento hover:underline" @click="verComprobante(s)">Ver comprobante</button>
+            </p>
+          </div>
+          <p v-if="s.ocupado" class="mt-2 flex items-start gap-2 rounded-xl bg-alerta/10 p-2 text-sm text-alerta" role="status"><PcIcono nombre="warning" :tamano="18" />{{ s.ocupado }}</p>
           <p v-if="s.mensaje" class="mt-2 text-sm whitespace-pre-line text-suave">{{ s.mensaje }}</p>
           <p v-if="s.nota" class="mt-2 text-sm"><span class="text-suave">Nota:</span> {{ s.nota }}</p>
+          <div v-if="s.id_intencion && s.pago" class="mt-3"><PcCobro origen="INTENCION" :id-origen="s.id_intencion" :medio-sugerido="s.pago === 'QR' ? 'QR' : null" :referencia-sugerida="s.referencia" /></div>
           <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs text-suave">Enviada el {{ fechaHora(s.fecha) }}</span>
+            <span class="text-xs text-suave">Enviado el {{ fechaHora(s.fecha) }}</span>
             <PcAccionesWorkflow :acciones="s.acciones" @accion="(x) => abrirSolicitud(s, x)" />
           </div>
         </li>
@@ -208,19 +273,75 @@
     </template>
   </PcDialog>
 
-  <PcDialog v-model="dialogo.solicitudes" titulo="Solicitudes de sacramento" formulario>
-    <form id="form-solicitudes" class="space-y-4" @submit.prevent="guardar('solicitudes')">
-      <label class="flex min-h-11 items-center gap-3 text-sm"><input v-model="form.solicitudes" type="checkbox" class="size-5 accent-acento" />Recibir solicitudes de bautismo, primera comunión, confirmación y matrimonio desde la página</label>
-      <div class="grid gap-4 sm:grid-cols-2">
-        <PcInput v-model="form.sol_dias_min" etiqueta="Desde (días adelante)" modo-entrada="numeric" patron="^[0-9]{1,3}$" mensaje-patron="De 0 a 365" ayuda="0 es hoy; máximo 365" requerido />
-        <PcInput v-model="form.sol_dias_max" etiqueta="Hasta (días adelante)" modo-entrada="numeric" patron="^[0-9]{1,3}$" mensaje-patron="Hasta 730" ayuda="Mayor que el anterior; máximo 730" requerido />
-      </div>
-      <p v-if="rangoValido" class="text-sm text-suave">Hoy se podría pedir una fecha del {{ dmy(sumar(form.sol_dias_min)) }} al {{ dmy(sumar(form.sol_dias_max)) }}.</p>
+  <PcDialog v-model="dialogoPedidos" titulo="Pedidos en línea" descripcion="Qué se puede pedir desde la página y con cuánta anticipación" ancho="amplio" formulario>
+    <form id="form-pedidos" class="space-y-6" @submit.prevent="guardarPedidos">
+      <fieldset class="space-y-3">
+        <legend class="text-sm font-semibold">Sacramentos</legend>
+        <label class="flex min-h-11 items-center gap-3 text-sm"><input v-model="fp.solicitudes" type="checkbox" class="size-5 accent-acento" />Recibir pedidos de sacramentos desde la página</label>
+        <div v-if="fp.solicitudes" class="overflow-x-auto rounded-xl border border-borde">
+          <table class="w-full text-sm">
+            <thead class="bg-hover/60 text-left text-xs text-suave">
+              <tr><th class="px-3 py-2 font-medium">Se puede pedir</th><th class="px-3 py-2 font-medium">Mínimo (días antes)</th><th class="px-3 py-2 font-medium">Máximo (días antes)</th></tr>
+            </thead>
+            <tbody class="divide-y divide-borde">
+              <tr v-for="s in fp.sacramentos" :key="s.id">
+                <td class="px-3 py-1.5"><label class="flex min-h-11 items-center gap-3"><input v-model="s.habilitado" type="checkbox" class="size-5 accent-acento" />{{ s.nombre }}</label></td>
+                <td class="px-3 py-1.5"><input v-model="s.dias_min" type="text" inputmode="numeric" pattern="[0-9]{1,3}" required :disabled="!s.habilitado" :aria-label="`${s.nombre}: mínimo de días`"
+                                               class="min-h-11 w-24 rounded-xl border border-borde bg-elevada px-3 disabled:opacity-40" /></td>
+                <td class="px-3 py-1.5"><input v-model="s.dias_max" type="text" inputmode="numeric" pattern="[0-9]{1,3}" required :disabled="!s.habilitado" :aria-label="`${s.nombre}: máximo de días`"
+                                               class="min-h-11 w-24 rounded-xl border border-borde bg-elevada px-3 disabled:opacity-40" /></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="fp.solicitudes" class="text-xs text-suave">El mínimo va de 0 (hoy) a 365 días; el máximo, mayor que el mínimo y hasta 730. Por ejemplo, un matrimonio de 90 a 400 días.</p>
+      </fieldset>
+
+      <fieldset class="space-y-3">
+        <legend class="text-sm font-semibold">Intenciones de misa</legend>
+        <label class="flex min-h-11 items-center gap-3 text-sm"><input v-model="fp.intenciones" type="checkbox" class="size-5 accent-acento" />Recibir pedidos de intenciones desde la página</label>
+        <template v-if="fp.intenciones">
+          <div class="grid gap-4 sm:grid-cols-2">
+            <PcInput v-model="fp.int_dias_min" etiqueta="Mínimo (días antes)" modo-entrada="numeric" patron="^[0-9]{1,3}$" mensaje-patron="De 0 a 365" ayuda="0 es hoy" requerido />
+            <PcInput v-model="fp.int_dias_max" etiqueta="Máximo (días antes)" modo-entrada="numeric" patron="^[0-9]{1,3}$" mensaje-patron="Hasta 730" ayuda="Mayor que el mínimo" requerido />
+          </div>
+          <label class="flex min-h-11 items-start gap-3 text-sm"><input v-model="fp.int_no_programadas" type="checkbox" class="mt-0.5 size-5 shrink-0 accent-acento" />
+            <span>Aceptar también misas no programadas<span class="block text-suave">El fiel elige otra hora libre del templo y pide una misa particular; la secretaría la programa al anotar la intención.</span></span></label>
+          <PcSelect v-model="fp.id_cuenta_ofrenda" etiqueta="Cuenta para la ofrenda por QR (opcional)" :opciones="opcionesCuentas" :buscable="false"
+                    ayuda="Sin cuenta, la ofrenda se paga sólo en la oficina" />
+        </template>
+      </fieldset>
     </form>
     <template #pie>
-      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(form, { solicitudes: false, sol_dias_min: '7', sol_dias_max: '365' })" />
-      <PcBoton variante="secundario" @click="dialogo.solicitudes = false">Cancelar</PcBoton>
-      <PcBoton tipo="submit" form="form-solicitudes" :cargando="guardando">Guardar</PcBoton>
+      <PcBotonLimpiar class="sm:mr-auto" @click="limpiarPedidos" />
+      <PcBoton variante="secundario" @click="dialogoPedidos = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-pedidos" :cargando="guardando">Guardar</PcBoton>
+    </template>
+  </PcDialog>
+
+  <PcDialog v-model="dialogoGaleria" :titulo="formGaleria.id ? 'Editar galería' : 'Nueva galería'" ancho="amplio" formulario>
+    <form id="form-galeria" class="space-y-4" @submit.prevent="guardarGaleria">
+      <PcInput v-model="formGaleria.titulo" etiqueta="Título" ayuda="Por ejemplo: Fiesta patronal 2026" requerido />
+      <PcTextarea v-model="formGaleria.descripcion" etiqueta="Descripción (opcional)" :largo="1000" :filas="3" />
+      <div class="grid gap-4 sm:grid-cols-3">
+        <PcFecha v-model="formGaleria.fecha_evento" etiqueta="Fecha del evento (opcional)" :maximo="hoy" ayuda="Hoy o antes" />
+        <PcFecha v-model="formGaleria.desde" etiqueta="Se muestra desde" :minimo="minimoDesdeGaleria" requerido ayuda="Hoy o una fecha futura" />
+        <PcFecha v-model="formGaleria.hasta" etiqueta="Se muestra hasta" :minimo="formGaleria.desde && formGaleria.desde > hoy ? formGaleria.desde : hoy" :maximo="maximoHastaGaleria" requerido ayuda="Hasta un año después del inicio" />
+      </div>
+      <p v-if="!formGaleria.id" class="text-sm text-suave">Después de crearla, suba las fotos en la misma galería.</p>
+    </form>
+    <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(formGaleria, { titulo: '', descripcion: '', fecha_evento: '', desde: '', hasta: '' })" />
+      <PcBoton variante="secundario" @click="dialogoGaleria = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-galeria" :cargando="guardando">{{ formGaleria.id ? 'Guardar' : 'Crear' }}</PcBoton>
+    </template>
+  </PcDialog>
+
+  <PcDialog v-model="dialogoRetirarGaleria" titulo="Retirar galería" :descripcion="retirandoGaleria?.titulo">
+    <p class="text-sm text-suave">La galería deja de mostrarse en la página y sus fotos se borran en 30 días.</p>
+    <template #pie>
+      <PcBoton variante="secundario" @click="dialogoRetirarGaleria = false">Volver</PcBoton>
+      <PcBoton variante="peligro" :cargando="guardando" @click="retirarGaleria">Retirar</PcBoton>
     </template>
   </PcDialog>
 
@@ -249,16 +370,21 @@
     </template>
   </PcDialog>
 
-  <PcDialog v-model="dialogoSolicitud" :titulo="atendiendo?.transaccion === 'DESCARTAR_SOLICITUD' ? 'Descartar solicitud' : 'Atender solicitud'" :descripcion="atendiendo ? `${atendiendo.s.nombre} · ${atendiendo.s.sacramento}` : null" formulario>
+  <PcDialog v-model="dialogoSolicitud" :titulo="tituloAtencion" :descripcion="atendiendo ? `${atendiendo.s.nombre} · ${atendiendo.s.clase === 'INTENCION' ? atendiendo.s.tipo_intencion : atendiendo.s.sacramento}` : null" formulario>
     <form id="form-solicitud" class="space-y-3" @submit.prevent="atender">
+      <template v-if="anotaIntencion">
+        <p class="text-sm">Se anota la intención por <b>{{ atendiendo.s.intencion }}</b>{{ atendiendo.s.detalle ? ` (${atendiendo.s.detalle})` : '' }}
+          {{ atendiendo.s.misa ? 'en la misa elegida' : 'y se programa una misa particular' }} del {{ dmy(atendiendo.s.fecha_deseada) }} a las {{ atendiendo.s.hora }} en {{ atendiendo.s.templo }}.</p>
+        <p class="text-sm text-suave">{{ atendiendo.s.pago === 'QR' ? `Revise en el banco el pago por QR (operación ${atendiendo.s.referencia}) y luego cóbrelo con medio QR.` : 'Queda pendiente de pago hasta que pase por la oficina.' }}</p>
+      </template>
       <PcTextarea v-model="nota" :etiqueta="atendiendo?.transaccion === 'DESCARTAR_SOLICITUD' ? 'Motivo' : 'Nota (opcional)'" :largo="500"
-                  :requerido="atendiendo?.transaccion === 'DESCARTAR_SOLICITUD'" :ayuda="atendiendo?.transaccion === 'DESCARTAR_SOLICITUD' ? null : 'Por ejemplo, la fecha que se acordó'" />
+                  :requerido="atendiendo?.transaccion === 'DESCARTAR_SOLICITUD'" :ayuda="atendiendo?.transaccion === 'DESCARTAR_SOLICITUD' ? 'El motivo queda registrado; avísele al solicitante' : 'Por ejemplo, la fecha que se acordó'" />
     </form>
     <template #pie>
       <PcBotonLimpiar class="sm:mr-auto" @click="nota = ''" />
       <PcBoton variante="secundario" @click="dialogoSolicitud = false">Volver</PcBoton>
       <PcBoton :variante="atendiendo?.transaccion === 'DESCARTAR_SOLICITUD' ? 'peligro' : 'primario'" tipo="submit" form="form-solicitud" :cargando="guardando">
-        {{ atendiendo?.transaccion === 'DESCARTAR_SOLICITUD' ? 'Descartar' : 'Marcar atendida' }}</PcBoton>
+        {{ atendiendo?.transaccion === 'DESCARTAR_SOLICITUD' ? 'Descartar' : anotaIntencion ? 'Anotar en la misa' : 'Marcar atendido' }}</PcBoton>
     </template>
   </PcDialog>
 </template>
@@ -266,7 +392,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { api } from '@/services/api';
+import { abrirArchivo, api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 import { ayudaDireccion } from '@/utils/redes';
@@ -278,7 +404,7 @@ const { cargando: guardando, ejecutar: ejecutarGuardado } = useCarga();
 const datos = ref(null);
 const dias = ref([]);
 const ver = ref(route.query.ver ?? 'pagina');
-const dialogo = reactive({ general: false, contacto: false, donaciones: false, solicitudes: false });
+const dialogo = reactive({ general: false, contacto: false, donaciones: false });
 const form = reactive({});
 const dialogoAviso = ref(false);
 const formAviso = reactive({ id: null, titulo: '', texto: '', desde: '', hasta: '', desdeAntes: null });
@@ -296,13 +422,18 @@ const sumar = (n) => { const d = new Date(`${String(datos.value?.hoy ?? hoy).sli
 
 const puedeEditar = computed(() => datos.value?.puede_gestionar && datos.value.pagina.acciones.some((a) => a.transaccion === 'EDITAR_PAGINA'));
 const puedeCrearAviso = computed(() => datos.value?.nuevo_aviso.some((a) => a.transaccion === 'CREAR_AVISO'));
+const puedeCrearGaleria = computed(() => (datos.value?.nueva_galeria ?? []).some((a) => a.transaccion === 'CREAR_GALERIA'));
+const pedidos = computed(() => datos.value?.pedidos ?? []);
+const pc = computed(() => datos.value?.pedidos_config ?? { sacramentos: [] });
 const pestanas = computed(() => {
   if (!datos.value) return [];
   const p = datos.value.puede_gestionar ? [{ id: 'pagina', nombre: 'Página' }] : [];
+  if (datos.value.modulo) p.push({ id: 'fotos', nombre: 'Fotos' });
   if (datos.value.puede_avisos) {
+    if (datos.value.modulo) p.push({ id: 'galerias', nombre: 'Galerías' });
     p.push({ id: 'avisos', nombre: 'Avisos' });
     if (datos.value.modulo) p.push({ id: 'publicaciones', nombre: 'Publicaciones de redes' });
-    p.push({ id: 'solicitudes', nombre: 'Solicitudes', contador: datos.value.solicitudes.filter((s) => s.estado === 'NUEVA').length });
+    p.push({ id: 'solicitudes', nombre: 'Pedidos', contador: pedidos.value.filter((s) => s.estado === 'NUEVA').length });
   }
   return p;
 });
@@ -315,7 +446,8 @@ const nombreRed = (t) => datos.value?.tipos_red.find((x) => x.id === t)?.nombre 
 const codigoRed = (t) => datos.value?.tipos_red.find((x) => x.id === t)?.codigo ?? null;
 const ayudaRed = (t) => ayudaDireccion(datos.value?.tipos_red.find((x) => x.id === t)?.atributos);
 const nombreDia = (id) => dias.value.find((d) => d.id === id)?.nombre ?? '';
-const rangoValido = computed(() => /^\d{1,3}$/.test(String(form.sol_dias_min)) && /^\d{1,3}$/.test(String(form.sol_dias_max)) && Number(form.sol_dias_max) > Number(form.sol_dias_min));
+const cuentaOfrenda = computed(() => (datos.value?.cuentas ?? []).find((c) => c.id === pc.value.id_cuenta_ofrenda));
+const bs = (v) => `Bs ${Number(v ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const minimoDesde = computed(() => (formAviso.desdeAntes && formAviso.desdeAntes < hoy ? formAviso.desdeAntes : hoy));
 
 const cargar = async () => { datos.value = await api.get('/web'); };
@@ -373,11 +505,79 @@ const retirar = () => ejecutarGuardado(async () => {
   await cargar();
 });
 
+// Pedidos: una intención se anota en su misa al atenderla; lo demás se marca atendido o se descarta con su motivo.
+const anotaIntencion = computed(() => atendiendo.value?.s.clase === 'INTENCION' && atendiendo.value.transaccion === 'ATENDER_SOLICITUD');
+const tituloAtencion = computed(() => {
+  if (atendiendo.value?.transaccion === 'DESCARTAR_SOLICITUD') return 'Descartar pedido';
+  return anotaIntencion.value ? 'Anotar la intención' : 'Atender pedido';
+});
 const abrirSolicitud = (s, x) => { atendiendo.value = { s, transaccion: x.transaccion }; nota.value = ''; dialogoSolicitud.value = true; };
 const atender = () => ejecutarGuardado(async () => {
-  const { mensaje } = await api.post('/web/solicitudes', { id: atendiendo.value.s.id, transaccion: atendiendo.value.transaccion, nota: nota.value });
+  const { s, transaccion } = atendiendo.value;
+  const { mensaje } = anotaIntencion.value
+    ? await api.post('/web/solicitudes/intencion', { id: s.id, nota: nota.value })
+    : await api.post('/web/solicitudes', { id: s.id, transaccion, nota: nota.value });
   toasts.exito(mensaje);
   dialogoSolicitud.value = false;
+  await cargar();
+});
+const verComprobante = (s) => abrirArchivo(`/web/solicitudes/${s.id}/comprobante`).catch((e) => toasts.error(e.message));
+
+// Configuración de los pedidos en línea.
+const dialogoPedidos = ref(false);
+const fp = reactive({ solicitudes: false, sacramentos: [], intenciones: false, int_dias_min: '1', int_dias_max: '90', int_no_programadas: true, id_cuenta_ofrenda: null });
+const abrirPedidos = () => {
+  const c = pc.value;
+  Object.assign(fp, {
+    solicitudes: c.solicitudes, intenciones: c.intenciones, int_dias_min: String(c.int_dias_min), int_dias_max: String(c.int_dias_max),
+    int_no_programadas: c.int_no_programadas, id_cuenta_ofrenda: c.id_cuenta_ofrenda,
+    sacramentos: c.sacramentos.map((s) => ({ ...s, dias_min: String(s.dias_min), dias_max: String(s.dias_max) })),
+  });
+  dialogoPedidos.value = true;
+};
+const limpiarPedidos = () => Object.assign(fp, {
+  solicitudes: false, intenciones: false, int_dias_min: '1', int_dias_max: '90', int_no_programadas: true, id_cuenta_ofrenda: null,
+  sacramentos: fp.sacramentos.map((s) => ({ ...s, habilitado: false, dias_min: '7', dias_max: '365' })),
+});
+const guardarPedidos = () => ejecutarGuardado(async () => {
+  const { mensaje } = await api.post('/web/pedidos', { ...fp });
+  await cargar();
+  toasts.exito(mensaje);
+  dialogoPedidos.value = false;
+});
+
+// Galerías de eventos: se muestran hasta un año.
+const dialogoGaleria = ref(false);
+const formGaleria = reactive({ id: null, titulo: '', descripcion: '', fecha_evento: '', desde: '', hasta: '', desdeAntes: null });
+const minimoDesdeGaleria = computed(() => (formGaleria.desdeAntes && formGaleria.desdeAntes < hoy ? formGaleria.desdeAntes : hoy));
+const maximoHastaGaleria = computed(() => {
+  if (!formGaleria.desde) return null;
+  const d = new Date(`${formGaleria.desde}T12:00:00`);
+  d.setDate(d.getDate() + 365);
+  return d.toLocaleDateString('en-CA');
+});
+const abrirGaleria = (g) => {
+  const f = (v) => (v ? String(v).slice(0, 10) : '');
+  Object.assign(formGaleria, g ? { id: g.id, titulo: g.titulo, descripcion: g.descripcion ?? '', fecha_evento: f(g.fecha_evento), desde: f(g.desde), hasta: f(g.hasta), desdeAntes: f(g.desde) }
+    : { id: null, titulo: '', descripcion: '', fecha_evento: '', desde: hoy, hasta: '', desdeAntes: null });
+  dialogoGaleria.value = true;
+};
+const guardarGaleria = () => ejecutarGuardado(async () => {
+  const { mensaje } = await api.post('/web/galerias', { ...formGaleria, transaccion: formGaleria.id ? 'EDITAR_GALERIA' : 'CREAR_GALERIA' });
+  toasts.exito(mensaje);
+  dialogoGaleria.value = false;
+  await cargar();
+});
+const dialogoRetirarGaleria = ref(false);
+const retirandoGaleria = ref(null);
+const accionGaleria = (g, x) => {
+  if (x.transaccion === 'EDITAR_GALERIA') abrirGaleria(g);
+  else { retirandoGaleria.value = g; dialogoRetirarGaleria.value = true; }
+};
+const retirarGaleria = () => ejecutarGuardado(async () => {
+  const { mensaje } = await api.post('/web/galerias', { id: retirandoGaleria.value.id, transaccion: 'RETIRAR_GALERIA' });
+  toasts.exito(mensaje);
+  dialogoRetirarGaleria.value = false;
   await cargar();
 });
 

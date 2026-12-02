@@ -1,6 +1,6 @@
 <template>
   <PcPageHeader titulo="Calendario" descripcion="Misas, sacramentos, catequesis y actividades de la parroquia">
-    <PcBoton variante="secundario" icono="event_available" @click="abrirEnlace">Ver en mi celular</PcBoton>
+    <PcBoton variante="secundario" icono="event_available" @click="abrirEnlace">Google Calendar y celular</PcBoton>
   </PcPageHeader>
 
   <div class="mb-4 flex flex-wrap items-center gap-2">
@@ -59,50 +59,10 @@
   <!-- Semana: agenda por día -->
   <PcAgendaDias v-else :dias="diasSemana" :hoy="hoy" mostrar-vacios @abrir="abrir" />
 
-  <PcDialog v-model="dialogoEnlace" titulo="Ver el calendario en el celular" descripcion="En Google Calendar o en cualquier calendario">
-    <section v-if="google?.configurado" class="mb-5 space-y-3 rounded-2xl border border-borde p-4 text-sm" aria-labelledby="t-google">
-      <h3 id="t-google" class="font-semibold">Google Calendar</h3>
-      <template v-if="!google.conexion">
-        <p>Conecte su cuenta de Google: se crea el calendario <b>{{ google.parroquia }} (Párroco Control)</b> y los cambios llegan en un minuto. Lleva los nombres de las personas de los sacramentos.</p>
-        <p class="text-xs text-suave">El sistema sólo escribe en ese calendario; no ve ni toca sus otros calendarios. Lo que cambie ahí en Google no vuelve al sistema. <a href="/privacidad" target="_blank" rel="noopener" class="text-acento underline-offset-2 hover:underline">Política de privacidad</a></p>
-        <PcBoton icono="link" :cargando="conectando" @click="conectarGoogle">Conectar con Google</PcBoton>
-      </template>
-      <template v-else>
-        <p>Conectado como <b>{{ google.conexion.correo }}</b>.</p>
-        <p v-if="google.conexion.estado === 'ERROR'" class="rounded-xl bg-peligro/10 p-3 text-peligro" role="alert">{{ google.conexion.error }}</p>
-        <p v-else class="text-xs text-suave">
-          {{ google.conexion.sincronizado_en ? `Última sincronización: ${new Date(google.conexion.sincronizado_en).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' })}` : 'Sincronizando por primera vez…' }}
-          <span v-if="google.conexion.error"> · Último intento: {{ google.conexion.error }}</span>
-        </p>
-        <label class="flex min-h-11 items-center gap-3"><input :checked="google.conexion.solo_mio" type="checkbox" class="size-5 accent-acento" @change="(e) => accionGoogle('alcance', { solo_mio: e.target.checked })" />Sólo lo mío (mis misas, mis grupos)</label>
-        <div class="flex flex-wrap gap-2">
-          <PcBoton v-if="google.conexion.estado === 'ERROR'" icono="link" :cargando="conectando" @click="conectarGoogle">Volver a conectar</PcBoton>
-          <PcBoton v-else variante="secundario" icono="sync" :cargando="cargando" @click="accionGoogle('sincronizar')">Sincronizar ahora</PcBoton>
-          <PcBoton variante="secundario" icono="link_off" @click="dialogoDesconectar = true">Desconectar</PcBoton>
-        </div>
-      </template>
-    </section>
-    <div class="space-y-4 text-sm">
-      <h3 v-if="google?.configurado" class="font-semibold">Enlace para otros calendarios</h3>
-      <p>Agréguelo en Google Calendar (Otros calendarios › Desde URL) o en el calendario del celular. Se actualiza solo cada cierta hora.</p>
-      <div class="flex items-center gap-2">
-        <input :value="urlEnlace" readonly class="min-h-11 min-w-0 flex-1 rounded-xl border border-borde bg-elevada px-3 text-xs" aria-label="Enlace del calendario" @focus="(e) => e.target.select()" />
-        <PcBoton icono="content_copy" @click="copiar">Copiar</PcBoton>
-      </div>
-      <label class="flex min-h-11 items-center gap-3"><input :checked="enlace?.solo_mio" type="checkbox" class="size-5 accent-acento" @change="(e) => guardarEnlace(false, e.target.checked)" />Sólo lo mío (mis misas, mis grupos)</label>
-      <p class="text-xs text-suave">Los sacramentos van sin el nombre de la persona. Si comparte el enlace por error, renuévelo: el anterior deja de funcionar.</p>
-    </div>
+  <PcDialog v-model="dialogoEnlace" titulo="Google Calendar y celular" descripcion="Sus misas, sacramentos y actividades en Google Calendar o en cualquier calendario">
+    <PcGoogleCalendar v-if="dialogoEnlace" :datos="google" />
     <template #pie>
-      <PcBoton variante="secundario" class="sm:mr-auto" icono="autorenew" @click="guardarEnlace(true)">Renovar enlace</PcBoton>
       <PcBoton variante="secundario" @click="dialogoEnlace = false">Cerrar</PcBoton>
-    </template>
-  </PcDialog>
-
-  <PcDialog v-model="dialogoDesconectar" titulo="Desconectar Google Calendar" descripcion="Se borra el calendario de la parroquia en su cuenta de Google">
-    <p class="text-sm">El calendario <b>{{ google?.parroquia }} (Párroco Control)</b> desaparecerá de {{ google?.conexion?.correo }}. Sus otros calendarios no se tocan. Puede volver a conectar cuando quiera.</p>
-    <template #pie>
-      <PcBoton variante="secundario" @click="dialogoDesconectar = false">Volver</PcBoton>
-      <PcBoton variante="peligro" icono="link_off" :cargando="cargando" @click="desconectarGoogle">Desconectar</PcBoton>
     </template>
   </PcDialog>
 </template>
@@ -134,7 +94,6 @@ const vista = ref('MES');
 const tipos = ref(TIPOS.map((t) => t.id));
 const clero = ref(null);
 const soloMio = ref(false);
-const enlace = ref(null);
 const dialogoEnlace = ref(false);
 const hoy = new Date().toLocaleDateString('en-CA');
 const ancla = ref(hoy);
@@ -203,66 +162,30 @@ const verDia = (f) => { ancla.value = f; vista.value = 'SEMANA'; };
 const abrir = (e) => router.push(e.ruta);
 watch([vista, ancla], cargar);
 
-const urlEnlace = computed(() => (enlace.value ? `${window.location.origin}/api/calendario/${enlace.value.token}.ics` : ''));
-const guardarEnlace = (renovar, solo) => ejecutar(async () => {
-  const r = await api.post('/pastoral/calendario/enlace', { renovar, solo_mio: solo });
-  enlace.value = r;
-  if (renovar || solo !== undefined) toasts.exito(r.mensaje);
-});
-const abrirEnlace = async () => {
-  dialogoEnlace.value = true;
-  if (!enlace.value) await guardarEnlace(false);
-  await ejecutar(async () => { google.value = await api.get('/pastoral/google'); });
-};
+const abrirEnlace = () => { google.value = null; dialogoEnlace.value = true; };
 
-// Google Calendar: se va a Google y Google vuelve a esta página con ?code y ?state.
+// Google Calendar: se va a Google y Google vuelve siempre a esta página con ?code y ?state. Si la conexión se pidió
+// desde otra página (Mi cuenta, Mi agenda), se regresa a ella.
 const google = ref(null);
-const conectando = ref(false);
-const dialogoDesconectar = ref(false);
-const conectarGoogle = async () => {
-  conectando.value = true;
-  try {
-    window.location.assign((await api.post('/pastoral/google/conectar')).url);
-  } catch (e) {
-    conectando.value = false;
-    toasts.error(e.message);
-  }
-};
-const accionGoogle = (accion, datos = {}) => ejecutar(async () => {
-  const r = await api.post(`/pastoral/google/${accion}`, datos);
-  google.value = r;
-  (r.mensaje?.startsWith('No se pudo') ? toasts.error : toasts.exito)(r.mensaje);
-});
-const desconectarGoogle = async () => {
-  await accionGoogle('desconectar');
-  dialogoDesconectar.value = false;
-};
 const volverDeGoogle = async () => {
   const { code, state, error } = route.query;
   if (!code && !error) return;
-  router.replace({ query: {} });
+  let volver = null;
+  try { volver = sessionStorage.getItem('pc-google-volver'); sessionStorage.removeItem('pc-google-volver'); } catch { /* se queda aquí */ }
+  router.replace(volver && !volver.startsWith('/calendario') ? volver : { query: {} });
   if (error) { toasts.error('No se conectó Google Calendar'); return; }
   try {
     google.value = await api.post('/pastoral/google/retorno', { codigo: code, estado: state });
     toasts.exito(google.value.mensaje);
-    dialogoEnlace.value = true;
+    if (!volver || volver.startsWith('/calendario')) dialogoEnlace.value = true;
   } catch (e) {
     toasts.error(e.message);
   }
 };
-const copiar = async () => {
-  try {
-    await navigator.clipboard.writeText(urlEnlace.value);
-    toasts.exito('Enlace copiado');
-  } catch {
-    toasts.error('No se pudo copiar: selecciónelo y cópielo a mano');
-  }
-};
 
 onMounted(() => ejecutar(async () => {
-  parametros.value = await api.get('/pastoral/calendario/parametros');
-  enlace.value = parametros.value.ical ?? null;
   volverDeGoogle();
+  parametros.value = await api.get('/pastoral/calendario/parametros');
   await cargar();
 }));
 </script>

@@ -118,10 +118,65 @@ rutas.get('/directorio', async (req, res) => {
 });
 
 rutas.get('/p/:slug', async (req, res) => {
-  const { rows } = await pool.query('SELECT web.f_pagina_publica($1) AS datos', [slug(req.params.slug)]);
+  const { rows } = await pool.query('SELECT web.f_pagina_publica($1) AS datos, web.f_pagina_publica_extra($1) AS extra', [slug(req.params.slug)]);
   if (!rows[0].datos) throw new ErrorApi(404, 'No encontramos la página de esta parroquia');
   res.set('Cache-Control', 'public, max-age=60');
-  res.json(rows[0].datos);
+  res.json({ ...rows[0].datos, ...rows[0].extra });
+});
+
+// Foto de la parroquia o de una galería publicada.
+rutas.get('/p/:slug/fotos/:id', async (req, res) => {
+  const { rows: [f] } = await pool.query('SELECT * FROM web.f_foto_publica($1, $2)', [slug(req.params.slug), Number(req.params.id) || 0]);
+  if (!f) throw new ErrorApi(404, 'No encontramos la foto');
+  res.set({ 'Content-Type': f.tipo, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+  res.send(await leerArchivo(['web', 'fotos', f.id_parroquia], f.archivo));
+});
+
+// QR de la cuenta en que se pagan las ofrendas de las intenciones.
+rutas.get('/p/:slug/qr-ofrenda', async (req, res) => {
+  const { rows: [f] } = await pool.query('SELECT * FROM web.f_qr_ofrenda($1)', [slug(req.params.slug)]);
+  if (!f) throw new ErrorApi(404, 'No encontramos el QR');
+  const bytes = await leerArchivo(['contabilidad', f.id_parroquia, 'qr'], f.archivo);
+  res.set({ 'Content-Type': f.tipo, 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' });
+  res.send(bytes);
+});
+
+// Misas y horas ocupadas de un templo en una fecha; con hora o misa, dice si está libre.
+const limiteDisponibilidad = limite(600, 'Demasiadas consultas desde esta conexión. Intente más tarde.');
+rutas.get('/p/:slug/disponibilidad', limiteDisponibilidad, async (req, res) => {
+  const t = (v, n) => String(v ?? '').slice(0, n);
+  const datos = { id_templo: t(req.query.templo, 12), fecha: t(req.query.fecha, 10), hora: t(req.query.hora, 5), id_misa: t(req.query.misa, 12), sacramento: t(req.query.sacramento, 12) };
+  const { rows } = await pool.query('SELECT web.f_disponibilidad($1, $2) AS d', [slug(req.params.slug), datos]);
+  if (!rows[0].d) throw new ErrorApi(404, 'Esta parroquia no recibe pedidos en línea');
+  if (rows[0].d.mensaje) throw new ErrorApi(400, rows[0].d.mensaje);
+  res.set('Cache-Control', 'no-store').json(rows[0].d);
+});
+
+// Pedido de sacramento o de intención. Los nombres se cifran con la clave de la parroquia.
+const limitePedido = limite(8, 'Recibimos varios pedidos desde esta conexión. Intente más tarde.');
+rutas.post('/p/:slug/pedido', limitePedido, async (req, res) => {
+  if (req.body?.sitio_web) return res.json({ mensaje: 'Recibimos su pedido. La parroquia se comunicará con usted.' });
+  const r = await conClave(async (c) => (await c.query('SELECT web.f_enviar_pedido($1, $2, $3) AS r', [slug(req.params.slug), req.body ?? {}, req.ip ?? null])).rows[0].r);
+  if (!r.correcto) throw new ErrorApi(r.ocupado ? 409 : 400, r.mensaje);
+  if (r.aviso.correo_parroquia) avisarSolicitudSacramento(r.aviso).catch((e) => console.error('Aviso de pedido de la página:', e.message));
+  res.json({ mensaje: r.mensaje, codigo: r.codigo });
+});
+
+// Foto o PDF del comprobante del pago por QR, dentro de la hora siguiente al pedido.
+rutas.post('/p/:slug/pedido/:codigo/comprobante', limiteArchivo, express.raw({ type: () => true, limit: '2mb' }), async (req, res) => {
+  const codigoPedido = String(req.params.codigo ?? '').toLowerCase();
+  if (!/^[0-9a-f-]{36}$/.test(codigoPedido)) throw new ErrorApi(404, 'No encontramos el pedido');
+  const { rows: [w] } = await pool.query('SELECT id_parroquia FROM web.paginas WHERE slug = $1', [slug(req.params.slug)]);
+  if (!w) throw new ErrorApi(404, 'No encontramos el pedido');
+  const a = await guardarArchivo(req.body, ['jpg', 'png', 'webp', 'pdf'], ['web', 'comprobantes', w.id_parroquia]);
+  try {
+    const { rows: [f] } = await pool.query('SELECT web.f_comprobante_pedido($1, $2, $3, $4) AS r', [slug(req.params.slug), codigoPedido, a.nombre, a.tipo]);
+    if (f.r.error) throw new ErrorApi(400, f.r.error);
+  } catch (e) {
+    await borrarArchivo(a.ruta);
+    throw e;
+  }
+  res.json({ mensaje: 'Comprobante recibido' });
 });
 
 rutas.get('/p/:slug/qr/:id', async (req, res) => {

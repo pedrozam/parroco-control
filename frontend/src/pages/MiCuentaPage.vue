@@ -37,6 +37,16 @@
       </div>
       <p class="mt-1 text-sm text-suave">Puede ingresar con la cuenta de Google de {{ cuenta.correo }}, sin escribir su contraseña.</p>
     </section>
+
+    <!-- Calendario de la parroquia en Google Calendar: sólo para quien ve el calendario de la parroquia elegida. -->
+    <section v-if="google" id="google-calendar" class="rounded-2xl border border-borde bg-superficie p-5">
+      <div class="mb-3 flex flex-wrap items-center gap-2">
+        <h2 class="font-semibold">Mi calendario en Google</h2>
+        <PcEstadoBadge :texto="google.conexion ? (google.conexion.estado === 'ERROR' ? 'Con error' : 'Conectado') : 'Sin conectar'" :tono="google.conexion ? (google.conexion.estado === 'ERROR' ? 'peligro' : 'exito') : 'neutro'" />
+      </div>
+      <p class="mb-4 text-sm text-suave">Sus misas, sacramentos y actividades de {{ sesion.parroquia?.nombre ?? 'la parroquia' }} en su Google Calendar y en el celular.</p>
+      <PcGoogleCalendar :datos="google" @cambio="(g) => (google = g)" />
+    </section>
   </div>
 
   <PcDialog v-model="dialogoPassword" titulo="Cambiar contraseña">
@@ -72,6 +82,7 @@ import { api } from '@/services/api';
 import { esApp } from '@/services/base';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
+import { useSesion } from '@/stores/sesion';
 
 const toasts = useToasts();
 // Vincular Google necesita volver a la web: en la app de Android no se ofrece.
@@ -79,6 +90,8 @@ const enApp = esApp();
 const { cargando: guardando, ejecutar } = useCarga();
 
 const cuenta = ref(null);
+const sesion = useSesion();
+const google = ref(null);
 const dialogoPassword = ref(false);
 const dialogoMfa = ref(false);
 const codigoEnviado = ref(false);
@@ -88,6 +101,8 @@ const distintas = computed(() => Boolean(pass.repetida) && pass.nueva !== pass.r
 
 const cargar = () => ejecutar(async () => {
   cuenta.value = await api.get('/auth/cuenta');
+  // Sin acceso al calendario de la parroquia (o fuera de una parroquia), la sección no se muestra.
+  google.value = sesion.idParroquia ? await api.get('/pastoral/google').catch(() => null) : null;
 });
 
 const limpiarPassword = () => Object.assign(pass, { actual: '', nueva: '', repetida: '' });

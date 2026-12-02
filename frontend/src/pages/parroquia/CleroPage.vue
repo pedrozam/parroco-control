@@ -34,7 +34,8 @@
   </PcDialog>
 
   <PcDialog v-model="dialogoVinculo" titulo="Usuario del sistema">
-    <p class="mb-3 text-sm text-suave">Vincule a {{ actual?.nombre }} con su usuario para que vea su agenda de misas y sacramentos.</p>
+    <p class="mb-3 text-sm text-suave">Vincule a {{ actual?.nombre }} con su usuario para que vea su agenda de misas y sacramentos. Al dar acceso a un párroco, vicario o diácono
+      en <RouterLink to="/parroquia/usuarios" class="text-acento">Usuarios</RouterLink>, se vincula solo; si todavía no tiene usuario, edite su registro y marque «Darle acceso al sistema».</p>
     <PcSelect v-model="idUsuario" etiqueta="Usuario" :opciones="usuarios" mostrar-descripcion limpiable :buscable="false" />
     <template #pie>
       <PcBoton variante="secundario" @click="dialogoVinculo = false">Cancelar</PcBoton>
@@ -48,6 +49,13 @@
       <PcInput v-model="form.nombres" etiqueta="Nombres" requerido />
       <PcInput v-model="form.apellidos" etiqueta="Apellidos" requerido />
       <PcInput v-model="form.celular" etiqueta="Celular" tipo="tel" />
+      <p v-if="form.id && vinculo({ id: form.id })" class="flex items-start gap-2 rounded-xl bg-exito/10 p-3 text-sm"><PcIcono nombre="verified_user" :tamano="20" class="text-exito" />
+        <span>Tiene acceso al sistema como <b>{{ vinculo({ id: form.id }).usuario }}</b>. Ve su agenda y puede conectar su Google Calendar desde <b>Mi cuenta</b>.</span></p>
+      <template v-else>
+        <label class="flex min-h-11 items-start gap-3 text-sm"><input v-model="form.acceso" type="checkbox" class="mt-0.5 size-5 shrink-0 accent-acento" />
+          <span>Darle acceso al sistema<span class="block text-suave">Se crea su usuario como vicario (sacerdote u obispo) o diácono, con una clave temporal que le llega al correo. Así ve su agenda y la conecta con su Google Calendar.</span></span></label>
+        <PcInput v-if="form.acceso" v-model="form.correo" etiqueta="Correo" tipo="email" autocompletar="email" requerido />
+      </template>
     </form>
     <template #pie>
       <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
@@ -55,6 +63,7 @@
       <PcBoton tipo="submit" form="form-clero" :cargando="guardando">Guardar</PcBoton>
     </template>
   </PcDialog>
+  <PcClaveTemporal v-model="claveTemporal" />
 </template>
 
 <script setup>
@@ -71,7 +80,7 @@ const columnas = [
   { campo: 'estado', titulo: 'Estado' },
 ];
 
-const VACIO = { id: null, tipo: null, nombres: '', apellidos: '', celular: '' };
+const VACIO = { id: null, tipo: null, nombres: '', apellidos: '', celular: '', acceso: false, correo: '' };
 
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();
@@ -108,9 +117,11 @@ const abrir = (fila) => {
   dialogo.value = true;
 };
 
+const claveTemporal = ref(null);
 const enviar = (datos) => ejecutarGuardado(async () => {
-  const { mensaje } = await api.post('/parroquia/clero', datos);
+  const { mensaje, clave_temporal: clave } = await api.post('/parroquia/clero', datos);
   toasts.exito(mensaje);
+  claveTemporal.value = clave ?? null;
   dialogo.value = false;
   await cargar();
 });
