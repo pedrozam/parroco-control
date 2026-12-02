@@ -41,6 +41,7 @@
             <PcBoton v-if="a.fecha.slice(0, 10) <= hoy" variante="secundario" icono="task_alt" @click="cambiar(a, 'MARCAR_REALIZADA')">Realizada</PcBoton>
             <PcBoton variante="secundario" icono="block" @click="pedirCancelar(a)">Cancelar</PcBoton>
           </template>
+          <PcEliminar clave="ACTIVIDADES_PASTORAL" :id="a.id" :nombre="a.titulo" @eliminado="cargarPlan" />
         </li>
       </ul>
     </section>

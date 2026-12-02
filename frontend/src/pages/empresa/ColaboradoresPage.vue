@@ -29,13 +29,15 @@
     </template>
   </PcTable>
 
-  <PcDialog v-model="rechazando" titulo="Rechazar postulación">
+  <PcDialog v-model="rechazando" :titulo="inhabilitar ? 'Inhabilitar colaborador' : 'Rechazar postulación'" :descripcion="actual ? `${actual.nombres} ${actual.apellidos}` : null">
+    <p v-if="inhabilitar" class="mb-4 text-sm text-suave">Deja de figurar entre los colaboradores aceptados (comercializadores para asignar, líneas de soporte, avisos) y sus líneas de soporte del portal dejan de atender. Si tiene cuenta de operador de transcripción, se le quita ese perfil y el acceso a las parroquias de sus trabajos. Lo ya registrado se conserva y se puede volver a habilitar.</p>
     <form id="form-rechazo" @submit.prevent="rechazar">
       <PcTextarea v-model="motivo" etiqueta="Motivo" :filas="2" :largo="300" requerido />
     </form>
     <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="motivo = ''" />
       <PcBoton variante="secundario" @click="rechazando = false">Volver</PcBoton>
-      <PcBoton tipo="submit" form="form-rechazo" variante="peligro" :cargando="guardando">Rechazar</PcBoton>
+      <PcBoton tipo="submit" form="form-rechazo" variante="peligro" :cargando="guardando">{{ inhabilitar ? 'Inhabilitar' : 'Rechazar' }}</PcBoton>
     </template>
   </PcDialog>
   <PcClaveTemporal v-model="claveTemporal" />
@@ -64,6 +66,7 @@ const colaboradores = ref([]);
 const rechazando = ref(false);
 const actual = ref(null);
 const motivo = ref('');
+const inhabilitar = ref(false);
 
 const cargar = () => ejecutar(async () => {
   colaboradores.value = (await api.get('/empresa/colaboradores')).datos;
@@ -77,7 +80,8 @@ const enviar = (datos) => ejecutarGuardado(async () => {
 });
 
 const accion = (f, a) => {
-  if (a.transaccion === 'RECHAZAR_COLABORADOR') {
+  if (['RECHAZAR_COLABORADOR', 'INHABILITAR_COLABORADOR'].includes(a.transaccion)) {
+    inhabilitar.value = a.transaccion === 'INHABILITAR_COLABORADOR';
     actual.value = f;
     motivo.value = '';
     rechazando.value = true;
@@ -86,7 +90,7 @@ const accion = (f, a) => {
   }
 };
 
-const rechazar = () => enviar({ id: actual.value.id, transaccion: 'RECHAZAR_COLABORADOR', motivo: motivo.value });
+const rechazar = () => enviar({ id: actual.value.id, transaccion: inhabilitar.value ? 'INHABILITAR_COLABORADOR' : 'RECHAZAR_COLABORADOR', motivo: motivo.value });
 const verCv = (f) => ejecutar(() => abrirArchivo(`/empresa/colaboradores/${f.id}/cv`));
 
 const crearOperador = (f) => ejecutarGuardado(async () => {
