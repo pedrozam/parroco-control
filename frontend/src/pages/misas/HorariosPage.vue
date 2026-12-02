@@ -4,7 +4,7 @@
   </PcPageHeader>
 
   <p v-if="listo && !parametros.templos?.length" class="mb-4 rounded-xl border border-borde bg-elevada p-3 text-sm">
-    Primero registre los templos y capillas en <RouterLink to="/parroquia/templos" class="text-acento hover:underline">Mi parroquia &gt; Templos y capillas</RouterLink>.
+    Primero registre los templos y capillas en <RouterLink to="/parroquia/templos" class="text-acento hover:underline">Templos y capillas</RouterLink>.
   </p>
 
   <PcTable :columnas="columnas" :filas="horarios" :cargando="cargando" icono-vacio="schedule" texto-vacio="Todavía no hay horarios">
@@ -16,10 +16,12 @@
     <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" /></template>
   </PcTable>
 
-  <PcDialog v-model="dialogo" :titulo="form.id_horario ? 'Editar horario' : 'Nuevo horario'">
+  <PcDialog v-model="dialogo" :titulo="form.id_horario ? 'Editar horario' : 'Nuevo horario'" ancho="amplio">
     <form id="form-horario" class="space-y-4" @submit.prevent="guardar">
-      <div class="grid gap-4 sm:grid-cols-3">
-        <PcSelectClasificador v-model="form.dia_semana" grupo="DIA_SEMANA" etiqueta="Día" requerido />
+      <!-- Un horario nuevo se crea para varios días a la vez (uno por día); al editar se cambia el de un día. -->
+      <PcDiasSemana v-if="form.id_horario" v-model="form.dia_semana" etiqueta="Día" requerido />
+      <PcDiasSemana v-else v-model="form.dias" etiqueta="Días" multiple requerido />
+      <div class="grid gap-4 sm:grid-cols-2">
         <PcInput v-model="form.hora" etiqueta="Hora" tipo="time" requerido />
         <PcInput v-model="form.duracion_min" etiqueta="Duración (min)" tipo="number" requerido />
       </div>
@@ -64,7 +66,7 @@ const parametros = ref({});
 const horarios = ref([]);
 const dialogo = ref(false);
 const desdeOriginal = ref('');
-const vacio = () => ({ id_horario: null, dia_semana: null, hora: '', duracion_min: String(parametros.value.duracion ?? 60), id_templo: parametros.value.templos?.find((t) => t.principal)?.id ?? null,
+const vacio = () => ({ id_horario: null, dia_semana: null, dias: [], hora: '', duracion_min: String(parametros.value.duracion ?? 60), id_templo: parametros.value.templos?.find((t) => t.principal)?.id ?? null,
   tipo_misa: null, descripcion: '', id_clero: null, vigente_desde: hoy.value, vigente_hasta: '' });
 const form = reactive({});
 
@@ -99,7 +101,11 @@ const enviar = (datos) => ejecutarGuardado(async () => {
   await cargar();
 });
 
-const guardar = () => enviar({ ...form, transaccion: form.id_horario ? 'EDITAR_HORARIO' : 'CREAR_HORARIO' });
+const guardar = () => {
+  if (form.id_horario ? !form.dia_semana : !form.dias.length) { toasts.error(form.id_horario ? 'Elija el día' : 'Elija al menos un día'); return; }
+  const { dias, ...datos } = form;
+  enviar(form.id_horario ? { ...datos, transaccion: 'EDITAR_HORARIO' } : { ...datos, dias, transaccion: 'CREAR_HORARIO' });
+};
 
 const accion = (fila, a) => {
   if (a.transaccion === 'EDITAR_HORARIO') abrir(fila);

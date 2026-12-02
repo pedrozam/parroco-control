@@ -8,7 +8,7 @@ export const rutas = Router();
 rutas.use(autenticar, requiereParroquia);
 
 const fecha = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? v : null);
-const ORIGENES = ['SACRAMENTO', 'INTENCION', 'CERTIFICADO'];
+const ORIGENES = ['SACRAMENTO', 'INTENCION', 'CERTIFICADO', 'SERVICIO'];
 
 rutas.get('/parametros', async (req, res) => {
   const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT cobros.f_parametros() AS datos'));
@@ -40,6 +40,16 @@ rutas.post('/correcciones', async (req, res) => {
 
 rutas.get('/servicios', async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM cobros.f_servicios_por_cobrar($1)', [String(req.query.buscar ?? '').slice(0, 80)])) });
+});
+
+// Otros servicios: conceptos propios de la parroquia y de la escala que no van ligados a un sacramento, intención o certificado.
+rutas.get('/otros', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT cobros.f_listar_servicios() AS datos'));
+  res.json(f.datos);
+});
+
+rutas.post('/otros', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'cobros.p_gestion_servicio', req.body)));
 });
 
 rutas.get('/talonarios', async (req, res) => {

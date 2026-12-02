@@ -25,11 +25,15 @@
         <PcInput v-model="form.mapa_url" etiqueta="Enlace de Maps" />
         <label class="flex min-h-11 items-center gap-3 font-medium"><input v-model="form.recogen_celebrante" type="checkbox" class="size-5 accent-acento" />Vendrán a recoger al celebrante</label>
       </template>
-      <PcSelect v-else v-model="form.id_templo" etiqueta="Templo" :opciones="parametros.templos ?? []" mostrar-descripcion :buscable="false" requerido />
+      <div v-else>
+        <PcSelect v-model="form.id_templo" etiqueta="Templo" :opciones="parametros.templos ?? []" mostrar-descripcion :buscable="false" requerido />
+        <PcIrModulo ruta="/parroquia/templos?nuevo=1" texto="Agregar un templo o capilla" modulo="Misas e intenciones" />
+      </div>
       <div class="flex flex-wrap items-end gap-2">
         <PcSelect v-model="form.id_clero" class="min-w-64 flex-1" etiqueta="Celebrante" :opciones="opcionesCelebrante" mostrar-descripcion limpiable :buscable="false" />
         <PcBoton variante="secundario" icono="auto_awesome" :cargando="proponiendo" @click="proponer">Proponer</PcBoton>
       </div>
+      <PcIrModulo ruta="/clero?nuevo=1" texto="Agregar un sacerdote" modulo="Clero" />
       <p v-if="propuestos !== null" class="text-sm text-suave">
         {{ propuestos.length ? `Libres a esa hora: ${propuestos.map((p) => `${p.nombre} (${p.descripcion})`).join(', ')}.` : 'Ningún sacerdote está libre a esa hora.' }}
       </p>
@@ -156,9 +160,12 @@
   </PcDialog>
 
   <PcDialog v-model="dialogoDato" :titulo="accionActual?.transaccion === 'REGISTRAR_COLECTA' ? 'Registrar colecta' : accionActual?.transaccion === 'CANCELAR_MISA' ? 'Cancelar misa' : 'Marcar celebrada'">
-    <PcInput v-if="accionActual?.transaccion === 'REGISTRAR_COLECTA'" v-model="dato" etiqueta="Monto de la colecta (Bs)" tipo="number" requerido />
-    <PcSelect v-if="accionActual?.transaccion === 'REGISTRAR_COLECTA' && misa?.campanas?.length" v-model="campanaColecta" class="mt-4" etiqueta="Destino" :opciones="[{ id: 0, nombre: 'Colecta ordinaria de la parroquia' }, ...misa.campanas]" :buscable="false" :limpiable="false"
-              ayuda="Una colecta especial queda reservada para la arquidiócesis" />
+    <!-- Monto y destino van juntos: el selector del celebrante es sólo para marcar la misa celebrada. -->
+    <template v-if="accionActual?.transaccion === 'REGISTRAR_COLECTA'">
+      <PcInput v-model="dato" etiqueta="Monto de la colecta (Bs)" modo-entrada="decimal" patron="^[0-9]{1,9}([.][0-9]{1,2})?$" mensaje-patron="Un monto válido, por ejemplo 150.50" requerido />
+      <PcSelect v-if="misa?.campanas?.length" v-model="campanaColecta" class="mt-4" etiqueta="Destino" :opciones="[{ id: 0, nombre: 'Colecta ordinaria de la parroquia' }, ...misa.campanas]" :buscable="false" :limpiable="false"
+                ayuda="Una colecta especial queda reservada para la arquidiócesis" />
+    </template>
     <PcTextarea v-else-if="accionActual?.transaccion === 'CANCELAR_MISA'" v-model="dato" etiqueta="Motivo" :filas="2" requerido />
     <PcSelect v-else v-model="dato" etiqueta="¿Quién la celebró?" :opciones="parametros.celebrantes ?? []" :buscable="false" requerido />
     <template #pie>

@@ -136,19 +136,10 @@ const route = useRoute();
 const menuAbierto = ref(false);
 const botonCerrar = ref(null);
 
-// En la administración del sistema, quien entra a la contabilidad de la empresa la tiene a un toque. Va antes de
-// Ayuda y soporte, que cierra la barra.
-const menu = computed(() => {
-  if (sesion.idParroquia || !sesion.parroquias.some((p) => p.tipo === 'EMPRESA')) return sesion.menu;
-  const contabilidad = { nro_menu: -1, nro_menu_padre: null, nombre: 'Contabilidad', ruta: '/contabilidad-empresa', icono: 'account_balance' };
-  const i = sesion.menu.findIndex((m) => m.ruta === '/ayuda');
-  return i < 0 ? [...sesion.menu, contabilidad] : [...sesion.menu.slice(0, i), contabilidad, ...sesion.menu.slice(i)];
-});
-
 // En el celular caben tres accesos y el menú; desde la tableta, cinco. Los accesos son los del módulo en que se trabaja:
 // los que eligió el usuario o, si no eligió, el Inicio y las primeras opciones del módulo.
 const MAXIMO_RAPIDOS_CELULAR = 3;
-const { modulos, actual, varios, debeElegir, elegir, sueltos, ayuda, area, disponibles, rapidos, MAXIMO_RAPIDOS } = useModulos(menu);
+const { modulos, actual, varios, debeElegir, elegir, sueltos, ayuda, area, disponibles, rapidos, MAXIMO_RAPIDOS } = useModulos();
 
 const eligiendo = ref(false);
 const abrirMenu = (elegirModulo) => { eligiendo.value = elegirModulo; menuAbierto.value = true; };

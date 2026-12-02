@@ -2,13 +2,13 @@
   <PcDialog v-model="abierto" titulo="Cambiar plan">
     <form id="form-cambio-plan" class="space-y-4" @submit.prevent="guardar">
       <div class="grid gap-4 sm:grid-cols-3">
-        <PcInput v-if="empresa" v-model="form.parroquias" etiqueta="Parroquias" modo-entrada="numeric" patron="^[1-9][0-9]{0,2}$" mensaje-patron="Entre 1 y 999" requerido />
+        <PcInput v-model="form.parroquias" etiqueta="Parroquias" modo-entrada="numeric" patron="^[1-9][0-9]{0,2}$" mensaje-patron="Entre 1 y 999" requerido />
         <PcInput v-model="form.templos" etiqueta="Templos y capillas" modo-entrada="numeric" patron="^[1-9][0-9]{0,2}$" mensaje-patron="Entre 1 y 999" requerido />
         <PcInput v-model="form.usuarios" etiqueta="Usuarios" modo-entrada="numeric" patron="^[1-9][0-9]{0,2}$" mensaje-patron="Entre 1 y 999" requerido />
       </div>
       <p class="text-xs text-suave">
         En uso: {{ uso.parroquias }} {{ uso.parroquias === 1 ? 'parroquia' : 'parroquias' }}, {{ uso.templos }} {{ uso.templos === 1 ? 'templo o capilla' : 'templos o capillas' }} y {{ uso.usuarios }} {{ uso.usuarios === 1 ? 'usuario' : 'usuarios' }}.
-        <template v-if="!empresa"> Para sumar una parroquia, escríbanos y la damos de alta.</template>
+        <template v-if="!empresa"> Al sumar parroquias, regístrelas después con «Agregar parroquia» en esta misma página.</template>
       </p>
 
       <fieldset v-if="suscripcion.opciones.length">
@@ -37,7 +37,7 @@
 </template>
 
 <script setup>
-// Cambio de plan de una suscripción, para el párroco o para la empresa. El total es una vista previa: lo calcula la base al guardar.
+// Cambio de plan de una suscripción, para el párroco o para la empresa. Ambos cambian la cantidad de parroquias. El total es una vista previa: lo calcula la base al guardar.
 import { computed, reactive, watch } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
@@ -78,7 +78,8 @@ watch(abierto, (v) => { if (v) cargar(); });
 
 const guardar = () => ejecutar(async () => {
   const datos = { transaccion: 'CAMBIAR_PLAN', templos: form.templos, usuarios: form.usuarios, modulos: form.modulos, periodicidad: form.periodicidad };
-  if (props.empresa) Object.assign(datos, { id: props.suscripcion.id, parroquias: form.parroquias });
+  datos.parroquias = form.parroquias;
+  if (props.empresa) datos.id = props.suscripcion.id;
   const { mensaje } = await api.post(props.ruta, datos);
   toasts.exito(mensaje);
   abierto.value = false;

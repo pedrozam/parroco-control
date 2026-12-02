@@ -121,6 +121,22 @@ Parte 2, hecha:
 - Google Calendar: lo conecta cada usuario con su propia cuenta en Mi cuenta, Mi agenda o Calendario. El detalle del
   clero muestra si ya lo conectó.
 
+## Módulos del sistema (2026-12-02)
+
+- El menú respeta los módulos que se ofrecen en el portal: cada uno es un grupo con sólo sus opciones (Usuarios y
+  seguridad, Feligreses, Sacramentos, Misas e intenciones, Clero, Contabilidad, Catequesis, Comunión a domicilio,
+  Grupos, Actividades y campañas, Inmuebles y activos, Personal, Página web, Plan pastoral, Peregrinaciones).
+- Configuración va aparte (parámetros, clasificadores, aranceles, suscripción, entrega y estadísticas) y se muestra
+  junto a cualquier módulo a quien tenga permiso. Templos y capillas van en Misas e intenciones.
+- Contabilidad incluye cobros y talonarios y los reportes, colectas y estipendio de la arquidiócesis, en secciones.
+- El Inicio de cada módulo muestra sólo sus bloques y sus accesos directos. Si un módulo necesita registrar algo de otro,
+  hay un enlace «Agregar… · módulo» que abre ese módulo en otra pestaña.
+- El menú tiene un buscador: primero el módulo actual, después lo general y los otros módulos; al elegir una opción de
+  otro módulo se pasa a ese módulo. Sólo muestra lo que el perfil tiene habilitado.
+- Aranceles propios: cada parroquia crea conceptos para otros servicios y los cobra en Cobros › Cobrar otro servicio.
+- El párroco titular amplía la cantidad de parroquias en Cambiar plan y las registra con «Agregar parroquia».
+- Horarios de misa y de oficina se cargan para varios días a la vez.
+
 ## Decisiones de negocio
 
 - **Reconciliación**: sólo horarios y estadísticas. Por el secreto de confesión no hay registro por persona.

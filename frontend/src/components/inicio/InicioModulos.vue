@@ -34,7 +34,9 @@ import { computed, defineAsyncComponent } from 'vue';
 import { numero } from '@/utils/estadisticas';
 
 const Grafica = defineAsyncComponent(() => import('@/components/Grafica.vue'));
-const props = defineProps({ d: { type: Object, required: true }, estadisticas: { type: Boolean, default: false } });
-const hay = computed(() => ['sacramentos', 'misas', 'catequesis', 'feligreses'].some((k) => props.d[k]));
+// solo: partes del módulo en que se trabaja (feligreses, sacramentos, misas, catequesis); sin él, todas.
+const props = defineProps({ d: { type: Object, required: true }, estadisticas: { type: Boolean, default: false }, solo: { type: Array, default: null } });
+const d = computed(() => (props.solo ? Object.fromEntries(Object.entries(props.d).filter(([k]) => props.solo.includes(k))) : props.d));
+const hay = computed(() => ['sacramentos', 'misas', 'catequesis', 'feligreses'].some((k) => d.value[k]));
 const mesCorto = (v) => new Date(`${String(v).slice(0, 10)}T12:00:00`).toLocaleDateString('es-BO', { month: 'short', year: '2-digit' });
 </script>

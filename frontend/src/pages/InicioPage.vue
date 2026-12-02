@@ -1,5 +1,10 @@
 <template>
   <PcPageHeader :titulo="saludo" :descripcion="descripcion" />
+  <!-- Tablero del módulo en que se trabaja: su logotipo, lo importante y sus accesos. -->
+  <div v-if="actual" class="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-acento/40 bg-acento/5 p-4">
+    <span class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-acento text-sobre-acento"><PcIcono :nombre="actual.icono" :tamano="28" /></span>
+    <span class="min-w-0 flex-1"><span class="block text-xs text-suave">Está trabajando en</span><span class="block font-titulo text-xl font-semibold">{{ actual.nombre }}</span></span>
+  </div>
   <RouterLink v-if="sesion.entregasRecibidas" to="/entregas" class="mb-6 flex items-center gap-3 rounded-2xl border border-acento/40 bg-acento/10 p-4 transition hover:bg-acento/15">
     <PcIcono nombre="move_down" :tamano="28" class="shrink-0 text-acento" />
     <span class="min-w-0 flex-1"><span class="block font-semibold">{{ sesion.entregasRecibidas === 1 ? 'Le entregan una parroquia' : `Le entregan ${sesion.entregasRecibidas} parroquias` }}</span>
@@ -28,17 +33,25 @@
   <!-- Bloques según el perfil: el de mayor responsabilidad decide qué va primero. -->
   <PcSkeleton v-if="!tablero" class="mb-6 h-48" />
   <div v-else class="mb-6 space-y-4">
-    <component :is="BLOQUES[b]" v-for="b in orden" :key="b" :d="tablero.bloques[b]" :estadisticas="b === 'modulos' ? tieneEstadisticas : undefined" />
+    <component :is="BLOQUES[b]" v-for="b in orden" :key="b" :d="tablero.bloques[b]" :estadisticas="b === 'modulos' ? tieneEstadisticas : undefined" :solo="filtro[b]" />
   </div>
 
-  <h2 v-if="sesion.accesos.length && orden.length" class="mb-3 text-sm font-semibold tracking-wide text-suave uppercase">Accesos directos</h2>
+  <h2 v-if="accesos.length" class="mb-3 text-sm font-semibold tracking-wide text-suave uppercase">{{ actual ? `Accesos de ${actual.nombre}` : 'Accesos directos' }}</h2>
   <div v-if="!sesion.accesos.length && cargando" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
     <PcSkeleton v-for="n in 3" :key="n" class="h-36" />
   </div>
-  <div v-else-if="sesion.accesos.length" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-    <PcAccesoDirecto v-for="(a, i) in sesion.accesos" :key="a.id_acceso" :acceso="a" :indice="i" />
+  <div v-else-if="accesos.length" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    <PcAccesoDirecto v-for="(a, i) in accesos" :key="a.id_acceso" :acceso="a" :indice="i" />
   </div>
-  <PcEmptyState v-else-if="!sesion.entregasRecibidas && !sesion.tareas.length && !sesion.servicios.length && !orden.length && tablero" icono="dashboard" titulo="Aún no hay accesos directos para su perfil" />
+  <!-- Opciones del módulo que no tienen acceso directo. -->
+  <template v-if="actual && otrasOpciones.length">
+    <h2 class="mt-6 mb-3 text-sm font-semibold tracking-wide text-suave uppercase">Más en {{ actual.nombre }}</h2>
+    <div class="flex flex-wrap gap-2">
+      <RouterLink v-for="m in otrasOpciones" :key="m.nro_menu" :to="m.ruta" class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde bg-superficie px-3 text-sm font-medium transition hover:border-acento/60 hover:bg-hover">
+        <PcIcono :nombre="m.icono" :tamano="18" class="text-acento" />{{ m.nombre }}</RouterLink>
+    </div>
+  </template>
+  <PcEmptyState v-else-if="!accesos.length && !sesion.entregasRecibidas && !sesion.tareas.length && !sesion.servicios.length && !orden.length && tablero" icono="dashboard" titulo="Aún no hay accesos directos para su perfil" />
 
   <!-- Registros rápidos: los formularios de sacramento, misa y certificado se abren sobre el Inicio. -->
   <RouterView />
@@ -60,6 +73,7 @@ import { api } from '@/services/api';
 import { useToasts } from '@/stores/toasts';
 import { useCarga } from '@/composables/useCarga';
 import { useSesion } from '@/stores/sesion';
+import { rutaBase, useModulos } from '@/composables/useModulos';
 
 const sesion = useSesion();
 // Los avisos de la empresa están en la campana del encabezado (y como popup si corresponde).
@@ -105,11 +119,30 @@ const ORDEN = {
   DIACONO: ['agenda', 'clero', 'atencion'],
 };
 const tablero = ref(null);
+// Cada módulo muestra sólo sus bloques. El módulo se reconoce por una de sus páginas, no por su número de menú.
+// bloques: los que van; filtro: qué parte de cada bloque se muestra.
+const TABLEROS = [
+  { ruta: '/sacramentos', bloques: ['atencion', 'modulos'], filtro: { atencion: ['SACRAMENTO', 'CERTIFICADO'], modulos: ['sacramentos'] } },
+  { ruta: '/misas', bloques: ['agenda', 'atencion', 'modulos'], filtro: { atencion: ['INTENCION'], modulos: ['misas'] } },
+  { ruta: '/clero', bloques: ['clero', 'agenda'], filtro: {} },
+  { ruta: '/cobros', bloques: ['contabilidad', 'caja', 'talonarios'], filtro: {} },
+  { ruta: '/feligreses', bloques: ['atencion', 'modulos'], filtro: { atencion: ['FELIGRES'], modulos: ['feligreses'] } },
+  { ruta: '/catequesis', bloques: ['atencion', 'modulos'], filtro: { atencion: ['CATEQUESIS'], modulos: ['catequesis'] } },
+  { ruta: '/parroquia/usuarios', bloques: ['suscripcion'], filtro: {} },
+];
+const { actual, moduloDe } = useModulos();
+const tableroModulo = computed(() => (actual.value ? TABLEROS.find((t) => actual.value.hijos.some((h) => rutaBase(h.ruta) === t.ruta)) ?? { bloques: [], filtro: {} } : null));
+const filtro = computed(() => tableroModulo.value?.filtro ?? {});
 const orden = computed(() => {
   const b = tablero.value?.bloques ?? {};
   const primero = ORDEN[tablero.value?.principal] ?? ['agenda', 'atencion', 'caja'];
-  return [...new Set([...primero, ...Object.keys(BLOQUES)])].filter((k) => b[k] && (!Array.isArray(b[k]) || b[k].length));
+  // La suscripción vencida o por vencer se avisa en cualquier módulo.
+  const permitidos = tableroModulo.value ? new Set([...tableroModulo.value.bloques, 'suscripcion']) : null;
+  return [...new Set([...primero, ...Object.keys(BLOQUES)])].filter((k) => b[k] && (!Array.isArray(b[k]) || b[k].length) && (!permitidos || permitidos.has(k)));
 });
+// Accesos directos: los del módulo; sin módulo, todos.
+const accesos = computed(() => (actual.value ? sesion.accesos.filter((a) => moduloDe(a.ruta)?.nro_menu === actual.value.nro_menu) : sesion.accesos));
+const otrasOpciones = computed(() => (actual.value ? actual.value.hijos.filter((h) => !accesos.value.some((a) => rutaBase(a.ruta) === rutaBase(h.ruta))) : []));
 const tieneEstadisticas = computed(() => sesion.menu.some((m) => m.ruta === '/estadisticas'));
 const cargarTablero = async () => {
   try {

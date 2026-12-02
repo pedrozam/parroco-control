@@ -39,6 +39,17 @@ rutas.get('/suscripcion', async (req, res) => {
   res.json(fila.datos);
 });
 
+// Lugar libre en el plan para otra parroquia, y alta de esa parroquia por el titular.
+rutas.get('/suscripcion/lugar', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_lugar_parroquia() AS d'));
+  if (!f.d) throw new ErrorApi(403, 'Sólo el párroco titular agrega parroquias');
+  res.json(f.d);
+});
+
+rutas.post('/suscripcion/parroquias', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_agregar_parroquia', req.body)));
+});
+
 rutas.post('/suscripcion', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'empresa.p_gestion_suscripcion', req.body)));
 });
@@ -141,7 +152,13 @@ rutas.get('/aranceles', async (req, res) => {
   res.json(await enContexto(req.ctx, async (c) => ({
     datos: await filas(c, 'SELECT * FROM parroquia.f_listar_aranceles()'),
     puedeAceptar: (await filas(c, `SELECT workflow.f_obtener_siguiente_estado('ACTIVO', 'ACEPTAR_ESCALA', 'ARANCELES_PARROQUIA') IS NOT NULL AS p`))[0].p,
+    propios: (await filas(c, 'SELECT parroquia.f_conceptos_propios() AS d'))[0].d,
   })));
+});
+
+// Conceptos propios de la parroquia para cobrar otros servicios.
+rutas.post('/aranceles/conceptos', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_concepto_propio', req.body)));
 });
 
 rutas.post('/aranceles', async (req, res) => {

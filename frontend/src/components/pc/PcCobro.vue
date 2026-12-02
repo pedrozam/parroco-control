@@ -6,6 +6,7 @@
         <div>
           <p class="text-xs font-medium tracking-wide text-suave uppercase">{{ estado.cobro ? 'Cobrado' : 'A cobrar' }}</p>
           <p v-if="estado.sin_configurar" class="mt-1 text-sm font-semibold text-alerta">Sin monto en Aranceles: no se puede cobrar hasta que el párroco lo defina.</p>
+          <PcIrModulo v-if="estado.sin_configurar" ruta="/parroquia/aranceles" texto="Definir el arancel" modulo="Configuración" />
           <p v-else-if="estado.no_cobra" class="mt-1 text-lg font-semibold">No se cobra por este servicio</p>
           <p v-else-if="estado.exonerado" class="mt-1 text-lg font-semibold">Exonerado por el párroco</p>
           <p v-else class="mt-1 font-titulo text-3xl font-semibold">Bs {{ bs(estado.cobro?.monto ?? estado.monto) }}</p>

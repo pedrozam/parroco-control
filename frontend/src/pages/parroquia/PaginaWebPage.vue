@@ -51,15 +51,21 @@
       <template v-if="datos.modulo">
         <section class="rounded-2xl border border-borde bg-superficie p-4">
           <div class="mb-3 flex items-start justify-between gap-3">
-            <h2 class="font-titulo text-lg font-semibold">Redes y horario de oficina</h2>
-            <PcBoton v-if="puedeEditar" variante="secundario" icono="edit" @click="abrir('contacto')">Editar</PcBoton>
+            <h2 class="font-titulo text-lg font-semibold">Redes sociales</h2>
+            <PcBoton v-if="puedeEditar" variante="secundario" icono="edit" @click="abrir('redes')">Editar</PcBoton>
           </div>
           <ul v-if="datos.redes.length" class="space-y-1 text-sm">
             <li v-for="r in datos.redes" :key="r.tipo" class="flex items-center gap-2 break-all"><PcRedIcono :codigo="codigoRed(r.tipo)" :tamano="18" color />
               <span><span class="text-suave">{{ r.cuenta || nombreRed(r.tipo) }}:</span> {{ r.url }}</span></li>
           </ul>
           <p v-else class="text-sm text-suave">Sin redes sociales</p>
-          <h3 class="mt-4 mb-1 text-sm font-semibold">Horario de oficina</h3>
+        </section>
+
+        <section class="rounded-2xl border border-borde bg-superficie p-4">
+          <div class="mb-3 flex items-start justify-between gap-3">
+            <h2 class="font-titulo text-lg font-semibold">Horario de oficina</h2>
+            <PcBoton v-if="puedeEditar" variante="secundario" icono="edit" @click="abrir('oficina')">Editar</PcBoton>
+          </div>
           <ul v-if="datos.oficina.length" class="space-y-1 text-sm">
             <li v-for="(o, i) in datos.oficina" :key="i">{{ nombreDia(o.dia) }} · {{ o.desde }} a {{ o.hasta }}</li>
           </ul>
@@ -230,10 +236,10 @@
     </template>
   </PcDialog>
 
-  <PcDialog v-model="dialogo.contacto" titulo="Redes y horario de oficina" ancho="amplio" formulario>
-    <form id="form-contacto" class="space-y-5" @submit.prevent="guardar('contacto')">
+  <PcDialog v-model="dialogo.redes" titulo="Redes sociales" ancho="amplio" formulario>
+    <form id="form-redes" class="space-y-5" @submit.prevent="guardar('redes')">
       <fieldset class="space-y-3">
-        <legend class="text-sm font-semibold">Redes sociales</legend>
+        <legend class="sr-only">Redes sociales</legend>
         <div v-for="(r, i) in form.redes" :key="`r${i}`" class="grid items-start gap-2 sm:grid-cols-[11rem_12rem_1fr_auto]">
           <PcSelect v-model="r.tipo" etiqueta="Red" :opciones="datos.tipos_red" :buscable="false" requerido />
           <PcInput v-model="r.cuenta" etiqueta="Nombre de la cuenta" ayuda="Como aparece en la red" />
@@ -242,21 +248,44 @@
         </div>
         <PcBoton v-if="form.redes.length < datos.tipos_red.length" variante="secundario" icono="add" @click="form.redes.push({ tipo: null, url: 'https://', cuenta: '' })">Agregar red</PcBoton>
       </fieldset>
+    </form>
+    <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="form.redes = []" />
+      <PcBoton variante="secundario" @click="dialogo.redes = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-redes" :cargando="guardando">Guardar</PcBoton>
+    </template>
+  </PcDialog>
+
+  <PcDialog v-model="dialogo.oficina" titulo="Horario de oficina" ancho="amplio" formulario>
+    <form id="form-oficina" class="space-y-5" @submit.prevent="guardar('oficina')">
+      <!-- Carga rápida: el mismo horario para varios días de una vez. -->
+      <fieldset class="space-y-3 rounded-2xl border border-borde p-3">
+        <legend class="px-1 text-sm font-semibold">Agregar un horario a varios días</legend>
+        <PcDiasSemana v-model="nuevoOficina.dias" etiqueta="Días" multiple />
+        <div class="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+          <PcInput v-model="nuevoOficina.desde" etiqueta="Abre" tipo="time" />
+          <PcInput v-model="nuevoOficina.hasta" etiqueta="Cierra" tipo="time" />
+          <PcBoton variante="secundario" icono="playlist_add" @click="agregarOficina">Agregar</PcBoton>
+        </div>
+      </fieldset>
       <fieldset class="space-y-3">
-        <legend class="text-sm font-semibold">Horario de oficina</legend>
-        <div v-for="(o, i) in form.oficina" :key="`o${i}`" class="grid grid-cols-[1fr_1fr_auto] items-start gap-2 sm:grid-cols-[12rem_1fr_1fr_auto]">
-          <PcSelect v-model="o.dia" class="col-span-3 sm:col-span-1" etiqueta="Día" :opciones="dias" :buscable="false" requerido />
+        <legend class="text-sm font-semibold">Horarios ({{ form.oficina?.length ?? 0 }} de 21)</legend>
+        <p v-if="!form.oficina?.length" class="text-sm text-suave">Todavía no hay horarios: agréguelos arriba.</p>
+        <div v-for="(o, i) in form.oficina" :key="`o${i}`" class="grid grid-cols-[1fr_1fr_auto_auto] items-start gap-2 sm:grid-cols-[12rem_1fr_1fr_auto_auto]">
+          <PcSelect v-model="o.dia" class="col-span-4 sm:col-span-1" etiqueta="Día" :opciones="dias" :buscable="false" requerido />
           <PcInput v-model="o.desde" etiqueta="Abre" tipo="time" requerido />
           <PcInput v-model="o.hasta" etiqueta="Cierra" tipo="time" requerido />
+          <button type="button" class="mt-7 flex size-11 items-center justify-center rounded-xl text-suave hover:bg-hover hover:text-acento" :aria-label="`Copiar el horario de ${nombreDia(o.dia) || 'este día'} a toda la semana`"
+                  title="Copiar a toda la semana" @click="replicarOficina(o)"><PcIcono nombre="content_copy" /></button>
           <button type="button" class="mt-7 flex size-11 items-center justify-center rounded-xl text-suave hover:bg-hover hover:text-peligro" aria-label="Quitar el horario" @click="form.oficina.splice(i, 1)"><PcIcono nombre="delete" /></button>
         </div>
-        <PcBoton v-if="form.oficina.length < 21" variante="secundario" icono="add" @click="form.oficina.push({ dia: null, desde: '09:00', hasta: '12:00' })">Agregar horario</PcBoton>
+        <p v-if="form.oficina?.length" class="text-xs text-suave">Con <PcIcono nombre="content_copy" :tamano="14" class="align-middle" /> el horario de ese día se copia a los demás días de la semana que no lo tienen.</p>
       </fieldset>
     </form>
     <template #pie>
-      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(form, { redes: [], oficina: [] })" />
-      <PcBoton variante="secundario" @click="dialogo.contacto = false">Cancelar</PcBoton>
-      <PcBoton tipo="submit" form="form-contacto" :cargando="guardando">Guardar</PcBoton>
+      <PcBotonLimpiar class="sm:mr-auto" @click="form.oficina = []" />
+      <PcBoton variante="secundario" @click="dialogo.oficina = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-oficina" :cargando="guardando">Guardar</PcBoton>
     </template>
   </PcDialog>
 
@@ -404,7 +433,34 @@ const { cargando: guardando, ejecutar: ejecutarGuardado } = useCarga();
 const datos = ref(null);
 const dias = ref([]);
 const ver = ref(route.query.ver ?? 'pagina');
-const dialogo = reactive({ general: false, contacto: false, donaciones: false });
+const dialogo = reactive({ general: false, redes: false, oficina: false, donaciones: false });
+
+// Horario de oficina: el mismo horario a varios días, o el de un día copiado a toda la semana (sin repetir).
+const nuevoOficina = reactive({ dias: [], desde: '09:00', hasta: '12:00' });
+const ponerOficina = (diasElegidos, desde, hasta) => {
+  let agregados = 0;
+  for (const dia of diasElegidos) {
+    if (form.oficina.some((o) => o.dia === dia && o.desde === desde && o.hasta === hasta)) continue;
+    if (form.oficina.length >= 21) { toasts.error('Caben hasta 21 horarios de oficina'); break; }
+    form.oficina.push({ dia, desde, hasta });
+    agregados += 1;
+  }
+  const orden = (id) => dias.value.findIndex((d) => d.id === id);
+  form.oficina.sort((a, b) => orden(a.dia) - orden(b.dia) || String(a.desde).localeCompare(String(b.desde)));
+  return agregados;
+};
+const agregarOficina = () => {
+  if (!nuevoOficina.dias.length) { toasts.error('Elija los días'); return; }
+  if (!nuevoOficina.desde || !nuevoOficina.hasta || nuevoOficina.hasta <= nuevoOficina.desde) { toasts.error('La hora de cierre va después de la de apertura'); return; }
+  const n = ponerOficina(nuevoOficina.dias, nuevoOficina.desde, nuevoOficina.hasta);
+  toasts.exito(n ? `Horario agregado a ${n} ${n === 1 ? 'día' : 'días'}` : 'Esos días ya tenían ese horario');
+  nuevoOficina.dias = [];
+};
+const replicarOficina = (o) => {
+  if (!o.dia || !o.desde || !o.hasta) { toasts.error('Complete el día y las horas antes de copiarlo'); return; }
+  const n = ponerOficina(dias.value.map((d) => d.id).filter((id) => id !== o.dia), o.desde, o.hasta);
+  toasts.exito(n ? `Copiado a ${n} ${n === 1 ? 'día' : 'días'}` : 'Toda la semana ya tenía ese horario');
+};
 const form = reactive({});
 const dialogoAviso = ref(false);
 const formAviso = reactive({ id: null, titulo: '', texto: '', desde: '', hasta: '', desdeAntes: null });

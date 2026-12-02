@@ -77,7 +77,8 @@ import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
-const props = defineProps({ d: { type: Object, required: true } });
+// solo: claves de las acciones del módulo en que se trabaja (sin él, todas las que permite el perfil).
+const props = defineProps({ d: { type: Object, required: true }, solo: { type: Array, default: null } });
 const router = useRouter();
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();
@@ -89,15 +90,15 @@ const TODAS = [
   { clave: 'CERTIFICADO', nombre: 'Certificado', icono: 'workspace_premium' },
   { clave: 'FELIGRES', nombre: 'Nuevo feligrés', icono: 'person_add' },
 ];
-const acciones = computed(() => TODAS.filter((a) => props.d.acciones.includes(a.clave)));
+const acciones = computed(() => TODAS.filter((a) => props.d.acciones.includes(a.clave) && (!props.solo || props.solo.includes(a.clave))));
 const chips = computed(() => {
   const p = props.d.pendientes;
   return [
-    { n: p.intenciones_hoy, t: 'intenciones para las misas de hoy', ruta: '/misas' },
-    { n: p.intenciones_sin_pagar, t: 'intenciones sin pagar', ruta: '/misas' },
-    { n: p.sacramentos, t: 'sacramentos pendientes', ruta: '/sacramentos' },
-    { n: p.borradores, t: 'partidas en borrador', ruta: '/sacramentos' },
-  ].filter((c) => Number(c.n) > 0);
+    { n: p.intenciones_hoy, t: 'intenciones para las misas de hoy', ruta: '/misas', de: 'INTENCION' },
+    { n: p.intenciones_sin_pagar, t: 'intenciones sin pagar', ruta: '/misas', de: 'INTENCION' },
+    { n: p.sacramentos, t: 'sacramentos pendientes', ruta: '/sacramentos', de: 'SACRAMENTO' },
+    { n: p.borradores, t: 'partidas en borrador', ruta: '/sacramentos', de: 'SACRAMENTO' },
+  ].filter((c) => Number(c.n) > 0 && (!props.solo || props.solo.includes(c.de)));
 });
 
 const dialogoMisa = ref(false);

@@ -47,6 +47,8 @@ const borrar = async () => {
   await db.query(`DELETE FROM empresa.solicitudes_contacto WHERE correo LIKE '${PREFIJO}%'`);
   await db.query(`DELETE FROM empresa.registro_codigos WHERE correo::text LIKE '${PREFIJO}%'`);
   for (const t of ['wf_codigos_confirmacion', 'wf_black_list_jwt', 'wf_perfiles_usuario']) await db.query(`DELETE FROM workflow.${t} WHERE id_usuario IN ${usuarios}`);
+  // Quien recibe un perfil de párroco, vicario o diácono queda en el clero: ese registro y su barra de accesos se van con él.
+  for (const t of ['parroquia.clero', 'workflow.wf_barra_usuario']) await db.query(`DELETE FROM ${t} WHERE id_usuario IN (SELECT id_usuario FROM workflow.wf_usuario WHERE correo::text LIKE '${PREFIJO}%')`);
   await db.query(`DELETE FROM workflow.wf_usuario WHERE correo::text LIKE '${PREFIJO}%'`);
 };
 

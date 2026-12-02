@@ -1,5 +1,7 @@
 <template>
-  <PcPageHeader titulo="Cobros" descripcion="Lo cobrado por servicios, con su recibo" />
+  <PcPageHeader titulo="Cobros" descripcion="Lo cobrado por servicios, con su recibo">
+    <PcOtrosServicios @cambio="cargar" />
+  </PcPageHeader>
 
   <div class="mb-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
     <PcFecha v-model="desde" etiqueta="Desde" :maximo="hasta" />

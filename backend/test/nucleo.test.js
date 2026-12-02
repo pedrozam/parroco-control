@@ -160,7 +160,7 @@ describe('suscripciones', () => {
     assert.match((await plan({ templos: 2, usuarios: 2, modulos: [] })).notificacion, /Tiene 3 usuarios con acceso/);
     assert.equal((await plan({ templos: 2, usuarios: 3, modulos: [], parroquias: 9 })).correcto, true);
     await comoDueno();
-    assert.equal((await sus(p)).cantidad_parroquias, 1, 'el párroco no cambia las parroquias');
+    assert.equal((await sus(p)).cantidad_parroquias, 9, 'el párroco titular amplía sus parroquias');
   });
 
   it('un módulo no contratado no aparece en el menú ni permite sus acciones', async () => {
@@ -1014,14 +1014,14 @@ describe('peregrinaciones', () => {
     const [lugar] = await q('SELECT tipo, perfiles FROM workflow.f_mis_parroquias($1)', [responsable]);
     assert.equal(lugar.tipo, 'MOVIMIENTO');
     const nombres = (await q('SELECT nombre FROM workflow.f_menu_usuario()')).map((x) => x.nombre);
-    assert.ok(nombres.includes('Mi movimiento') && nombres.includes('Personas'), nombres.join(','));
+    assert.ok(nombres.includes('Configuración') && nombres.includes('Personas'), nombres.join(','));
     assert.ok(!nombres.includes('Mi parroquia') && !nombres.includes('Feligreses'), nombres.join(','));
     const accesos = await q('SELECT titulo, descripcion FROM workflow.f_accesos_usuario()');
     assert.ok(accesos.some((x) => x.titulo === 'Personas'), 'el acceso directo usa el nombre del movimiento');
     assert.ok(!JSON.stringify(accesos).includes('parroquia'), JSON.stringify(accesos));
     await comoApp(parroco, p);
     const deParroquia = (await q('SELECT nombre FROM workflow.f_menu_usuario()')).map((x) => x.nombre);
-    assert.ok(deParroquia.includes('Mi parroquia') && deParroquia.includes('Feligreses'), deParroquia.join(','));
+    assert.ok(deParroquia.includes('Configuración') && deParroquia.includes('Feligreses'), deParroquia.join(','));
     assert.equal((await q('SELECT tipo FROM workflow.f_mis_parroquias($1)', [parroco]))[0].tipo, 'PARROQUIA');
   });
 
@@ -3399,7 +3399,8 @@ describe('sacramentos', () => {
     assert.equal((await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona, emergencia: true })).correcto, true);
     assert.equal((await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona, id_clero: ministro })).correcto, false);
     const lista = await q(`SELECT id FROM parroquia.f_listar_clero(ARRAY['SACERDOTE', 'DIACONO'])`);
-    assert.deepEqual(lista.map((l) => l.id), [sacerdote]);
+    // También está el párroco de la prueba, que se agrega solo al clero.
+    assert.ok(lista.some((l) => l.id === sacerdote) && !lista.some((l) => l.id === ministro), JSON.stringify(lista));
     const rc = await idTipo('TIPO_SACRAMENTO', 'RECONCILIACION');
     assert.equal((await sac({ transaccion: 'SOLICITAR_SACRAMENTO', tipo: rc, id_persona: persona })).correcto, false);
   });
@@ -4282,7 +4283,8 @@ describe('misas e intenciones', () => {
     // Con otra duración ya no se superpone.
     assert.equal((await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(3), hora: '20:00', duracion_min: 45, id_templo: templo, id_clero: padre1 })).correcto, true);
     const propuestos = await q('SELECT * FROM misas.f_proponer_celebrante($1, $2, 60)', [dia(3), '19:15']);
-    assert.deepEqual(propuestos.map((p) => p.nombre), ['Luis Pérez']);
+    // El párroco y el vicario de la prueba también están en el clero (se agregan solos al darles el perfil).
+    assert.ok(propuestos.some((p) => p.id === padre2) && !propuestos.some((p) => p.id === padre1), JSON.stringify(propuestos));
   });
 
   it('también choca con un sacramento programado del mismo celebrante', async () => {
@@ -4411,6 +4413,10 @@ describe('misas e intenciones', () => {
     assert.equal((await misa({ transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(4), hora: '19:00', duracion_min: 60, id_templo: templo })).correcto, false);
     assert.equal((await q('SELECT misas.f_detalle($1) d', [m]))[0].d, null);
     await comoApp(parroco, a);
+    // El vicario quedó solo en el clero al recibir el perfil; aquí se lo vincula al registro que celebra la misa.
+    const propio = (await q('SELECT id_clero FROM parroquia.clero WHERE id_usuario = $1 AND id_parroquia = $2', [vicario, a]))[0]?.id_clero;
+    assert.ok(propio, 'el vicario se agrega solo al clero');
+    assert.equal((await llamar('misas.p_vincular_clero', { id_clero: propio, id_usuario: null })).correcto, true);
     assert.equal((await llamar('misas.p_vincular_clero', { id_clero: padre1, id_usuario: vicario })).correcto, true);
     await comoApp(vicario, a);
     const agenda = await q('SELECT * FROM misas.f_mi_agenda($1, $2)', [dia(0), dia(30)]);
@@ -4442,6 +4448,9 @@ describe('colaboradores y estipendio del clero', () => {
     // El vicario de la parroquia B está registrado y vinculado allí.
     await comoApp(parrocoB, b);
     const cB = (await llamar('parroquia.p_gestion_clero', { transaccion: 'CREAR_CLERO', tipo: sacerdote, nombres: 'Mario', apellidos: 'Ríos' })).datoadicional;
+    // Al darle el perfil de vicario quedó solo en el clero (con el nombre de su usuario): se lo pasa a su registro propio.
+    const propio = (await q('SELECT id_clero FROM parroquia.clero WHERE id_usuario = $1 AND id_parroquia = $2', [padreB, b]))[0]?.id_clero;
+    if (propio && propio !== cB) await llamar('misas.p_vincular_clero', { id_clero: propio, id_usuario: null });
     await llamar('misas.p_vincular_clero', { id_clero: cB, id_usuario: padreB });
     await comoApp(secretaria, a);
     templo = (await llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo: await id('TIPO_TEMPLO', 'TEMPLO'), nombre: 'Templo A' })).datoadicional;

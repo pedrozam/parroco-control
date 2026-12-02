@@ -5,7 +5,7 @@
       <div class="min-w-0 flex-1">
         <h2 class="text-lg font-semibold">{{ titulo }}</h2>
         <p class="mt-1 text-sm">{{ texto }}</p>
-        <p class="mt-1 text-sm text-suave">{{ d.titular ? 'Mientras tanto se puede consultar todo, pero no registrar ni cambiar datos.' : 'Avísele al párroco: él paga la suscripción desde Mi parroquia › Suscripción.' }}</p>
+        <p class="mt-1 text-sm text-suave">{{ d.titular ? 'Mientras tanto se puede consultar todo, pero no registrar ni cambiar datos.' : 'Avísele al párroco: él paga la suscripción desde Configuración › Suscripción.' }}</p>
       </div>
       <RouterLink v-if="d.titular" to="/parroquia/suscripcion" class="inline-flex min-h-11 shrink-0 items-center gap-2 self-start rounded-xl bg-acento px-4 text-sm font-semibold text-sobre-acento hover:bg-acento-fuerte">
         <PcIcono nombre="payments" :tamano="20" />Pagar la suscripción

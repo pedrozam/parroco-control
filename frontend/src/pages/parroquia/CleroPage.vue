@@ -68,6 +68,7 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
@@ -164,5 +165,10 @@ const accion = (fila, a) => {
   else enviar({ id: fila.id, transaccion: a.transaccion });
 };
 
-onMounted(cargar);
+// Desde el enlace «Agregar un sacerdote» de otro módulo se abre directo el formulario.
+const route = useRoute();
+onMounted(async () => {
+  await cargar();
+  if (route.query.nuevo) abrir(null);
+});
 </script>

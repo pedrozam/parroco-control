@@ -1,6 +1,7 @@
 <template>
   <div class="space-y-3">
     <PcSelect v-model="valor" etiqueta="Celebrante" :buscar="buscar" :iniciales="iniciales" ayuda="Busque en el clero y el directorio" />
+    <PcIrModulo ruta="/clero?nuevo=1" texto="Agregar un sacerdote o diácono" modulo="Clero" />
     <PcInput v-if="valor === OTRO" v-model="texto" etiqueta="Nombre del celebrante" ayuda="Si coincide con el clero o el directorio, se vincula al guardar" />
     <p v-if="invitacion" class="text-sm text-alerta">Invitación pendiente: {{ invitacion }} quedará como celebrante cuando acepte.</p>
     <p v-else-if="valor < 0" class="text-sm text-suave">{{ futuro ? 'Está en el directorio: al guardar se le envía la invitación y queda como celebrante cuando acepte.' : 'Está en el directorio: queda como celebrante de esta partida, sin darle acceso a la parroquia.' }}</p>

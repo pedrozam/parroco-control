@@ -33,8 +33,23 @@ rutas.get('/horarios', async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM misas.f_listar_horarios()')) });
 });
 
+// Un horario nuevo puede ser para varios días a la vez: se crea uno por día, todos o ninguno.
 rutas.post('/horarios', async (req, res) => {
-  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'misas.p_gestion_horario', req.body)));
+  const { dias, ...datos } = req.body ?? {};
+  if (datos.transaccion !== 'CREAR_HORARIO' || !Array.isArray(dias)) {
+    return res.json(await enContexto(req.ctx, (c) => gestionar(c, 'misas.p_gestion_horario', datos)));
+  }
+  const lista = [...new Set(dias.map(Number).filter(Boolean))].slice(0, 7);
+  if (!lista.length) throw new ErrorApi(400, 'Elija al menos un día');
+  await enContexto(req.ctx, async (c) => {
+    try {
+      for (const dia of lista) await gestionar(c, 'misas.p_gestion_horario', { ...datos, dia_semana: dia });
+    } catch (e) {
+      e.confirmar = false;
+      throw e;
+    }
+  });
+  res.json({ mensaje: lista.length === 1 ? 'Horario creado' : `Se crearon ${lista.length} horarios, uno por día` });
 });
 
 // Completa por equidad las misas sin celebrante de un rango.

@@ -1,6 +1,7 @@
 <template>
   <div class="space-y-3">
     <PcSelect v-model="eleccion" :etiqueta="etiqueta" :opciones="opciones" mostrar-descripcion limpiable :buscable="false" ayuda="Elija el templo o capilla" :deshabilitar="deshabilitar" />
+    <PcIrModulo v-if="!deshabilitar" ruta="/parroquia/templos?nuevo=1" texto="Agregar un templo o capilla" modulo="Misas e intenciones" />
     <PcInput v-if="eleccion === OTRO" v-model="lugar" :etiqueta="etiquetaOtro" :deshabilitado="deshabilitar" />
   </div>
 </template>

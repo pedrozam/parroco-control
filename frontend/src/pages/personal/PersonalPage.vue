@@ -84,7 +84,7 @@
         <PcInput v-if="conSueldo" v-model="form.sueldo_mensual" etiqueta="Sueldo mensual (Bs)" modo-entrada="decimal" patron="^[0-9]{1,10}([.][0-9]{1,2})?$" mensaje-patron="Un monto válido" requerido />
         <PcSelect v-model="form.id_usuario" etiqueta="Usuario del sistema" :opciones="parametros.usuarios ?? []" ayuda="Opcional: para que marque sus tareas" />
       </div>
-      <p class="text-xs text-suave">Para darle un usuario, primero agréguelo en Mi parroquia &gt; Usuarios.</p>
+      <p class="text-xs text-suave">Para darle un usuario, primero agréguelo en Usuarios y seguridad &gt; Usuarios.</p>
       <PcTextarea v-model="form.observaciones" etiqueta="Observaciones" :largo="1000" />
     </form>
     <template #pie>
