@@ -1,55 +1,188 @@
 <template>
   <div class="min-h-dvh overflow-x-clip" :style="colores">
     <header class="sticky top-0 z-30 border-b border-borde bg-fondo/85 pt-[env(safe-area-inset-top)] backdrop-blur">
-      <div class="mx-auto flex min-h-16 max-w-5xl items-center gap-2 px-4 sm:px-6">
-        <a href="#inicio" class="mr-auto min-w-0 truncate font-titulo text-lg font-semibold">{{ p?.nombre ?? 'Parroquia' }}</a>
+      <div class="mx-auto flex min-h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
+        <a href="#inicio" class="mr-auto flex min-w-0 items-center gap-2">
+          <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-acento text-sobre-acento"><PcIcono nombre="church" :tamano="20" /></span>
+          <span class="truncate font-titulo text-lg font-semibold">{{ p?.nombre ?? 'Parroquia' }}</span>
+        </a>
+        <nav v-if="p" class="hidden items-center gap-1 lg:flex" aria-label="Secciones">
+          <a v-for="s in secciones" :key="s.id" :href="`#${s.id}`" class="rounded-lg px-3 py-2 text-sm font-medium text-suave transition hover:bg-hover hover:text-texto">{{ s.nombre }}</a>
+        </nav>
         <PcBotonInstalar compacto clase="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde px-3 text-sm font-semibold transition hover:bg-hover" />
         <PcThemeToggle />
-        <RouterLink :to="sesion.usuario ? '/inicio' : '/login'" class="inline-flex min-h-11 items-center rounded-xl border border-borde px-3 text-sm font-semibold transition hover:bg-hover">
+        <RouterLink :to="sesion.usuario ? '/inicio' : '/login'" class="inline-flex min-h-11 items-center rounded-xl bg-acento px-4 text-sm font-semibold text-sobre-acento transition hover:bg-acento-fuerte">
           {{ sesion.usuario ? 'Ir al sistema' : 'Ingresar' }}
         </RouterLink>
       </div>
     </header>
 
-    <main class="mx-auto max-w-5xl px-4 pb-16 sm:px-6">
-      <PcSkeleton v-if="cargando" class="mt-8 h-96" />
+    <main>
+      <PcSkeleton v-if="cargando" class="mx-auto mt-8 h-96 max-w-6xl" />
       <PcEmptyState v-else-if="!p" icono="church" titulo="No encontramos esta parroquia" class="mt-16">
         <RouterLink to="/" class="font-semibold text-acento">Ir a Párroco Control</RouterLink>
       </PcEmptyState>
 
       <template v-else>
-        <section id="inicio" class="grid items-center gap-8 py-10 sm:py-14" :class="portada && 'lg:grid-cols-[1fr_minmax(0,28rem)]'">
-          <div>
-            <p v-if="p.diocesis" class="text-sm font-semibold tracking-wide text-acento uppercase">{{ p.diocesis }}</p>
-            <h1 class="mt-2 font-titulo text-4xl leading-tight font-semibold sm:text-5xl">{{ p.nombre }}</h1>
-            <p v-if="p.presentacion" class="mt-4 max-w-2xl text-lg whitespace-pre-line text-suave">{{ p.presentacion }}</p>
-            <div class="mt-6 flex flex-wrap gap-2">
-              <a v-if="p.misas.length" href="#misas" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-acento px-4 text-sm font-semibold text-sobre-acento transition hover:bg-acento-fuerte">
-                <PcIcono nombre="schedule" :tamano="18" />Horarios de misa</a>
-              <PcBoton v-if="p.pedidos?.sacramentos?.length" variante="secundario" icono="edit_calendar" @click="abrirPedido('SACRAMENTO')">Pedir un sacramento</PcBoton>
-              <PcBoton v-if="p.pedidos?.intenciones" variante="secundario" icono="volunteer_activism" @click="abrirPedido('INTENCION')">Anotar una intención</PcBoton>
-              <a v-if="p.donaciones.length" href="#donar" class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde px-4 text-sm font-semibold transition hover:bg-hover">
-                <PcIcono nombre="savings" :tamano="18" />Donar</a>
+        <!-- ---------------------------------------------------------------- portada a todo el ancho -->
+        <section id="inicio" class="relative isolate overflow-hidden">
+          <!-- La foto se elige al azar en cada visita entre las fotos de la parroquia. -->
+          <img v-if="portada" :src="urlFoto(portada.id)" :alt="portada.descripcion || `Foto de ${p.nombre}`" class="animate-fade-in animate-duration-300 absolute inset-0 -z-20 size-full object-cover" fetchpriority="high" />
+          <div v-if="portada" class="absolute inset-0 -z-10 bg-linear-to-r from-black/90 via-black/70 to-black/30" />
+          <div v-else class="absolute inset-0 -z-10 bg-linear-to-br from-[#0b1418] via-[#0f2a31] to-[#123c44]" />
+          <div class="mx-auto flex min-h-[70dvh] max-w-6xl flex-col justify-center px-4 py-20 text-[#e8f0f3] sm:px-6">
+            <p v-if="p.diocesis" class="animate-fade-in-up animate-duration-300 mb-3 text-sm font-semibold tracking-wide text-acento uppercase">{{ p.diocesis }}</p>
+            <h1 class="animate-fade-in-up animate-duration-300 max-w-3xl font-titulo text-4xl leading-tight font-semibold text-balance sm:text-6xl">{{ p.nombre }}</h1>
+            <p v-if="p.presentacion" class="animate-fade-in-up animate-duration-300 mt-5 max-w-2xl text-lg whitespace-pre-line text-[#d3dfe4]">{{ p.presentacion }}</p>
+            <div class="animate-fade-in-up animate-duration-300 mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <a v-if="p.misas.length" href="#misas" class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-acento px-6 font-semibold text-sobre-acento transition hover:bg-acento-fuerte">
+                <PcIcono nombre="schedule" :tamano="20" />Horarios de misa</a>
+              <button v-if="p.pedidos?.sacramentos?.length" type="button" :class="botonClaro" @click="abrirPedido('SACRAMENTO')"><PcIcono nombre="edit_calendar" :tamano="20" />Pedir un sacramento</button>
+              <button v-if="p.pedidos?.intenciones" type="button" :class="botonClaro" @click="abrirPedido('INTENCION')"><PcIcono nombre="volunteer_activism" :tamano="20" />Anotar una intención</button>
+              <a v-if="p.donaciones.length" href="#donar" :class="botonClaro"><PcIcono nombre="savings" :tamano="20" />Donar</a>
             </div>
-            <PcRedesSociales v-if="p.redes.length" class="mt-5" :redes="p.redes" :titulo="`Redes sociales de ${p.nombre}`" />
+            <div v-if="p.redes.length" class="animate-fade-in-up animate-duration-300 mt-8 flex flex-wrap gap-2">
+              <a v-for="r in p.redes" :key="r.codigo" :href="r.url" target="_blank" rel="noopener noreferrer" :aria-label="`${r.cuenta || r.nombre} (se abre en otra pestaña)`"
+                 class="flex size-11 items-center justify-center rounded-full border border-white/25 bg-white/10 transition hover:bg-white/20"><PcRedIcono :codigo="r.codigo" :tamano="20" color /></a>
+            </div>
           </div>
-          <img v-if="portada" :src="urlFoto(portada.id)" :alt="portada.descripcion || `Foto de ${p.nombre}`" class="aspect-4/3 w-full rounded-3xl border border-borde object-cover shadow-lg" />
         </section>
 
-        <section v-if="otrasFotos.length" class="mb-10" aria-labelledby="t-parroquia">
-          <h2 id="t-parroquia" class="mb-4 font-titulo text-2xl font-semibold">Nuestra parroquia</h2>
-          <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            <li v-for="(f, i) in otrasFotos" :key="f.id">
-              <button type="button" class="block w-full overflow-hidden rounded-2xl border border-borde transition hover:border-acento" :aria-label="`Ver ${f.descripcion || 'foto'} en grande`" @click="verFotos(otrasFotos, i)">
-                <img :src="urlFoto(f.id)" :alt="f.descripcion || ''" loading="lazy" class="aspect-4/3 w-full object-cover" />
+        <!-- ---------------------------------------------------------------- lo que más se busca -->
+        <section class="border-b border-borde bg-superficie">
+          <div class="mx-auto grid max-w-6xl gap-6 px-4 py-8 sm:px-6 md:grid-cols-3 md:gap-8">
+            <a href="#misas" class="flex items-start gap-3">
+              <span :class="icono"><PcIcono nombre="church" :tamano="24" /></span>
+              <span class="min-w-0"><span class="block text-xs font-semibold tracking-wide text-suave uppercase">Misas de hoy</span>
+                <span class="mt-0.5 block font-semibold">{{ misasHoy.length ? misasHoy.map((m) => m.hora).join(' · ') : 'Hoy no hay misas en el horario' }}</span></span>
+            </a>
+            <a href="#contacto" class="flex items-start gap-3">
+              <span :class="icono"><PcIcono nombre="location_on" :tamano="24" /></span>
+              <span class="min-w-0"><span class="block text-xs font-semibold tracking-wide text-suave uppercase">Dónde estamos</span>
+                <span class="mt-0.5 block font-semibold">{{ p.direccion || p.templos[0]?.direccion || p.templos[0]?.nombre || 'Ver los templos' }}</span></span>
+            </a>
+            <a :href="p.telefono ? `tel:${p.telefono}` : '#contacto'" class="flex items-start gap-3">
+              <span :class="icono"><PcIcono nombre="call" :tamano="24" /></span>
+              <span class="min-w-0"><span class="block text-xs font-semibold tracking-wide text-suave uppercase">{{ oficinaHoy ? 'Oficina hoy' : 'Contacto' }}</span>
+                <span class="mt-0.5 block font-semibold">{{ oficinaHoy || p.telefono || p.correo || 'Escríbanos por nuestras redes' }}</span></span>
+            </a>
+          </div>
+        </section>
+
+        <!-- ---------------------------------------------------------------- avisos -->
+        <section v-if="p.avisos.length || p.peregrinaciones?.length" class="mx-auto max-w-6xl px-4 pt-14 sm:px-6" aria-labelledby="t-avisos">
+          <p :class="ceja">Novedades</p>
+          <h2 id="t-avisos" :class="titulo">Avisos parroquiales</h2>
+          <div class="mt-6 grid gap-4 md:grid-cols-2">
+            <a v-if="p.peregrinaciones?.length" href="#peregrinaciones" class="flex items-center gap-4 rounded-2xl border border-acento/40 bg-acento/5 p-5 transition hover:border-acento md:col-span-2">
+              <PcIcono nombre="luggage" :tamano="28" class="text-acento" />
+              <span class="min-w-0 flex-1"><span class="block font-semibold">{{ p.peregrinaciones.length === 1 ? 'Estamos organizando una peregrinación' : `Estamos organizando ${p.peregrinaciones.length} peregrinaciones` }}</span>
+                <span class="block text-sm text-suave">{{ p.peregrinaciones.map((x) => x.titulo).join(' · ') }}</span></span>
+              <PcIcono nombre="arrow_forward" :tamano="20" class="text-acento" />
+            </a>
+            <article v-for="a in p.avisos" :key="a.id" class="rounded-2xl border border-borde bg-superficie p-5">
+              <h3 class="text-lg font-semibold">{{ a.titulo }}</h3>
+              <p class="mt-2 text-sm leading-relaxed whitespace-pre-line text-suave">{{ a.texto }}</p>
+            </article>
+          </div>
+        </section>
+
+        <!-- ---------------------------------------------------------------- horarios de misa -->
+        <section id="misas" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-14 sm:px-6" aria-labelledby="t-misas">
+          <p :class="ceja">Celebraciones</p>
+          <h2 id="t-misas" :class="titulo">Horarios de misa</h2>
+          <p v-if="!p.misas.length" class="mt-4 text-suave">La parroquia todavía no publicó sus horarios.</p>
+          <ul v-else class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <li v-for="d in misasPorDia" :key="d.dia" class="rounded-2xl border bg-superficie p-4" :class="esHoy(d.dia) ? 'border-acento' : 'border-borde'">
+              <p class="flex items-center justify-between font-semibold">{{ d.dia }}<span v-if="esHoy(d.dia)" class="rounded-full bg-acento/15 px-2 py-0.5 text-xs text-acento">Hoy</span></p>
+              <ul class="mt-2 space-y-2">
+                <li v-for="(m, i) in d.misas" :key="i" class="text-sm">
+                  <span class="font-titulo text-xl font-semibold tabular-nums">{{ m.hora }}</span>
+                  <span class="block text-suave">{{ m.templo }}{{ m.descripcion ? ` · ${m.descripcion}` : '' }}</span>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </section>
+
+        <!-- ---------------------------------------------------------------- pedidos en línea -->
+        <section v-if="p.pedidos?.sacramentos?.length || p.pedidos?.intenciones" class="border-y border-borde bg-superficie" aria-label="Pedidos en línea">
+          <div class="mx-auto grid max-w-6xl gap-4 px-4 py-14 sm:px-6 md:grid-cols-2">
+            <div v-if="p.pedidos.sacramentos.length" class="flex flex-col rounded-2xl border border-borde bg-fondo p-6">
+              <span :class="icono"><PcIcono nombre="edit_calendar" :tamano="24" /></span>
+              <h2 class="mt-4 font-titulo text-2xl font-semibold">Pedir un sacramento</h2>
+              <p class="mt-2 flex-1 text-suave">Elija el templo, la fecha y la hora. La página le avisa si ya está ocupado y la parroquia se comunica con usted para los requisitos.</p>
+              <PcBoton class="mt-5 self-start" icono="arrow_forward" @click="abrirPedido('SACRAMENTO')">Empezar</PcBoton>
+            </div>
+            <div v-if="p.pedidos.intenciones" class="flex flex-col rounded-2xl border border-borde bg-fondo p-6">
+              <span :class="icono"><PcIcono nombre="volunteer_activism" :tamano="24" /></span>
+              <h2 class="mt-4 font-titulo text-2xl font-semibold">Anotar una intención</h2>
+              <p class="mt-2 flex-1 text-suave">Elija la misa, indique por quién se ofrece y pague la ofrenda {{ p.pedidos.intenciones.qr ? 'por QR o en la oficina' : 'en la oficina' }}.</p>
+              <PcBoton class="mt-5 self-start" icono="arrow_forward" @click="abrirPedido('INTENCION')">Empezar</PcBoton>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------------------------------------------------------------- nuestra parroquia -->
+        <section v-if="otrasFotos.length" id="parroquia" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-14 sm:px-6" aria-labelledby="t-parroquia">
+          <p :class="ceja">Conózcanos</p>
+          <h2 id="t-parroquia" :class="titulo">Nuestra parroquia</h2>
+          <ul class="mt-6 grid auto-rows-[10rem] grid-cols-2 gap-3 sm:auto-rows-[12rem] md:grid-cols-4">
+            <li v-for="(f, i) in otrasFotos" :key="f.id" :class="i === 0 ? 'col-span-2 row-span-2' : ''">
+              <button type="button" class="group block size-full overflow-hidden rounded-2xl" :aria-label="`Ver ${f.descripcion || 'foto'} en grande`" @click="verFotos(otrasFotos, i)">
+                <img :src="urlFoto(f.id)" :alt="f.descripcion || ''" loading="lazy" class="size-full object-cover transition duration-300 group-hover:scale-105" />
               </button>
             </li>
           </ul>
         </section>
 
-        <section v-if="p.publicaciones?.length" class="mb-10" aria-labelledby="t-publicaciones">
-          <h2 id="t-publicaciones" class="mb-4 font-titulo text-2xl font-semibold">En nuestras redes</h2>
-          <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <!-- ---------------------------------------------------------------- actividades -->
+        <section v-if="p.actividades.length" id="actividades" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-14 sm:px-6" aria-labelledby="t-actividades">
+          <p :class="ceja">Agenda</p>
+          <h2 id="t-actividades" :class="titulo">Próximas actividades</h2>
+          <ul class="mt-6 grid gap-3 md:grid-cols-2">
+            <li v-for="a in p.actividades" :key="a.id" class="flex gap-4 rounded-2xl border border-borde bg-superficie p-4">
+              <span class="flex size-14 shrink-0 flex-col items-center justify-center rounded-xl bg-acento/15 text-acento">
+                <span class="text-xl leading-none font-semibold">{{ Number(String(a.fecha).slice(8, 10)) }}</span>
+                <span class="text-xs uppercase">{{ mes(a.fecha) }}</span>
+              </span>
+              <div class="min-w-0 text-sm">
+                <p class="font-semibold">{{ a.titulo }}</p>
+                <p class="text-suave">{{ a.hora }} · {{ a.donde }}{{ a.grupo ? ` · ${a.grupo}` : '' }}</p>
+                <p v-if="a.descripcion" class="mt-1 text-suave">{{ a.descripcion }}</p>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <!-- ---------------------------------------------------------------- galerías -->
+        <section v-if="p.galerias?.length" id="galerias" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-14 sm:px-6" aria-labelledby="t-galerias">
+          <p :class="ceja">Momentos</p>
+          <h2 id="t-galerias" :class="titulo">Galerías</h2>
+          <div class="mt-6 space-y-10">
+            <article v-for="g in p.galerias" :key="g.id">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 class="text-lg font-semibold">{{ g.titulo }}</h3>
+                <span v-if="g.fecha_evento" class="text-sm text-suave">{{ fechaLarga(g.fecha_evento) }}</span>
+              </div>
+              <p v-if="g.descripcion" class="mt-1 text-sm whitespace-pre-line text-suave">{{ g.descripcion }}</p>
+              <ul class="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+                <li v-for="(f, i) in g.fotos.slice(0, 12)" :key="f.id" class="relative">
+                  <button type="button" class="group block w-full overflow-hidden rounded-xl" :aria-label="`Ver foto ${i + 1} de ${g.titulo}`" @click="verFotos(g.fotos, i)">
+                    <img :src="urlFoto(f.id)" :alt="f.descripcion || ''" loading="lazy" class="aspect-square w-full object-cover transition duration-300 group-hover:scale-105" />
+                  </button>
+                  <span v-if="i === 11 && g.fotos.length > 12" class="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/55 text-lg font-semibold text-white">+{{ g.fotos.length - 12 }}</span>
+                </li>
+              </ul>
+            </article>
+          </div>
+        </section>
+
+        <!-- ---------------------------------------------------------------- redes -->
+        <section v-if="p.publicaciones?.length" class="mx-auto max-w-6xl px-4 py-14 sm:px-6" aria-labelledby="t-publicaciones">
+          <p :class="ceja">Síganos</p>
+          <h2 id="t-publicaciones" :class="titulo">En nuestras redes</h2>
+          <ul class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <li v-for="u in p.publicaciones" :key="u.id">
               <a :href="u.url" target="_blank" rel="noopener noreferrer" :aria-label="`${u.titulo}, en ${u.red} (se abre en otra pestaña)`"
                  class="group flex h-full flex-col overflow-hidden rounded-2xl border border-borde bg-superficie transition hover:border-acento">
@@ -65,164 +198,102 @@
           </ul>
         </section>
 
-        <a v-if="p.peregrinaciones?.length" href="#peregrinaciones" class="mb-10 flex items-center gap-3 rounded-2xl border border-acento/40 bg-acento/5 p-4 text-sm transition hover:border-acento">
-          <PcIcono nombre="luggage" :tamano="24" class="text-acento" />
-          <span class="min-w-0 flex-1"><b>{{ p.peregrinaciones.length === 1 ? 'Estamos organizando una peregrinación' : `Estamos organizando ${p.peregrinaciones.length} peregrinaciones` }}</b>
-            <span class="block text-suave">{{ p.peregrinaciones.map((x) => x.titulo).join(' · ') }}</span></span>
-          <PcIcono nombre="arrow_forward" :tamano="20" class="text-acento" />
-        </a>
-
-        <section v-if="p.avisos.length" class="mb-10" aria-labelledby="t-avisos">
-          <h2 id="t-avisos" class="mb-4 font-titulo text-2xl font-semibold">Avisos parroquiales</h2>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <article v-for="a in p.avisos" :key="a.id" class="rounded-2xl border border-borde bg-superficie p-4">
-              <h3 class="font-semibold">{{ a.titulo }}</h3>
-              <p class="mt-2 text-sm whitespace-pre-line text-suave">{{ a.texto }}</p>
-            </article>
-          </div>
-        </section>
-
-        <div class="grid gap-10 lg:grid-cols-2">
-          <section id="misas" aria-labelledby="t-misas">
-            <h2 id="t-misas" class="mb-4 font-titulo text-2xl font-semibold">Horarios de misa</h2>
-            <p v-if="!p.misas.length" class="text-suave">La parroquia todavía no publicó sus horarios.</p>
-            <dl v-else class="divide-y divide-borde rounded-2xl border border-borde bg-superficie">
-              <div v-for="d in misasPorDia" :key="d.dia" class="grid grid-cols-[6.5rem_1fr] gap-3 px-4 py-3 text-sm">
-                <dt class="font-semibold">{{ d.dia }}</dt>
-                <dd class="space-y-1">
-                  <p v-for="(m, i) in d.misas" :key="i"><span class="font-medium tabular-nums">{{ m.hora }}</span>
-                    <span class="text-suave"> · {{ m.templo }}{{ m.descripcion ? ` · ${m.descripcion}` : '' }}</span></p>
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          <section aria-labelledby="t-contacto">
-            <h2 id="t-contacto" class="mb-4 font-titulo text-2xl font-semibold">Dónde estamos</h2>
-            <p v-if="!p.templos.length && !p.direccion && !p.telefono && !p.correo" class="text-suave">La parroquia todavía no publicó su dirección.</p>
-            <ul class="space-y-3">
-              <li v-for="t in p.templos" :key="t.id" class="rounded-2xl border border-borde bg-superficie p-4 text-sm">
-                <p class="font-semibold">{{ t.nombre }}</p>
-                <p v-if="t.direccion" class="text-suave">{{ t.direccion }}</p>
-                <a v-if="t.mapa_url" :href="t.mapa_url" target="_blank" rel="noopener noreferrer" class="mt-1 inline-flex min-h-11 items-center gap-1 text-acento">
-                  <PcIcono nombre="map" :tamano="18" />Ver en el mapa</a>
+        <!-- ---------------------------------------------------------------- campañas y peregrinaciones -->
+        <section v-if="p.campanas?.length || p.peregrinaciones?.length" class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+          <template v-if="p.campanas?.length">
+            <p id="campanas" :class="ceja">Comunidad</p>
+            <h2 :class="titulo">Campañas</h2>
+            <ul class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <li v-for="c in p.campanas" :key="c.id">
+                <RouterLink :to="`/p/${p.slug}/campana/${c.id}`" class="flex h-full flex-col rounded-2xl border border-borde bg-superficie p-5 transition hover:border-acento/60">
+                  <p class="text-xs font-semibold tracking-wide text-acento uppercase">{{ c.tipo }}</p>
+                  <h3 class="mt-1 font-semibold">{{ c.titulo }}</h3>
+                  <p v-if="c.descripcion" class="mt-1 line-clamp-3 text-sm text-suave">{{ c.descripcion }}</p>
+                  <div class="mt-auto pt-3">
+                    <p class="text-sm"><b>{{ bs(c.recaudado) }}</b><span v-if="c.meta" class="text-suave"> de {{ bs(c.meta) }}</span></p>
+                    <PcProgreso v-if="c.meta" class="mt-1" etiqueta="Avance" :valor="Number(c.recaudado)" :total="Number(c.meta)" />
+                    <p v-if="c.a_la_venta" class="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-acento"><PcIcono nombre="confirmation_number" :tamano="18" />Entradas y rifas a la venta</p>
+                  </div>
+                </RouterLink>
               </li>
             </ul>
-            <div class="mt-4 space-y-2 text-sm">
-              <p v-if="p.direccion" class="flex gap-2"><PcIcono nombre="location_on" :tamano="20" class="text-suave" />{{ p.direccion }}</p>
-              <p v-if="p.telefono" class="flex gap-2"><PcIcono nombre="call" :tamano="20" class="text-suave" /><a :href="`tel:${p.telefono}`" class="text-acento">{{ p.telefono }}</a></p>
-              <p v-if="p.correo" class="flex gap-2"><PcIcono nombre="mail" :tamano="20" class="text-suave" /><a :href="`mailto:${p.correo}`" class="break-all text-acento">{{ p.correo }}</a></p>
-            </div>
-            <template v-if="p.oficina.length">
-              <h3 class="mt-5 mb-2 font-semibold">Horario de oficina</h3>
-              <ul class="space-y-1 text-sm text-suave">
-                <li v-for="(o, i) in p.oficina" :key="i"><span class="text-texto">{{ o.dia }}</span> · {{ o.desde }} a {{ o.hasta }}</li>
-              </ul>
-            </template>
-            <div v-if="p.redes.length" class="mt-5 flex flex-wrap gap-2">
-              <a v-for="r in p.redes" :key="r.codigo" :href="r.url" target="_blank" rel="noopener noreferrer"
-                 class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde px-3 text-sm font-medium transition hover:bg-hover">
-                <PcRedIcono :codigo="r.codigo" :tamano="18" color />{{ r.cuenta || r.nombre }}</a>
-            </div>
-          </section>
-        </div>
+          </template>
+          <template v-if="p.peregrinaciones?.length">
+            <p id="peregrinaciones" class="scroll-mt-20" :class="[ceja, p.campanas?.length ? 'mt-12' : '']">Viajes</p>
+            <h2 :class="titulo">Peregrinaciones</h2>
+            <ul class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <li v-for="x in p.peregrinaciones" :key="x.codigo">
+                <RouterLink :to="`/peregrinacion/${x.codigo}`" class="flex h-full flex-col rounded-2xl border border-borde bg-superficie p-5 transition hover:border-acento/60">
+                  <h3 class="font-semibold">{{ x.titulo }}</h3>
+                  <p class="mt-1 text-sm text-suave">Del {{ dmy(x.fecha_salida) }} al {{ dmy(x.fecha_regreso) }}</p>
+                  <p v-if="x.destinos" class="mt-1 text-sm text-suave">{{ x.destinos }}</p>
+                  <p class="mt-auto pt-3 text-sm font-semibold" :class="x.abierta ? 'text-acento' : 'text-suave'">{{ x.abierta ? 'Inscripciones abiertas' : 'Inscripciones cerradas' }}</p>
+                </RouterLink>
+              </li>
+            </ul>
+          </template>
+        </section>
 
-        <section v-if="p.actividades.length" class="mt-12" aria-labelledby="t-actividades">
-          <h2 id="t-actividades" class="mb-4 font-titulo text-2xl font-semibold">Próximas actividades</h2>
-          <ul class="grid gap-3 sm:grid-cols-2">
-            <li v-for="a in p.actividades" :key="a.id" class="flex gap-4 rounded-2xl border border-borde bg-superficie p-4">
-              <span class="flex size-14 shrink-0 flex-col items-center justify-center rounded-xl bg-acento/15 text-acento">
-                <span class="text-xl leading-none font-semibold">{{ Number(String(a.fecha).slice(8, 10)) }}</span>
-                <span class="text-xs uppercase">{{ mes(a.fecha) }}</span>
-              </span>
-              <div class="min-w-0 text-sm">
-                <p class="font-semibold">{{ a.titulo }}</p>
-                <p class="text-suave">{{ a.hora }} · {{ a.donde }}{{ a.grupo ? ` · ${a.grupo}` : '' }}</p>
-                <p v-if="a.descripcion" class="mt-1 text-suave">{{ a.descripcion }}</p>
+        <!-- ---------------------------------------------------------------- donaciones -->
+        <section v-if="p.donaciones.length" id="donar" class="scroll-mt-20 border-y border-borde bg-superficie" aria-labelledby="t-donar">
+          <div class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+            <p :class="ceja">Colabore</p>
+            <h2 id="t-donar" :class="titulo">Donaciones</h2>
+            <p class="mt-2 max-w-2xl text-suave">Su aporte voluntario sostiene la vida de la parroquia. Escanee el QR desde la aplicación de su banco.</p>
+            <ul class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <li v-for="c in p.donaciones" :key="c.id" class="rounded-2xl border border-borde bg-fondo p-5 text-center">
+                <img :src="urlApi(`/publico/p/${p.slug}/qr/${c.id}`)" :alt="`QR de la cuenta ${c.nombre}`" loading="lazy" class="mx-auto aspect-square w-full max-w-56 rounded-xl bg-white object-contain p-2" />
+                <p class="mt-3 font-semibold">{{ c.nombre }}</p>
+                <p class="text-sm text-suave">{{ c.banco }}<template v-if="c.numero"> · {{ c.numero }}</template></p>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- ---------------------------------------------------------------- dónde estamos -->
+        <section id="contacto" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-14 sm:px-6" aria-labelledby="t-contacto">
+          <p :class="ceja">Visítenos</p>
+          <h2 id="t-contacto" :class="titulo">Dónde estamos</h2>
+          <p v-if="!p.templos.length && !p.direccion && !p.telefono && !p.correo" class="mt-4 text-suave">La parroquia todavía no publicó su dirección.</p>
+          <div class="mt-6 grid gap-8 lg:grid-cols-[1fr_20rem]">
+            <ul class="grid gap-3 sm:grid-cols-2">
+              <li v-for="t in p.templos" :key="t.id" class="flex flex-col rounded-2xl border border-borde bg-superficie p-5">
+                <p class="flex items-center gap-2 font-semibold"><PcIcono nombre="church" :tamano="20" class="text-acento" />{{ t.nombre }}</p>
+                <p v-if="t.direccion" class="mt-1 text-sm text-suave">{{ t.direccion }}</p>
+                <a v-if="t.mapa_url" :href="t.mapa_url" target="_blank" rel="noopener noreferrer" class="mt-auto inline-flex min-h-11 items-center gap-1 pt-2 text-sm font-semibold text-acento">
+                  <PcIcono nombre="map" :tamano="18" />Cómo llegar</a>
+              </li>
+            </ul>
+            <div class="space-y-5 text-sm">
+              <div v-if="p.direccion || p.telefono || p.correo" class="space-y-2">
+                <p v-if="p.direccion" class="flex gap-2"><PcIcono nombre="location_on" :tamano="20" class="text-suave" />{{ p.direccion }}</p>
+                <p v-if="p.telefono" class="flex gap-2"><PcIcono nombre="call" :tamano="20" class="text-suave" /><a :href="`tel:${p.telefono}`" class="text-acento">{{ p.telefono }}</a></p>
+                <p v-if="p.correo" class="flex gap-2"><PcIcono nombre="mail" :tamano="20" class="text-suave" /><a :href="`mailto:${p.correo}`" class="break-all text-acento">{{ p.correo }}</a></p>
               </div>
-            </li>
-          </ul>
-        </section>
-
-        <section v-if="p.galerias?.length" id="galerias" class="mt-12" aria-labelledby="t-galerias">
-          <h2 id="t-galerias" class="mb-4 font-titulo text-2xl font-semibold">Galerías</h2>
-          <div class="space-y-8">
-            <article v-for="g in p.galerias" :key="g.id">
-              <h3 class="font-semibold">{{ g.titulo }}<span v-if="g.fecha_evento" class="font-normal text-suave"> · {{ dmy(g.fecha_evento) }}</span></h3>
-              <p v-if="g.descripcion" class="mt-1 text-sm whitespace-pre-line text-suave">{{ g.descripcion }}</p>
-              <ul class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-                <li v-for="(f, i) in g.fotos.slice(0, 12)" :key="f.id" class="relative">
-                  <button type="button" class="block w-full overflow-hidden rounded-xl border border-borde transition hover:border-acento" :aria-label="`Ver foto ${i + 1} de ${g.titulo}`" @click="verFotos(g.fotos, i)">
-                    <img :src="urlFoto(f.id)" :alt="f.descripcion || ''" loading="lazy" class="aspect-square w-full object-cover" />
-                  </button>
-                  <span v-if="i === 11 && g.fotos.length > 12" class="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/55 text-lg font-semibold text-white">+{{ g.fotos.length - 12 }}</span>
-                </li>
-              </ul>
-            </article>
+              <div v-if="p.oficina.length">
+                <h3 class="mb-2 font-semibold">Horario de oficina</h3>
+                <ul class="divide-y divide-borde rounded-xl border border-borde">
+                  <li v-for="(o, i) in p.oficina" :key="i" class="flex justify-between gap-3 px-3 py-2" :class="esHoy(o.dia) && 'font-semibold text-acento'"><span>{{ o.dia }}</span><span class="tabular-nums">{{ o.desde }} a {{ o.hasta }}</span></li>
+                </ul>
+              </div>
+              <div v-if="p.redes.length" class="flex flex-wrap gap-2">
+                <a v-for="r in p.redes" :key="r.codigo" :href="r.url" target="_blank" rel="noopener noreferrer"
+                   class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde px-3 text-sm font-medium transition hover:bg-hover">
+                  <PcRedIcono :codigo="r.codigo" :tamano="18" color />{{ r.cuenta || r.nombre }}</a>
+              </div>
+            </div>
           </div>
         </section>
 
-        <section v-if="p.campanas?.length" id="campanas" class="mt-12" aria-labelledby="t-campanas">
-          <h2 id="t-campanas" class="mb-4 font-titulo text-2xl font-semibold">Campañas</h2>
-          <ul class="grid gap-4 sm:grid-cols-2">
-            <li v-for="c in p.campanas" :key="c.id">
-              <RouterLink :to="`/p/${p.slug}/campana/${c.id}`" class="flex h-full flex-col rounded-2xl border border-borde bg-superficie p-4 transition hover:border-acento/60">
-                <p class="text-xs font-semibold tracking-wide text-acento uppercase">{{ c.tipo }}</p>
-                <h3 class="mt-1 font-semibold">{{ c.titulo }}</h3>
-                <p v-if="c.descripcion" class="mt-1 line-clamp-3 text-sm text-suave">{{ c.descripcion }}</p>
-                <div class="mt-auto pt-3">
-                  <p class="text-sm"><b>{{ bs(c.recaudado) }}</b><span v-if="c.meta" class="text-suave"> de {{ bs(c.meta) }}</span></p>
-                  <PcProgreso v-if="c.meta" class="mt-1" etiqueta="Avance" :valor="Number(c.recaudado)" :total="Number(c.meta)" />
-                  <p v-if="c.a_la_venta" class="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-acento"><PcIcono nombre="confirmation_number" :tamano="18" />Entradas y rifas a la venta</p>
-                </div>
-              </RouterLink>
-            </li>
-          </ul>
-        </section>
-
-        <section v-if="p.peregrinaciones?.length" id="peregrinaciones" class="mt-12" aria-labelledby="t-peregrinaciones">
-          <h2 id="t-peregrinaciones" class="mb-4 font-titulo text-2xl font-semibold">Peregrinaciones</h2>
-          <ul class="grid gap-4 sm:grid-cols-2">
-            <li v-for="x in p.peregrinaciones" :key="x.codigo">
-              <RouterLink :to="`/peregrinacion/${x.codigo}`" class="flex h-full flex-col rounded-2xl border border-borde bg-superficie p-4 transition hover:border-acento/60">
-                <h3 class="font-semibold">{{ x.titulo }}</h3>
-                <p class="mt-1 text-sm text-suave">Del {{ String(x.fecha_salida).slice(0, 10).split('-').reverse().join('/') }} al {{ String(x.fecha_regreso).slice(0, 10).split('-').reverse().join('/') }}</p>
-                <p v-if="x.destinos" class="mt-1 text-sm text-suave">{{ x.destinos }}</p>
-                <p class="mt-auto pt-3 text-sm font-semibold" :class="x.abierta ? 'text-acento' : 'text-suave'">{{ x.abierta ? 'Inscripciones abiertas' : 'Inscripciones cerradas' }}</p>
-              </RouterLink>
-            </li>
-          </ul>
-        </section>
-
-        <section v-if="p.donaciones.length" id="donar" class="mt-12" aria-labelledby="t-donar">
-          <h2 id="t-donar" class="mb-1 font-titulo text-2xl font-semibold">Donaciones</h2>
-          <p class="mb-4 text-suave">Su aporte voluntario sostiene la vida de la parroquia. Escanee el QR desde la aplicación de su banco.</p>
-          <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <li v-for="c in p.donaciones" :key="c.id" class="rounded-2xl border border-borde bg-superficie p-4 text-center">
-              <img :src="urlApi(`/publico/p/${p.slug}/qr/${c.id}`)" :alt="`QR de la cuenta ${c.nombre}`" loading="lazy" class="mx-auto aspect-square w-full max-w-60 rounded-xl bg-white object-contain p-2" />
-              <p class="mt-3 font-semibold">{{ c.nombre }}</p>
-              <p class="text-sm text-suave">{{ c.banco }}<template v-if="c.numero"> · {{ c.numero }}</template></p>
-            </li>
-          </ul>
-        </section>
-
-        <section v-if="p.pedidos?.sacramentos?.length || p.pedidos?.intenciones" class="mt-12 grid gap-4 sm:grid-cols-2" aria-label="Pedidos en línea">
-          <div v-if="p.pedidos.sacramentos.length" class="rounded-2xl border border-borde bg-superficie p-5">
-            <h2 class="font-titulo text-2xl font-semibold">¿Quiere pedir un sacramento?</h2>
-            <p class="mt-1 text-suave">Elija el templo, la fecha y la hora. La página le avisa si ya está ocupado y la parroquia se comunica con usted para los requisitos.</p>
-            <PcBoton class="mt-4" icono="edit_calendar" @click="abrirPedido('SACRAMENTO')">Pedir un sacramento</PcBoton>
+        <section v-if="p.bolsa" class="mx-auto max-w-6xl px-4 pb-14 sm:px-6" aria-labelledby="t-bolsa">
+          <div class="flex flex-col gap-4 rounded-2xl border border-borde bg-superficie p-6 sm:flex-row sm:items-center">
+            <span :class="icono"><PcIcono nombre="engineering" :tamano="24" /></span>
+            <div class="min-w-0 flex-1">
+              <h2 id="t-bolsa" class="text-lg font-semibold">¿Puede ayudar con su oficio?</h2>
+              <p class="text-sm text-suave">Si usted o su empresa pueden colaborar en obras y actividades de la parroquia, déjenos sus datos.</p>
+            </div>
+            <PcBoton variante="secundario" icono="arrow_forward" @click="abrirBolsa">Ofrecer mi ayuda</PcBoton>
           </div>
-          <div v-if="p.pedidos.intenciones" class="rounded-2xl border border-borde bg-superficie p-5">
-            <h2 class="font-titulo text-2xl font-semibold">¿Quiere anotar una intención?</h2>
-            <p class="mt-1 text-suave">Elija la misa, indique por quién se ofrece y pague la ofrenda {{ p.pedidos.intenciones.qr ? 'por QR o en la oficina' : 'en la oficina' }}.</p>
-            <PcBoton class="mt-4" icono="volunteer_activism" @click="abrirPedido('INTENCION')">Anotar una intención</PcBoton>
-          </div>
-        </section>
-
-        <section v-if="p.bolsa" class="mt-6 rounded-2xl border border-borde bg-superficie p-5" aria-labelledby="t-bolsa">
-          <h2 id="t-bolsa" class="font-titulo text-2xl font-semibold">¿Puede ayudar con su oficio?</h2>
-          <p class="mt-1 text-suave">Si usted o su empresa pueden colaborar en obras y actividades de la parroquia, déjenos sus datos.</p>
-          <PcBoton class="mt-4" variante="secundario" icono="engineering" @click="abrirBolsa">Ofrecer mi ayuda</PcBoton>
         </section>
       </template>
     </main>
@@ -320,6 +391,33 @@ watch(visor, async (v, antes) => {
 });
 
 const dmy = (v) => String(v ?? '').slice(0, 10).split('-').reverse().join('/');
+const fechaLarga = (v) => new Date(`${String(v).slice(0, 10)}T12:00:00`).toLocaleDateString('es-BO', { day: 'numeric', month: 'long', year: 'numeric' });
+
+// Estilos que se repiten en las secciones: así toda la página guarda el mismo orden visual.
+const ceja = 'text-sm font-semibold tracking-wide text-acento uppercase';
+const titulo = 'mt-1 font-titulo text-3xl font-semibold sm:text-4xl';
+const icono = 'flex size-11 shrink-0 items-center justify-center rounded-xl bg-acento/15 text-acento';
+const botonClaro = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/30 px-6 font-semibold text-white transition hover:bg-white/10';
+
+// Hoy, comparado sin tildes ni mayúsculas con los días que manda la página («Miércoles»).
+const sinTildes = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const hoyNombre = sinTildes(new Date().toLocaleDateString('es-BO', { weekday: 'long' }));
+const esHoy = (dia) => sinTildes(dia) === hoyNombre;
+const misasHoy = computed(() => (p.value?.misas ?? []).filter((m) => esHoy(m.dia)));
+const oficinaHoy = computed(() => (p.value?.oficina ?? []).filter((o) => esHoy(o.dia)).map((o) => `${o.desde} a ${o.hasta}`).join(' · '));
+// Enlaces de la cabecera a las secciones que tiene esta página.
+const secciones = computed(() => {
+  const x = p.value;
+  if (!x) return [];
+  return [
+    { id: 'misas', nombre: 'Misas', si: true },
+    { id: 'parroquia', nombre: 'Parroquia', si: otrasFotos.value.length },
+    { id: 'actividades', nombre: 'Actividades', si: x.actividades.length },
+    { id: 'galerias', nombre: 'Galerías', si: x.galerias?.length },
+    { id: 'donar', nombre: 'Donar', si: x.donaciones.length },
+    { id: 'contacto', nombre: 'Contacto', si: true },
+  ].filter((s) => s.si);
+});
 const mes = (v) => MESES[Number(String(v).slice(5, 7)) - 1];
 
 // La paleta elegida por la parroquia reemplaza los colores de acento del sistema.
