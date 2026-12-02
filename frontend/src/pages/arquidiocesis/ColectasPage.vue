@@ -19,7 +19,7 @@
       <div class="flex flex-wrap justify-end gap-2">
         <PcBoton variante="secundario" icono="visibility" @click="verDetalle(fila)">Ver</PcBoton>
         <PcBoton v-if="parametros.puede_entregar && fila.estado === 'ACTIVA' && Number(fila.pendiente) > 0" icono="outbox" @click="entregar(fila)">Entregar</PcBoton>
-        <PcAccionesWorkflow v-if="parametros.puede_campanas" :acciones="fila.acciones" @accion="(a) => accion(fila, a)" />
+        <PcAccionesWorkflow v-if="parametros.puede_campanas" :acciones="fila.acciones" @accion="(a) => accion(fila, a)" :eliminar="{ clave: 'CAMPANAS_ARQUIDIOCESIS', id: fila.id_campana, nombre: fila.nombre }" @eliminado="consultar" />
       </div>
     </template>
   </PcTable>
@@ -64,7 +64,7 @@
             <span v-if="e.motivo" class="block text-xs text-suave">{{ e.motivo }}</span></span>
           <span class="font-medium">Bs {{ bs(e.monto) }}</span>
           <PcEstadoBadge :texto="e.estado_descripcion" :tono="e.estado_tono" />
-          <PcAccionesWorkflow v-if="parametros.puede_entregar" :acciones="e.acciones" @accion="(a) => pedirMotivo(a, { id_entrega: e.id_entrega }, '/arquidiocesis/entregas')" />
+          <PcAccionesWorkflow v-if="parametros.puede_entregar" :acciones="e.acciones" @accion="(a) => pedirMotivo(a, { id_entrega: e.id_entrega }, '/arquidiocesis/entregas')" :eliminar="{ clave: 'ENTREGAS_ARQUIDIOCESIS', id: e.id_entrega, nombre: 'la entrega' }" @eliminado="detalle = null; consultar()" />
         </li>
       </ul>
       <p v-else class="text-sm text-suave">Todavía no se entregó nada.</p>

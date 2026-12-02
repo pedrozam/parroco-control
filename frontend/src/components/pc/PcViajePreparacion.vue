@@ -75,7 +75,7 @@
           <p v-if="r.motivo" class="mt-1 text-peligro">{{ r.motivo }}</p>
           <div v-if="r.maneja" class="mt-3 flex flex-wrap justify-end gap-2">
             <PcBoton v-if="r.controla_asistencia && r.estado !== 'CANCELADA' && d10(r.fecha) <= p.hoy" variante="secundario" icono="how_to_reg" @click="abrirAsistencia(r)">Asistencia</PcBoton>
-            <PcAccionesWorkflow :acciones="r.acciones" @accion="(a) => accionReunion(r, a)" />
+            <PcAccionesWorkflow :acciones="r.acciones" @accion="(a) => accionReunion(r, a)" :eliminar="{ clave: 'REUNIONES_VIAJE', id: r.id, nombre: r.titulo }" @eliminado="emit('cambio')" />
           </div>
         </li>
       </ul>

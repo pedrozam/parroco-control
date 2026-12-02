@@ -47,7 +47,7 @@
               <p v-if="p.motivo" class="text-suave">Anulado: {{ p.motivo }}</p>
             </div>
             <PcEstadoBadge :texto="p.estado_descripcion" :tono="p.estado_tono" />
-            <PcAccionesWorkflow :acciones="p.acciones" @accion="() => abrirAnulacion(p)" />
+            <PcAccionesWorkflow :acciones="p.acciones" @accion="() => abrirAnulacion(p)" :eliminar="{ clave: 'PAGOS_CLERO', id: p.id, nombre: 'el pago' }" @eliminado="cargar" />
           </li>
         </ul>
       </section>

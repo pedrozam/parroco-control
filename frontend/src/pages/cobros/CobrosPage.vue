@@ -36,6 +36,7 @@
         <PcBoton v-if="fila.correccion?.puede_corregir" variante="secundario" icono="edit_note" @click="actual = fila">Corregir</PcBoton>
         <PcBoton v-else-if="fila.correccion?.puede_pedir" variante="secundario" icono="send" @click="actual = fila">Pedir corrección</PcBoton>
         <span v-else-if="fila.correccion?.pedido?.estado === 'SOLICITADA'" class="text-xs text-alerta">Corrección por autorizar</span>
+        <PcEliminar v-if="fila.estado === 'REGISTRADO'" clave="COBROS" :id="fila.id_cobro" :nombre="fila.concepto" compacto @eliminado="cargar" />
       </div>
     </template>
   </PcTable>

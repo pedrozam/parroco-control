@@ -17,7 +17,7 @@
     <template #parroquia="{ fila }">{{ fila.parroquia }}</template>
     <template #nacimiento="{ fila }">{{ fechaTexto(fila) }}</template>
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
-    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" /></template>
+    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" :eliminar="{ clave: 'PERSONAS', id: fila.id_persona, nombre: fila.nombre }" @eliminado="cargar" /></template>
   </PcTable>
 
   <div class="mt-4 flex justify-center gap-2">

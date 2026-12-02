@@ -16,7 +16,7 @@
             <span class="min-w-0 flex-1"><b>{{ e.descripcion }}</b>{{ e.cantidad ? ` · ${e.cantidad}` : '' }}
               <span class="block text-xs text-suave">{{ [e.fecha ? dmy(e.fecha) : null, e.lugar, e.observacion].filter(Boolean).join(' · ') }}</span></span>
             <PcEstadoBadge :texto="e.estado_descripcion" :tono="e.estado_tono" />
-            <PcAccionesWorkflow :acciones="e.acciones" @accion="(a) => accionEncargo(e, a)" />
+            <PcAccionesWorkflow :acciones="e.acciones" @accion="(a) => accionEncargo(e, a)" :eliminar="{ clave: 'ENCARGOS_VIAJE', id: e.id, nombre: 'el encargo' }" @eliminado="cargar" />
           </li>
         </ul>
       </section>

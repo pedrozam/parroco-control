@@ -48,6 +48,7 @@
         <PcBoton v-if="fila.por_verificar" variante="secundario" icono="verified" :cargando="guardando" @click="verificar(fila)">Verificar pago</PcBoton>
         <PcBoton variante="secundario" icono="print" @click="comprobante(fila)">Comprobante</PcBoton>
         <PcBoton v-if="fila.tiene_adjunto" variante="secundario" icono="attach_file" @click="verAdjunto(fila)">Adjunto</PcBoton>
+        <PcEliminar v-if="fila.origen === 'MANUAL' && fila.estado === 'REGISTRADO'" clave="MOVIMIENTOS" :id="fila.id_movimiento" :nombre="fila.numero" compacto @eliminado="cargar" />
         <PcBoton v-else-if="fila.puede_adjuntar" variante="secundario" icono="upload_file" @click="elegirAdjunto(fila)">Adjuntar</PcBoton>
         <PcBoton v-if="fila.puede_anular" variante="secundario" icono="block" @click="abrirAnular(fila)">Anular</PcBoton>
       </div>

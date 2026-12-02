@@ -27,7 +27,7 @@
     <template #acciones="{ fila }">
       <div class="flex justify-end gap-2">
         <PcBoton v-if="puede(fila.acciones, 'EDITAR_TURNO')" variante="secundario" icono="edit" @click="abrirForm(fila)">Editar</PcBoton>
-        <PcAccionesWorkflow :acciones="fila.acciones.filter((a) => a.transaccion !== 'EDITAR_TURNO')" @accion="(a) => estado(fila, a)" />
+        <PcAccionesWorkflow :acciones="fila.acciones.filter((a) => a.transaccion !== 'EDITAR_TURNO')" @accion="(a) => estado(fila, a)" :eliminar="{ clave: 'TURNOS_LIMPIEZA', id: fila.id, nombre: fila.tarea }" @eliminado="cargarTurnos" />
       </div>
     </template>
   </PcTable>

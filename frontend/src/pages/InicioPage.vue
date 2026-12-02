@@ -5,6 +5,22 @@
     <span class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-acento text-sobre-acento"><PcIcono :nombre="actual.icono" :tamano="28" /></span>
     <span class="min-w-0 flex-1"><span class="block text-xs text-suave">Está trabajando en</span><span class="block font-titulo text-xl font-semibold">{{ actual.nombre }}</span></span>
   </div>
+  <!-- Recordatorio del asistente de configuración: lo pendiente de este módulo y el avance general. -->
+  <section v-if="asistente.hayPendientes" class="mb-6 rounded-2xl border border-acento/40 bg-acento/5 p-4" aria-labelledby="t-configuracion">
+    <div class="flex flex-wrap items-center gap-3">
+      <PcIcono nombre="checklist" :tamano="28" class="shrink-0 text-acento" />
+      <div class="min-w-0 flex-1">
+        <h2 id="t-configuracion" class="font-semibold">{{ asistente.datos.completo ? 'Puede completar su configuración' : 'Falta configurar su parroquia' }}</h2>
+        <p class="text-sm text-suave">{{ asistente.datos.hechos }} de {{ asistente.datos.total }} pasos listos<template v-if="pendientesModulo.length"> · en {{ actual.nombre }}: {{ pendientesModulo.map((p) => p.titulo).join(', ') }}</template></p>
+      </div>
+      <PcBoton icono="arrow_forward" @click="asistente.continuar()">Continuar configuración</PcBoton>
+    </div>
+    <div v-if="pendientesModulo.length" class="mt-3 flex flex-wrap gap-2">
+      <button v-for="p in pendientesModulo" :key="p.clave" type="button" class="inline-flex min-h-9 items-center gap-1 rounded-full border border-borde bg-superficie px-3 text-sm hover:border-acento"
+              @click="irPaso(p)"><PcIcono nombre="radio_button_unchecked" :tamano="16" class="text-suave" />{{ p.titulo }}</button>
+    </div>
+  </section>
+
   <RouterLink v-if="sesion.entregasRecibidas" to="/entregas" class="mb-6 flex items-center gap-3 rounded-2xl border border-acento/40 bg-acento/10 p-4 transition hover:bg-acento/15">
     <PcIcono nombre="move_down" :tamano="28" class="shrink-0 text-acento" />
     <span class="min-w-0 flex-1"><span class="block font-semibold">{{ sesion.entregasRecibidas === 1 ? 'Le entregan una parroquia' : `Le entregan ${sesion.entregasRecibidas} parroquias` }}</span>
@@ -74,6 +90,8 @@ import { useToasts } from '@/stores/toasts';
 import { useCarga } from '@/composables/useCarga';
 import { useSesion } from '@/stores/sesion';
 import { rutaBase, useModulos } from '@/composables/useModulos';
+import { useAsistente } from '@/stores/asistente';
+import { useRouter } from 'vue-router';
 
 const sesion = useSesion();
 // Los avisos de la empresa están en la campana del encabezado (y como popup si corresponde).
@@ -131,6 +149,11 @@ const TABLEROS = [
   { ruta: '/parroquia/usuarios', bloques: ['suscripcion'], filtro: {} },
 ];
 const { actual, moduloDe } = useModulos();
+// Pasos de configuración pendientes que pertenecen al módulo en que se trabaja.
+const asistente = useAsistente();
+const router = useRouter();
+const pendientesModulo = computed(() => (actual.value ? asistente.pendientes.filter((p) => moduloDe(p.ruta)?.nro_menu === actual.value.nro_menu) : []));
+const irPaso = (p) => { const ruta = asistente.comenzar(p.clave); if (ruta) router.push(ruta); };
 const tableroModulo = computed(() => (actual.value ? TABLEROS.find((t) => actual.value.hijos.some((h) => rutaBase(h.ruta) === t.ruta)) ?? { bloques: [], filtro: {} } : null));
 const filtro = computed(() => tableroModulo.value?.filtro ?? {});
 const orden = computed(() => {

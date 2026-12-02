@@ -17,7 +17,7 @@
           <p>{{ fechaLarga(x.fecha) }}: espera de {{ x.hora_desde }} a {{ x.hora_hasta }}{{ x.punto_encuentro ? ` en ${x.punto_encuentro}` : '' }}</p>
           <p v-if="x.contacto || x.telefono" class="text-suave">{{ x.contacto }}<a v-if="x.telefono" :href="`tel:${x.telefono}`" class="ml-1 text-acento">{{ x.telefono }}</a></p>
           <p class="mt-1 text-xs text-suave">{{ x.pasajeros.length }}{{ x.capacidad ? ` de ${x.capacidad}` : '' }} pasajero(s){{ x.pasajeros.length ? `: ${nombres(x.pasajeros)}` : '' }}</p>
-          <div class="mt-3 flex justify-end"><PcAccionesWorkflow :acciones="x.acciones" @accion="(a) => accionTransporte(x, a)" /></div>
+          <div class="mt-3 flex justify-end"><PcAccionesWorkflow :acciones="x.acciones" @accion="(a) => accionTransporte(x, a)" :eliminar="{ clave: 'TRANSPORTES_VIAJE', id: x.id, nombre: 'el transporte' }" @eliminado="emit('cambio')" /></div>
         </li>
       </ul>
     </template>
@@ -41,7 +41,7 @@
             <li v-for="a in h.habitaciones" :key="a.id" class="p-2"><b>{{ a.nombre }}</b><span class="text-suave">{{ a.tipo_nombre ? ` · ${a.tipo_nombre}` : '' }} · {{ a.huespedes.length }} de {{ a.capacidad }}</span>
               <span v-if="a.huespedes.length" class="block text-xs text-suave">{{ nombres(a.huespedes) }}</span></li>
           </ul>
-          <div class="mt-3 flex justify-end"><PcAccionesWorkflow :acciones="h.acciones" @accion="(a) => accionHospedaje(h, a)" /></div>
+          <div class="mt-3 flex justify-end"><PcAccionesWorkflow :acciones="h.acciones" @accion="(a) => accionHospedaje(h, a)" :eliminar="{ clave: 'HOSPEDAJES_VIAJE', id: h.id, nombre: 'el hospedaje' }" @eliminado="emit('cambio')" /></div>
         </li>
       </ul>
     </template>
@@ -59,7 +59,7 @@
           <p class="mt-1 text-xs text-suave">{{ g.miembros.length }} participante(s){{ g.miembros.length ? `: ${nombres(g.miembros)}` : '' }}</p>
           <div class="mt-3 flex flex-wrap justify-end gap-2">
             <RouterLink v-if="g.coordina || l.puede_grupos" :to="`/grupo-viaje/${g.id}`" class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde px-4 text-sm font-semibold transition hover:bg-hover"><PcIcono nombre="checklist" :tamano="18" />Abrir el grupo</RouterLink>
-            <PcAccionesWorkflow :acciones="g.acciones" @accion="(a) => accionGrupo(g, a)" />
+            <PcAccionesWorkflow :acciones="g.acciones" @accion="(a) => accionGrupo(g, a)" :eliminar="{ clave: 'GRUPOS_DE_VIAJE', id: g.id, nombre: g.nombre }" @eliminado="emit('cambio')" />
           </div>
         </li>
       </ul>
@@ -75,7 +75,7 @@
           <span class="min-w-0 flex-1"><b>{{ e.descripcion }}</b>{{ e.cantidad ? ` · ${e.cantidad}` : '' }}
             <span class="block text-xs text-suave">{{ e.grupo }}{{ e.fecha ? ` · ${dmy(e.fecha)}` : '' }}{{ e.lugar ? ` · ${e.lugar}` : '' }}{{ e.atendido_por ? ` · ${e.atendido_por}` : '' }}{{ e.observacion ? ` · ${e.observacion}` : '' }}</span></span>
           <PcEstadoBadge :texto="e.estado_descripcion" :tono="e.estado_tono" />
-          <PcAccionesWorkflow :acciones="e.acciones" @accion="(a) => accionEncargo(e, a)" />
+          <PcAccionesWorkflow :acciones="e.acciones" @accion="(a) => accionEncargo(e, a)" :eliminar="{ clave: 'ENCARGOS_VIAJE', id: e.id, nombre: 'el encargo' }" @eliminado="emit('cambio')" />
         </li>
       </ul>
     </template>

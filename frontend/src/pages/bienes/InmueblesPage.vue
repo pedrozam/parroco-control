@@ -20,7 +20,7 @@
         <PcEstadoBadge :texto="detalle.estado_descripcion" :tono="detalle.estado_tono" />
         <span class="flex-1" />
         <PcBoton v-if="puede(detalle.acciones, 'EDITAR_INMUEBLE')" variante="secundario" icono="edit" @click="abrirForm(detalle)">Editar</PcBoton>
-        <PcAccionesWorkflow :acciones="detalle.acciones.filter((a) => a.transaccion !== 'EDITAR_INMUEBLE')" @accion="(a) => estadoInmueble(a)" />
+        <PcAccionesWorkflow :acciones="detalle.acciones.filter((a) => a.transaccion !== 'EDITAR_INMUEBLE')" @accion="(a) => estadoInmueble(a)" :eliminar="{ clave: 'INMUEBLES', id: detalle.id_inmueble, nombre: detalle.nombre }" @eliminado="detalle = null; cargar()" />
       </div>
       <dl class="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
         <div v-for="d in datosLegales" :key="d[0]"><dt class="text-suave">{{ d[0] }}</dt><dd class="font-medium">{{ d[1] || '—' }}</dd></div>
@@ -43,7 +43,7 @@
               <span class="block text-xs text-suave">{{ a.activos }} activos{{ a.conservacion_nombre ? ` · estado ${a.conservacion_nombre.toLowerCase()}` : '' }}{{ a.grupo ? ` · a cargo de ${a.grupo}` : '' }}</span></span>
             <PcEstadoBadge :texto="a.estado_descripcion" :tono="a.estado_tono" />
             <PcBoton v-if="puede(a.acciones, 'EDITAR_AMBIENTE')" variante="secundario" icono="edit" @click="abrirAmbiente(a)">Editar</PcBoton>
-            <PcAccionesWorkflow :acciones="a.acciones.filter((x) => x.transaccion !== 'EDITAR_AMBIENTE')" @accion="(x) => estadoAmbiente(a, x)" />
+            <PcAccionesWorkflow :acciones="a.acciones.filter((x) => x.transaccion !== 'EDITAR_AMBIENTE')" @accion="(x) => estadoAmbiente(a, x)" :eliminar="{ clave: 'AMBIENTES', id: a.id_ambiente, nombre: a.nombre }" @eliminado="recargarDetalle" />
           </li>
         </ul>
         <p v-else class="text-sm text-suave">Sin ambientes registrados.</p>

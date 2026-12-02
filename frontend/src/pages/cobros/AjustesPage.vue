@@ -14,7 +14,7 @@
       <span class="block text-xs text-suave">Arancel Bs {{ bs(fila.monto_arancel) }}</span>
     </template>
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
-    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => resolver(fila, a)" /></template>
+    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => resolver(fila, a)" :eliminar="{ clave: 'AJUSTES_COBRO', id: fila.id_ajuste, nombre: fila.concepto }" @eliminado="cargar" /></template>
   </PcTable>
 
   <section class="mt-8">

@@ -1,6 +1,42 @@
 <template>
   <PcPageHeader titulo="Parámetros" descripcion="Ajustes que el párroco define para esta parroquia" />
 
+  <!-- Datos de contacto: salen en la página web, los certificados y los recibos. -->
+  <section v-if="datos" class="mb-8 rounded-2xl border border-borde bg-superficie p-4" aria-labelledby="t-datos">
+    <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 id="t-datos" class="text-lg font-semibold">Datos de la parroquia</h2>
+        <p class="text-sm text-suave">Aparecen en la página web, los certificados y los recibos.</p>
+      </div>
+      <PcBoton v-if="datos.puede" variante="secundario" icono="edit" @click="abrirDatos">Editar</PcBoton>
+    </div>
+    <dl class="grid gap-2 text-sm sm:grid-cols-2">
+      <div><dt class="text-suave">Nombre</dt><dd class="font-medium">{{ datos.nombre }}</dd></div>
+      <div><dt class="text-suave">Dirección</dt><dd :class="datos.direccion ? 'font-medium' : 'text-alerta'">{{ datos.direccion || 'Falta la dirección' }}</dd></div>
+      <div><dt class="text-suave">Teléfono</dt><dd :class="datos.telefono_parroquia ? 'font-medium' : 'text-suave'">{{ datos.telefono_parroquia || '—' }}</dd></div>
+      <div><dt class="text-suave">Correo</dt><dd class="break-all" :class="datos.correo_parroquia ? 'font-medium' : 'text-suave'">{{ datos.correo_parroquia || '—' }}</dd></div>
+    </dl>
+  </section>
+
+  <PcDialog v-model="dialogoDatos" titulo="Datos de la parroquia" ancho="amplio" formulario>
+    <form id="form-datos" class="space-y-4" @submit.prevent="guardarDatos">
+      <PcInput v-model="formDatos.nombre" etiqueta="Nombre de la parroquia" requerido />
+      <PcSelectCircunscripcion v-model="formDatos.id_circunscripcion" requerido />
+      <PcSelectTerritorio v-model="formDatos.id_territorio" :circunscripcion="formDatos.id_circunscripcion" requerido />
+      <PcInput v-model="formDatos.direccion" etiqueta="Dirección" ayuda="Calle, número y zona" requerido />
+      <div class="grid gap-4 sm:grid-cols-2">
+        <PcInput v-model="formDatos.telefono_parroquia" etiqueta="Teléfono o celular" tipo="tel" />
+        <PcInput v-model="formDatos.correo_parroquia" etiqueta="Correo" tipo="email" />
+      </div>
+      <p class="text-xs text-suave">Indique al menos un teléfono o un correo para que los fieles puedan comunicarse.</p>
+    </form>
+    <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(formDatos, { direccion: '', telefono_parroquia: '', correo_parroquia: '' })" />
+      <PcBoton variante="secundario" @click="dialogoDatos = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-datos" :cargando="guardando">Guardar</PcBoton>
+    </template>
+  </PcDialog>
+
   <PcTable :columnas="columnas" :filas="parametros" clave="clave" :cargando="cargando" icono-vacio="tune">
     <template #valor="{ fila }">{{ textoValor(fila) }}</template>
     <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="abrir(fila)" /></template>
@@ -40,6 +76,8 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
+import { useRoute } from 'vue-router';
+import { useAsistente } from '@/stores/asistente';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
@@ -70,7 +108,24 @@ const tipoEditado = reactive({});
 
 const textoValor = (f) => (f.tipo === 'BOOLEANO' ? (f.valor === 'true' ? 'Sí' : 'No') : f.valor);
 
+// Datos de contacto de la parroquia (primer paso del asistente de configuración).
+const route = useRoute();
+const asistente = useAsistente();
+const datos = ref(null);
+const dialogoDatos = ref(false);
+const formDatos = reactive({});
+const abrirDatos = () => { Object.assign(formDatos, datos.value); dialogoDatos.value = true; };
+const guardarDatos = () => ejecutarGuardado(async () => {
+  if (!formDatos.telefono_parroquia && !formDatos.correo_parroquia) { toasts.error('Indique un teléfono o un correo'); return; }
+  const { mensaje } = await api.post('/parroquia/datos', { ...formDatos });
+  toasts.exito(mensaje);
+  dialogoDatos.value = false;
+  await cargar();
+  asistente.cargar();
+});
+
 const cargar = () => ejecutar(async () => {
+  datos.value = await api.get('/parroquia/datos').catch(() => null);
   const [p, t] = await Promise.all([api.get('/parroquia/parametros'), api.get('/certificados/tipos')]);
   parametros.value = p.datos;
   tipos.value = t.datos;
@@ -101,5 +156,8 @@ const guardarTipo = () => ejecutarGuardado(async () => {
   await cargar();
 });
 
-onMounted(cargar);
+onMounted(async () => {
+  await cargar();
+  if (route.query.ver === 'datos' && datos.value?.puede) abrirDatos();
+});
 </script>

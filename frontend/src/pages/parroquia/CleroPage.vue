@@ -16,7 +16,7 @@
       <span v-else class="text-sm text-suave">{{ vinculo(fila)?.usuario ?? '—' }}</span>
     </template>
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
-    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" /></template>
+    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" :eliminar="{ clave: 'CLERO', id: fila.id, nombre: fila.nombre }" @eliminado="cargar" /></template>
   </PcTable>
 
   <PcDialog v-model="dialogoDirectorio" titulo="Directorio de sacerdotes">

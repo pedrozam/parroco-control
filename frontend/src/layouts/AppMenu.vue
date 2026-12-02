@@ -32,7 +32,7 @@
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" role="radiogroup" aria-label="Módulos">
         <button v-for="m in modulos" :key="m.nro_menu" type="button" role="radio" :aria-checked="actual?.nro_menu === m.nro_menu"
                 class="flex min-h-28 flex-col items-start justify-between gap-2 rounded-2xl border p-3 text-left transition hover:bg-hover"
-                :class="actual?.nro_menu === m.nro_menu ? 'border-acento bg-acento/10' : 'border-borde bg-superficie'" @click="$emit('elegir-modulo', m.nro_menu)">
+                :class="actual?.nro_menu === m.nro_menu ? 'border-acento bg-acento/10' : 'border-borde bg-superficie'" @click="$emit('elegir-modulo', m.nro_menu, true)">
           <span class="flex size-12 items-center justify-center rounded-xl bg-acento/15 text-acento"><PcIcono :nombre="m.icono" :tamano="28" /></span>
           <span><span class="block font-semibold">{{ m.nombre }}</span><span class="block text-xs text-suave">{{ m.hijos.length === 1 ? '1 opción' : `${m.hijos.length} opciones` }}</span></span>
         </button>
@@ -61,6 +61,15 @@
         </div>
       </section>
 
+      <!-- Asistente de configuración del párroco, mientras le falte algo. -->
+      <button v-if="asistente.hayPendientes" type="button" class="flex w-full items-center gap-3 rounded-2xl border border-acento/40 bg-acento/5 p-4 text-left transition hover:bg-acento/10"
+              @click="asistente.continuar(); $emit('elegir')">
+        <PcIcono nombre="checklist" :tamano="28" class="shrink-0 text-acento" />
+        <span class="min-w-0 flex-1"><span class="block font-semibold">Continuar configuración</span>
+          <span class="block text-sm text-suave">{{ asistente.datos.hechos }} de {{ asistente.datos.total }} pasos listos</span></span>
+        <PcIcono nombre="chevron_right" class="text-suave" />
+      </button>
+
       <section v-if="sueltos.length" class="border-t border-borde pt-4">
         <h2 class="mb-2 text-xs font-semibold tracking-wide text-suave uppercase">General</h2>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -88,6 +97,9 @@
 // El árbol del menú llega armado por módulos desde useModulos (los datos vienen de workflow.f_menu_usuario, que ya trae
 // sólo lo que el perfil tiene habilitado).
 import { computed, ref } from 'vue';
+import { useAsistente } from '@/stores/asistente';
+
+const asistente = useAsistente();
 
 const props = defineProps({
   modulos: { type: Array, default: () => [] },

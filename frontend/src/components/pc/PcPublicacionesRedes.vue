@@ -20,7 +20,7 @@
         <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
           <PcBoton v-if="u.foto" variante="fantasma" icono="image" @click="ejecutar(() => abrirArchivo(`/web/publicaciones/${u.id}/foto`))">Ver foto</PcBoton>
           <PcBoton v-if="u.estado === 'PUBLICADA'" variante="secundario" icono="add_photo_alternate" @click="elegirFoto(u)">{{ u.foto ? 'Cambiar foto' : 'Agregar foto' }}</PcBoton>
-          <PcAccionesWorkflow :acciones="u.acciones" @accion="(a) => accion(u, a)" />
+          <PcAccionesWorkflow :acciones="u.acciones" @accion="(a) => accion(u, a)" :eliminar="{ clave: 'PUBLICACIONES_WEB', id: u.id, nombre: u.titulo }" @eliminado="emit('cambio')" />
         </div>
       </li>
     </ul>

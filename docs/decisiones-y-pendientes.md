@@ -136,6 +136,18 @@ Parte 2, hecha:
 - Aranceles propios: cada parroquia crea conceptos para otros servicios y los cobra en Cobros › Cobrar otro servicio.
 - El párroco titular amplía la cantidad de parroquias en Cambiar plan y las registra con «Agregar parroquia».
 - Horarios de misa y de oficina se cargan para varios días a la vez.
+- Asistente de configuración del párroco: al entrar ve una bienvenida con los pasos que necesita su parroquia (datos,
+  templos, clero, horarios, aranceles, libros, recibos y, opcionales, equipo, cuentas, página web, catequesis y Google
+  Calendar). El avance lo calcula la base mirando los datos; los pasos están en parroquia.pasos_configuracion con su
+  función de verificación. «Continuaré luego» lo guarda y desde entonces sólo se recuerda (Inicio y menú) hasta que toque
+  «Continuar configuración». Mientras configura, una barra lo acompaña con «Ya lo hice», «Saltar» y «Salir de la guía».
+- Eliminar registros: sólo el párroco (rol ELIMINAR_REGISTROS). Se borra con copia en Configuración › Registros
+  eliminados (quién, cuándo, motivo). Si otros registros lo usan no se borra y se dice cuáles. Lo que mueve dinero sólo
+  en meses abiertos, con la caja sin arquear y sin conciliar; su movimiento automático se borra con él y el recibo de un
+  cobro queda anulado. No se eliminan: configuración, cierres, conciliaciones, permisos ni el dinero de las
+  peregrinaciones (se anulan). Qué se puede eliminar está en workflow.wf_eliminables.
+- Catequesis: un grupo se reúne uno o varios días; sus responsables pueden ser usuarios o feligreses (también miembros de
+  los grupos parroquiales), con WhatsApp si tienen celular, y el párroco o la secretaría imprimen la lista en PDF.
 
 ## Decisiones de negocio
 

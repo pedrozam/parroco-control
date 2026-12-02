@@ -56,6 +56,8 @@ export const useSesion = defineStore('sesion', () => {
   // Accesos de la barra inferior elegidos por el usuario, por módulo, y grupos del menú que no son un módulo (Ayuda).
   const barra = ref({});
   const generales = ref([]);
+  // Sólo el párroco elimina registros (con copia de respaldo).
+  const puedeEliminar = ref(false);
   const avisoSuscripcion = ref(null);
   const entregasRecibidas = ref(0);
   const tareas = ref([]);
@@ -109,6 +111,7 @@ export const useSesion = defineStore('sesion', () => {
     accesos.value = [];
     barra.value = {};
     generales.value = [];
+    puedeEliminar.value = false;
     avisoSuscripcion.value = null;
     entregasRecibidas.value = 0;
     tareas.value = [];
@@ -144,6 +147,7 @@ export const useSesion = defineStore('sesion', () => {
     accesos.value = datos.accesos;
     barra.value = datos.barra ?? {};
     generales.value = datos.generales ?? [];
+    puedeEliminar.value = Boolean(datos.puedeEliminar);
     avisoSuscripcion.value = datos.suscripcion ?? null;
     entregasRecibidas.value = datos.entregas ?? 0;
     tareas.value = datos.tareas ?? [];
@@ -152,7 +156,7 @@ export const useSesion = defineStore('sesion', () => {
   };
 
   return {
-    sinRed, usuario, parroquias, esEmpresa, debeCambiarPassword, confidencialidadPendiente, idParroquia, parroquia, esMovimiento, cargada, menu, accesos, barra, generales, avisoSuscripcion, entregasRecibidas, tareas, servicios, avisos,
+    sinRed, usuario, parroquias, esEmpresa, debeCambiarPassword, confidencialidadPendiente, idParroquia, parroquia, esMovimiento, cargada, menu, accesos, barra, generales, puedeEliminar, avisoSuscripcion, entregasRecibidas, tareas, servicios, avisos,
     cargar, recargar, ingresar, ingresarConGoogle, confirmarCodigo, salir, expirar, elegirParroquia, cargarInicio,
   };
 });

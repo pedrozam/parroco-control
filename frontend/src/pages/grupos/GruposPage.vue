@@ -19,7 +19,7 @@
         <span v-if="detalle.servicios_nombres" class="text-sm text-suave">Hace: {{ detalle.servicios_nombres }}</span>
         <span class="flex-1" />
         <PcBoton v-if="puede(detalle.acciones, 'EDITAR_GRUPO')" variante="secundario" icono="edit" @click="abrirForm(detalle)">Editar</PcBoton>
-        <PcAccionesWorkflow :acciones="detalle.acciones.filter((a) => a.transaccion !== 'EDITAR_GRUPO')" @accion="estadoGrupo" />
+        <PcAccionesWorkflow :acciones="detalle.acciones.filter((a) => a.transaccion !== 'EDITAR_GRUPO')" @accion="estadoGrupo" :eliminar="{ clave: 'GRUPOS', id: detalle.id_grupo, nombre: detalle.nombre }" @eliminado="detalle = null; cargar()" />
       </div>
       <p v-if="detalle.descripcion" class="text-sm">{{ detalle.descripcion }}</p>
       <p v-if="detalle.ambientes.length" class="text-sm text-suave">A su cargo: {{ detalle.ambientes.join(', ') }}</p>

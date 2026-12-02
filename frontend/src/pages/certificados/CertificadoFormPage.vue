@@ -44,6 +44,7 @@
   <template #pie>
     <PcBotonLimpiar v-if="editable" class="sm:mr-auto" @click="limpiar" />
     <PcBoton variante="secundario" @click="cerrar">Cerrar</PcBoton>
+    <PcEliminar v-if="!esNuevo" clave="CERTIFICADOS" :id="Number(route.params.id)" nombre="este certificado" @eliminado="cerrar" />
     <PcBoton v-if="!esNuevo && cert?.estado !== 'ANULADO'" variante="secundario" icono="picture_as_pdf" @click="verPdf">{{ cert?.estado === 'BORRADOR' ? 'Vista previa' : 'Imprimir' }}</PcBoton>
     <PcBoton v-if="puede('ANULAR_CERTIFICADO')" variante="peligro" icono="block" @click="anulando = true">Anular</PcBoton>
     <PcBoton v-if="puede('CONCLUIR_CERTIFICADO')" variante="secundario" icono="task_alt" :cargando="cargando" @click="concluir">Dar por concluido</PcBoton>

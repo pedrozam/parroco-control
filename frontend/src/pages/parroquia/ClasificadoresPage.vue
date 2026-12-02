@@ -12,7 +12,7 @@
     <PcTable :columnas="columnas" :filas="valores" :cargando="cargando" icono-vacio="category">
       <template #origen="{ fila }">{{ fila.propio ? 'Propio' : 'Del sistema' }}</template>
       <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado === 'ACTIVO' ? 'Activo' : 'Inactivo'" :tono="fila.estado_tono" /></template>
-      <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" /></template>
+      <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" :eliminar="{ clave: 'CLASIFICADORES', id: fila.propio ? fila.id : null, nombre: fila.nombre }" @eliminado="cargar" /></template>
     </PcTable>
   </template>
   <PcEmptyState v-else icono="category" titulo="Elija una lista para ver sus valores" />

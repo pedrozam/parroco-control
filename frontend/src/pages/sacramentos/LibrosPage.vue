@@ -5,7 +5,7 @@
 
   <PcTable :columnas="columnas" :filas="libros" :cargando="cargando" icono-vacio="menu_book" texto-vacio="Todavía no hay libros">
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
-    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" /></template>
+    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" :eliminar="{ clave: 'LIBROS', id: fila.id, nombre: `Libro ${fila.numero}` }" @eliminado="cargar" /></template>
   </PcTable>
 
   <PcDialog v-model="dialogo" :titulo="form.id ? 'Editar libro' : 'Nuevo libro'">

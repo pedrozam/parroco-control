@@ -28,7 +28,7 @@
         <a v-if="x.correo" :href="`mailto:${x.correo}`" class="break-all text-acento">{{ x.correo }}</a></p>
       <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
         <span class="text-xs text-suave">{{ x.origen === 'PAGINA' ? 'Se ofreció desde la página' : 'Registrado por la parroquia' }}</span>
-        <PcAccionesWorkflow :acciones="x.acciones" @accion="(a) => accion(x, a)" />
+        <PcAccionesWorkflow :acciones="x.acciones" @accion="(a) => accion(x, a)" :eliminar="{ clave: 'PROFESIONALES', id: x.id, nombre: x.nombre }" @eliminado="cargar" />
       </div>
     </li>
   </ul>

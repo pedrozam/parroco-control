@@ -60,6 +60,7 @@ const routes = [
       { path: 'misas/horarios', component: () => import('@/pages/misas/HorariosPage.vue'), meta: { parroquia: true } },
       { path: 'agenda', component: () => import('@/pages/misas/AgendaPage.vue'), meta: { parroquia: true } },
       { path: 'parroquia/templos', component: () => import('@/pages/parroquia/TemplosPage.vue'), meta: { parroquia: true } },
+      { path: 'parroquia/eliminados', component: () => import('@/pages/parroquia/EliminadosPage.vue'), meta: { parroquia: true } },
       { path: 'parroquia/pagina', component: () => import('@/pages/parroquia/PaginaWebPage.vue'), meta: { parroquia: true } },
       { path: 'campanas', component: () => import('@/pages/campanas/CampanasPage.vue'), meta: { parroquia: true } },
       { path: 'campanas/bolsa', component: () => import('@/pages/campanas/BolsaPage.vue'), meta: { parroquia: true } },

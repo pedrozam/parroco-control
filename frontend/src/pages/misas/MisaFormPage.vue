@@ -96,7 +96,7 @@
             </p>
           </div>
           <PcBoton variante="secundario" icono="point_of_sale" class="print:hidden" @click="abrirCobro(i)">Cobro</PcBoton>
-          <PcAccionesWorkflow class="print:hidden" :acciones="i.acciones" @accion="(a) => accionIntencion(i, a)" />
+          <PcAccionesWorkflow class="print:hidden" :acciones="i.acciones" @accion="(a) => accionIntencion(i, a)" :eliminar="{ clave: 'INTENCIONES', id: i.id_intencion, nombre: 'la intención' }" @eliminado="cargarMisa" />
         </li>
       </ul>
     </section>
@@ -177,6 +177,7 @@
   <template #pie>
     <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
     <PcBoton variante="secundario" @click="cerrar">Cerrar</PcBoton>
+    <PcEliminar v-if="!esNueva && misa" clave="MISAS" :id="misa.id_misa" nombre="esta misa" @eliminado="cerrar" />
     <PcBoton v-for="a in secundarias" :key="a.transaccion" :variante="a.transaccion === 'CANCELAR_MISA' ? 'peligro' : 'secundario'" :icono="a.icono" :cargando="guardando" @click="ejecutarAccion(a)">{{ a.descripcion }}</PcBoton>
     <PcBoton v-if="accionPrincipal" tipo="submit" form="form-misa" :icono="accionPrincipal.icono" :cargando="guardando">{{ accionPrincipal.descripcion }}</PcBoton>
   </template>

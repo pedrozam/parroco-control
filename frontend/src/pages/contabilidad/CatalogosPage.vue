@@ -11,13 +11,13 @@
     <template #tipo="{ fila }">{{ fila.tipo === 'INGRESO' ? 'Ingreso' : 'Gasto' }}</template>
     <template #origen="{ fila }">{{ fila.propia ? (esEmpresa ? 'Propia' : 'De la parroquia') : 'Base' }}</template>
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
-    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accionCategoria(fila, a)" /></template>
+    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accionCategoria(fila, a)" :eliminar="{ clave: 'CATEGORIAS_CONTABLES', id: fila.id, nombre: fila.nombre }" @eliminado="consultar" /></template>
   </PcTable>
 
   <PcTable v-else :columnas="columnasCentro" :filas="centros" :cargando="cargando" icono-vacio="hub" texto-vacio="Todavía no hay centros de costo">
     <template #templo="{ fila }">{{ fila.templo ?? '—' }}</template>
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
-    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accionCentro(fila, a)" /></template>
+    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accionCentro(fila, a)" :eliminar="{ clave: 'CENTROS_COSTO', id: fila.id, nombre: fila.nombre }" @eliminado="consultar" /></template>
   </PcTable>
 
   <PcDialog v-model="dialogoCategoria" :titulo="formCategoria.id ? 'Editar categoría' : 'Nueva categoría'">

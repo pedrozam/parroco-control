@@ -1,6 +1,6 @@
 <template>
   <PcPageHeader :titulo="curso?.nombre ?? 'Curso'" :descripcion="curso ? `${dmy(curso.fecha_inicio)} – ${dmy(curso.fecha_fin)} · asistencia mínima ${curso.porcentaje_minimo} %` : null">
-    <PcAccionesWorkflow v-if="accionesCurso.length" :acciones="accionesCurso" @accion="accionCurso" />
+    <PcAccionesWorkflow v-if="accionesCurso.length || curso" :acciones="accionesCurso" @accion="accionCurso" :eliminar="curso ? { clave: 'CURSOS', id: id, nombre: curso.nombre } : null" @eliminado="$router.push('/catequesis')" />
   </PcPageHeader>
 
   <PcSkeleton v-if="!curso" class="h-96" />
@@ -16,7 +16,19 @@
           <div>
             <h3 class="font-semibold">{{ g.nombre }}</h3>
             <p class="text-sm text-suave">{{ [g.dia, g.hora?.slice(0, 5), g.lugar].filter(Boolean).join(' · ') || 'Sin horario fijo' }}</p>
-            <p class="text-sm text-suave">Responsables: {{ g.responsables.map((r) => r.nombre).join(', ') || 'sin asignar' }}</p>
+            <div class="mt-1 flex flex-wrap items-center gap-1.5 text-sm">
+              <span class="text-suave">Responsables:</span>
+              <span v-if="!g.responsables.length" class="text-suave">sin asignar</span>
+              <span v-for="r in g.responsables" :key="`${r.tipo}${r.id}`" class="inline-flex items-center gap-1 rounded-full border border-borde px-2 py-0.5">
+                {{ r.nombre }}<span v-if="r.tipo === 'PERSONA'" class="text-xs text-suave">(sin usuario)</span>
+                <a v-if="r.celular" :href="whatsapp(r, g)" target="_blank" rel="noopener" class="flex size-7 items-center justify-center rounded-full text-exito hover:bg-exito/10"
+                   :aria-label="`Escribir por WhatsApp a ${r.nombre}`" :title="`WhatsApp ${r.celular}`"><PcIcono nombre="chat" :tamano="16" /></a>
+              </span>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <PcBoton v-if="curso.gestor" variante="secundario" icono="print" :cargando="imprimiendo === g.id_grupo" @click="imprimirLista(g)">Lista para imprimir</PcBoton>
+            <PcEliminar clave="GRUPOS_CATEQUESIS" :id="g.id_grupo" :nombre="g.nombre" @eliminado="cargar" />
           </div>
           <div v-if="abierto && curso.gestor" class="flex gap-2">
             <PcBoton variante="secundario" icono="event" @click="abrirSesion(g)">Sesión</PcBoton>
@@ -47,7 +59,7 @@
         <template #estado="{ fila }">
           <PcEstadoBadge :texto="fila.estado_descripcion + (fila.excepcion ? ' (por el párroco)' : '')" :tono="fila.estado_tono" />
         </template>
-        <template #acciones="{ fila }"><PcAccionesWorkflow v-if="abierto" :acciones="fila.acciones" @accion="(a) => evaluar(fila, a)" /></template>
+        <template #acciones="{ fila }"><PcAccionesWorkflow v-if="abierto" :acciones="fila.acciones" @accion="(a) => evaluar(fila, a)" :eliminar="{ clave: 'INSCRIPCIONES', id: fila.id_inscripcion, nombre: fila.nombre }" @eliminado="cargar" /></template>
       </PcTable>
     </section>
   </div>
@@ -69,16 +81,27 @@
     </template>
   </PcDialog>
 
-  <PcDialog v-model="dialogoGrupo" :titulo="formGrupo.id_grupo ? 'Editar grupo' : 'Agregar grupo'">
+  <PcDialog v-model="dialogoGrupo" :titulo="formGrupo.id_grupo ? 'Editar grupo' : 'Agregar grupo'" ancho="amplio">
     <form id="form-grupo" class="space-y-4" @submit.prevent="guardarGrupo">
       <PcInput v-model="formGrupo.nombre" etiqueta="Nombre" ayuda="Por ejemplo, Grupo 1" requerido />
-      <div class="grid gap-4 sm:grid-cols-2">
-        <PcSelectClasificador v-model="formGrupo.dia_semana" grupo="DIA_SEMANA" etiqueta="Día" />
-        <PcInput v-model="formGrupo.hora" etiqueta="Hora" tipo="time" />
-      </div>
+      <!-- El grupo se reúne uno o varios días: se crean sesiones en cada día elegido. -->
+      <PcDiasSemana v-model="formGrupo.dias" etiqueta="Días en que se reúne" multiple />
+      <PcInput v-model="formGrupo.hora" class="sm:max-w-60" etiqueta="Hora" tipo="time" />
       <PcSelectTemplo v-model:id-templo="formGrupo.id_templo" v-model:lugar="formGrupo.lugar" etiqueta-otro="Otro lugar o ambiente" />
-      <PcSelect v-model="formGrupo.responsables" etiqueta="Responsables" :opciones="parametros.usuarios ?? []" multiple ayuda="Usuarios de la parroquia" />
-      <p class="text-sm text-suave">Con un día elegido se crean las sesiones de cada semana hasta el cierre. Al cambiar el día se rehacen las que aún no tienen lista.</p>
+      <fieldset class="space-y-3 rounded-2xl border border-borde p-3">
+        <legend class="px-1 text-sm font-semibold">Responsables</legend>
+        <PcSelect v-model="formGrupo.responsables" etiqueta="Usuarios del sistema" :opciones="parametros.usuarios ?? []" multiple ayuda="Pasan lista desde su celular" />
+        <div v-if="formGrupo.personas.length" class="flex flex-wrap gap-2">
+          <span v-for="(pe, i) in formGrupo.personas" :key="pe.id" class="inline-flex min-h-9 items-center gap-1 rounded-full border border-borde bg-elevada pr-1 pl-3 text-sm">
+            {{ pe.nombre }}
+            <button type="button" class="flex size-7 items-center justify-center rounded-full text-suave hover:text-peligro" :aria-label="`Quitar a ${pe.nombre}`" @click="formGrupo.personas.splice(i, 1)"><PcIcono nombre="close" :tamano="16" /></button>
+          </span>
+        </div>
+        <PcSelect v-if="miembros.length" :key="`m${formGrupo.personas.length}`" :model-value="null" etiqueta="Agregar un miembro de los grupos parroquiales" :opciones="miembros" ayuda="Escriba el nombre" @elegir="agregarPersona" />
+        <PcPersonaPicker :key="`p${formGrupo.personas.length}`" :model-value="null" etiqueta="Agregar un feligrés" @elegir="agregarPersona" />
+        <p class="text-xs text-suave">Los feligreses sin usuario reciben la lista impresa para llenarla a mano; la secretaría registra después la asistencia, también de sesiones pasadas.</p>
+      </fieldset>
+      <p class="text-sm text-suave">Se crean sesiones en cada día elegido de cada semana, hasta el cierre del curso. Al cambiar los días se rehacen las que aún no tienen lista.</p>
     </form>
     <template #pie>
       <PcBotonLimpiar class="sm:mr-auto" @click="limpiarGrupo" />
@@ -140,7 +163,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { api } from '@/services/api';
+import { abrirArchivo, api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
@@ -164,7 +187,7 @@ const dialogoSesion = ref(false);
 const dialogoLista = ref(false);
 const dialogoInscripcion = ref(false);
 const formCurso = reactive({});
-const GRUPO_VACIO = { id_grupo: null, nombre: '', dia_semana: null, hora: '', lugar: '', id_templo: null, responsables: [] };
+const GRUPO_VACIO = { id_grupo: null, nombre: '', dias: [], hora: '', lugar: '', id_templo: null, responsables: [], personas: [] };
 const formGrupo = reactive({ ...GRUPO_VACIO });
 const formSesion = reactive({ fecha: '', tema: '' });
 const formInscripcion = reactive({ id_persona: null, id_grupo: null });
@@ -174,6 +197,20 @@ const lista = ref([]);
 const tema = ref('');
 
 const fecha = (v) => (v ? String(v).slice(0, 10) : '');
+
+// Responsables que son feligreses (sin usuario): se eligen de los miembros de los grupos parroquiales o de Feligreses.
+const miembros = ref([]);
+const agregarPersona = (o) => {
+  if (o?.id && !formGrupo.personas.some((x) => x.id === o.id)) formGrupo.personas = [...formGrupo.personas, { id: o.id, nombre: o.nombre }];
+};
+// WhatsApp al responsable, para coordinar la sesión.
+const whatsapp = (r, g) => `https://wa.me/591${r.celular}?text=${encodeURIComponent(`Hola ${r.nombre}, le escribimos de la parroquia sobre el grupo ${g.nombre} de ${curso.value.nombre}.`)}`;
+// Lista para imprimir (párroco y secretaría).
+const imprimiendo = ref(null);
+const imprimirLista = async (g) => {
+  imprimiendo.value = g.id_grupo;
+  try { await abrirArchivo(`/catequesis/grupos/${g.id_grupo}/lista`); } catch (e) { toasts.error(e.message); } finally { imprimiendo.value = null; }
+};
 const dmy = (v) => fecha(v).split('-').reverse().join('/');
 const dm = (v) => dmy(v).slice(0, 5);
 const hoy = computed(() => fecha(parametros.value.hoy));
@@ -223,13 +260,15 @@ const guardarCurso = () => ejecutarGuardado(async () => {
 const limpiarGrupo = () => Object.assign(formGrupo, GRUPO_VACIO, { id_grupo: formGrupo.id_grupo });
 const abrirGrupo = (g) => {
   Object.assign(formGrupo, GRUPO_VACIO, g ? {
-    id_grupo: g.id_grupo, nombre: g.nombre, dia_semana: g.dia_semana, hora: g.hora?.slice(0, 5) ?? '', lugar: g.lugar ?? '', id_templo: g.id_templo, responsables: g.responsables.map((r) => r.id),
+    id_grupo: g.id_grupo, nombre: g.nombre, dias: g.dias?.length ? [...g.dias] : (g.dia_semana ? [g.dia_semana] : []), hora: g.hora?.slice(0, 5) ?? '', lugar: g.lugar ?? '', id_templo: g.id_templo, responsables: g.responsables.filter((r) => r.tipo !== 'PERSONA').map((r) => r.id),
+    personas: g.responsables.filter((r) => r.tipo === 'PERSONA').map((r) => ({ id: r.id, nombre: r.nombre })),
   } : { nombre: `Grupo ${(curso.value.grupos.length ?? 0) + 1}` });
   dialogoGrupo.value = true;
 };
 
 const guardarGrupo = () => ejecutarGuardado(async () => {
-  await enviar({ ...formGrupo, transaccion: 'GESTIONAR_GRUPO' });
+  const { personas, ...datos } = formGrupo;
+  await enviar({ ...datos, dias: [...formGrupo.dias], responsables_personas: personas.map((x) => x.id), transaccion: 'GESTIONAR_GRUPO' });
   dialogoGrupo.value = false;
 });
 
@@ -281,6 +320,8 @@ const evaluar = (fila, a) => ejecutarGuardado(async () => {
 
 onMounted(() => ejecutar(async () => {
   parametros.value = await api.get('/catequesis/parametros');
+  // Sólo quien gestiona la catequesis ve los miembros de los grupos; sin el módulo de grupos, la lista viene vacía.
+  miembros.value = (await api.get('/catequesis/miembros-grupos').catch(() => ({ datos: [] }))).datos;
   await cargar();
 }));
 </script>

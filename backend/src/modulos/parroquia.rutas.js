@@ -32,6 +32,32 @@ rutas.post('/usuarios', async (req, res) => {
   return res.json(aviso ? await avisarAccesoAgregado(r, aviso) : r);
 });
 
+// ---------------------------------------------------------------- eliminar registros (sólo el párroco)
+// Antes de pedir el motivo se consulta si se puede y qué lo usa.
+rutas.get('/eliminar/:clave/:id', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT workflow.f_eliminable($1, $2) AS r', [String(req.params.clave).slice(0, 40), Number(req.params.id) || 0]));
+  res.json(f.r);
+});
+
+// Se borra con copia de respaldo en parroquia.registros_eliminados.
+rutas.post('/eliminar', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'workflow.p_eliminar_registro', req.body)));
+});
+
+rutas.get('/eliminados', async (req, res) => {
+  res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM parroquia.f_registros_eliminados()')) });
+});
+
+// ---------------------------------------------------------------- datos de contacto de la parroquia
+rutas.get('/datos', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT parroquia.f_datos_parroquia() AS d'));
+  res.json(f.d);
+});
+
+rutas.post('/datos', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_parroquia', { ...req.body, id_parroquia: req.ctx.idParroquia, transaccion: 'EDITAR_PARROQUIA' })));
+});
+
 // ---------------------------------------------------------------- suscripción del párroco
 rutas.get('/suscripcion', async (req, res) => {
   const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_suscripcion() AS datos'));

@@ -24,7 +24,7 @@
           </ul>
           <div class="mt-2 flex flex-wrap justify-end gap-2">
             <PcBoton v-if="o.estado === 'ACTIVA' && d.puede_crear" variante="secundario" icono="point_of_sale" @click="abrirVenta(o)">Registrar una venta</PcBoton>
-            <PcAccionesWorkflow :acciones="o.acciones" @accion="(a) => accionOferta(o, a)" />
+            <PcAccionesWorkflow :acciones="o.acciones" @accion="(a) => accionOferta(o, a)" :eliminar="{ clave: 'OFERTAS_ACTIVIDAD', id: o.id, nombre: o.nombre }" @eliminado="cargar" />
           </div>
           <ul v-if="o.compras.length" class="mt-2 divide-y divide-borde rounded-lg border border-borde">
             <li v-for="k in o.compras" :key="k.id" class="flex flex-wrap items-center gap-2 p-2">

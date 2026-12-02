@@ -17,7 +17,7 @@
           <PcBoton v-if="fila.tiene_qr && !esEmpresa" variante="secundario" icono="qr_code_2" @click="verQr(fila)">Ver QR</PcBoton>
           <PcBoton v-if="!esEmpresa" variante="secundario" icono="upload" @click="elegirQr(fila)">{{ fila.tiene_qr ? 'Cambiar QR' : 'Subir QR' }}</PcBoton>
         </template>
-        <PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" />
+        <PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" :eliminar="{ clave: 'CUENTAS_CONTABLES', id: fila.id, nombre: fila.nombre }" @eliminado="consultar" />
       </div>
     </template>
   </PcTable>

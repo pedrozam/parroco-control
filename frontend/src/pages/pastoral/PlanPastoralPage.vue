@@ -20,7 +20,7 @@
         </div>
         <PcEstadoBadge v-if="o.estado !== 'ACTIVO'" :texto="o.estado_descripcion" :tono="o.estado_tono" />
         <PcBoton v-if="puede(o.acciones, 'EDITAR_OBJETIVO')" variante="secundario" icono="edit" @click="abrirObjetivo(o)">Editar</PcBoton>
-        <PcAccionesWorkflow :acciones="o.acciones.filter((a) => a.transaccion !== 'EDITAR_OBJETIVO')" @accion="(a) => estadoObjetivo(o, a)" />
+        <PcAccionesWorkflow :acciones="o.acciones.filter((a) => a.transaccion !== 'EDITAR_OBJETIVO')" @accion="(a) => estadoObjetivo(o, a)" :eliminar="{ clave: 'OBJETIVOS_PASTORALES', id: o.id, nombre: o.titulo }" @eliminado="cargarPlan" />
       </div>
       <div class="mt-3 flex items-center gap-3 text-sm">
         <div class="h-2 flex-1 overflow-hidden rounded-full bg-hover" role="progressbar" :aria-valuenow="o.realizadas" :aria-valuemax="o.total" :aria-label="`Avance de ${o.titulo}`">

@@ -48,7 +48,10 @@
         <p v-else class="text-sm text-suave">Sin mejoras.</p>
       </section>
     </div>
-    <template #pie><PcBoton variante="secundario" @click="dialogoVer = false">Cerrar</PcBoton></template>
+    <template #pie>
+      <PcEliminar v-if="detalle" class="sm:mr-auto" clave="ACTIVOS" :id="detalle.id_activo" :nombre="detalle.nombre" @eliminado="dialogoVer = false; cargar()" />
+      <PcBoton variante="secundario" @click="dialogoVer = false">Cerrar</PcBoton>
+    </template>
   </PcDialog>
 
   <PcDialog v-model="dialogoForm" :titulo="form.id ? 'Editar activo' : 'Nuevo activo'" ancho="amplio" formulario>

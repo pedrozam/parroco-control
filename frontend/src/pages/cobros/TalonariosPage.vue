@@ -32,7 +32,7 @@
     <template #acciones="{ fila }">
       <div class="flex flex-wrap justify-end gap-2">
         <PcBoton v-if="fila.tipo === 'PREIMPRESO' && parametros.puede_anular_recibo" variante="secundario" icono="receipt_long" @click="abrirAnular(fila)">Anular recibo</PcBoton>
-        <PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => enviar({ id_talonario: fila.id, transaccion: a.transaccion })" />
+        <PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => enviar({ id_talonario: fila.id, transaccion: a.transaccion })" :eliminar="{ clave: 'TALONARIOS', id: fila.id, nombre: fila.nombre }" @eliminado="cargar" />
       </div>
     </template>
   </PcTable>

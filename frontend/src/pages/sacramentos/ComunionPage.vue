@@ -44,7 +44,7 @@
     <template #vigencia="{ fila }">{{ dmy(fila.fecha_inicio) }}{{ fila.fecha_fin ? ` – ${dmy(fila.fecha_fin)}` : fila.semanal ? ' en adelante' : '' }}</template>
     <template #ministro="{ fila }">{{ fila.ministro ?? 'Sin asignar' }}</template>
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
-    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" /></template>
+    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" :eliminar="{ clave: 'COMUNION_DOMICILIO', id: fila.id_comunion, nombre: fila.nombre }" @eliminado="cargar" /></template>
   </PcTable>
 
   <PcDialog v-model="dialogo" :titulo="form.id_comunion ? 'Editar solicitud' : 'Nueva solicitud'">

@@ -30,7 +30,7 @@
         <span class="text-sm text-suave">Prioridad {{ detalle.prioridad.toLowerCase() }}{{ detalle.fecha_limite ? ` · hasta el ${dmy(detalle.fecha_limite)}` : '' }}</span>
         <span class="flex-1" />
         <PcBoton v-if="puede(detalle.acciones, 'EDITAR_MEJORA')" variante="secundario" icono="edit" @click="abrirForm(detalle)">Editar</PcBoton>
-        <PcAccionesWorkflow :acciones="detalle.acciones.filter((a) => a.transaccion !== 'EDITAR_MEJORA')" @accion="accion" />
+        <PcAccionesWorkflow :acciones="detalle.acciones.filter((a) => a.transaccion !== 'EDITAR_MEJORA')" @accion="accion" :eliminar="{ clave: 'MEJORAS', id: detalle.id_mejora, nombre: detalle.titulo }" @eliminado="detalle = null; cargar()" />
       </div>
       <p v-if="detalle.descripcion" class="text-sm">{{ detalle.descripcion }}</p>
       <p v-if="detalle.motivo" class="text-sm text-suave">Motivo: {{ detalle.motivo }}</p>
@@ -47,7 +47,7 @@
             <span class="min-w-0 flex-1"><span class="font-medium">{{ c.proveedor }}</span> · Bs {{ bs(c.monto) }}<span v-if="c.detalle" class="block text-xs text-suave">{{ c.detalle }}</span></span>
             <PcEstadoBadge :texto="c.estado_descripcion" :tono="c.estado_tono" />
             <PcBoton v-if="c.tiene_archivo" variante="secundario" icono="attach_file" @click="verArchivo(c.id)">Ver</PcBoton>
-            <PcAccionesWorkflow :acciones="c.acciones" @accion="(a) => accionCotizacion(c, a)" />
+            <PcAccionesWorkflow :acciones="c.acciones" @accion="(a) => accionCotizacion(c, a)" :eliminar="{ clave: 'COTIZACIONES', id: c.id, nombre: c.proveedor }" @eliminado="recargarDetalle" />
           </li>
         </ul>
         <p v-else class="text-sm text-suave">Agregue las cotizaciones y el párroco aprueba una.</p>
@@ -64,7 +64,7 @@
               <span v-if="p.motivo" class="block text-xs text-suave">{{ p.motivo }}</span></span>
             <span class="font-medium">Bs {{ bs(p.monto) }}</span>
             <PcEstadoBadge :texto="p.estado_descripcion" :tono="p.estado_tono" />
-            <PcAccionesWorkflow :acciones="p.acciones" @accion="(a) => pedirMotivo('pago', p, a)" />
+            <PcAccionesWorkflow :acciones="p.acciones" @accion="(a) => pedirMotivo('pago', p, a)" :eliminar="{ clave: 'PAGOS_MEJORA', id: p.id, nombre: 'el pago' }" @eliminado="recargarDetalle" />
           </li>
         </ul>
       </section>

@@ -90,6 +90,9 @@
       </div>
     </div>
 
+    <!-- Asistente de configuración del párroco -->
+    <PcAsistente />
+
     <!-- Accesos de la barra inferior para este módulo -->
     <PcDialog v-model="personalizando" titulo="Barra de accesos" :descripcion="actual ? `Módulo ${actual.nombre}` : 'Accesos generales'" formulario>
       <p class="mb-3 text-sm text-suave">Elija hasta {{ MAXIMO_RAPIDOS }} opciones para la barra de abajo, en el orden en que quiere verlas. En el celular caben las {{ MAXIMO_RAPIDOS_CELULAR }} primeras.</p>
@@ -125,6 +128,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/services/api';
 import { useSesion } from '@/stores/sesion';
+import { useAsistente } from '@/stores/asistente';
 import { useToasts } from '@/stores/toasts';
 import AppMenu from './AppMenu.vue';
 
@@ -143,9 +147,22 @@ const { modulos, actual, varios, debeElegir, elegir, sueltos, ayuda, area, dispo
 
 const eligiendo = ref(false);
 const abrirMenu = (elegirModulo) => { eligiendo.value = elegirModulo; menuAbierto.value = true; };
-const elegirModulo = (nro) => { elegir(nro); eligiendo.value = false; };
+// Al elegir un módulo se abre su Inicio (su tablero), no la lista de opciones. Desde el buscador, en cambio, se va a la
+// opción buscada y el módulo cambia de paso.
+const elegirModulo = (nro, alInicio = false) => {
+  elegir(nro);
+  eligiendo.value = false;
+  if (!alInicio) return;
+  menuAbierto.value = false;
+  if (route.path !== '/inicio') router.push('/inicio');
+  else window.scrollTo({ top: 0 });
+};
 // Quien tiene varios módulos y todavía no eligió uno en este equipo lo elige al entrar.
-watch(debeElegir, (v) => { if (v && !menuAbierto.value) abrirMenu(true); }, { immediate: true });
+// Si se abre la bienvenida del asistente de configuración, el selector espera a que se cierre.
+const asistente = useAsistente();
+watch([debeElegir, () => asistente.bienvenida, () => asistente.guia], ([v, bienvenida, guia]) => {
+  if (v && !bienvenida && !guia && !menuAbierto.value) abrirMenu(true);
+}, { immediate: true });
 
 const personalizando = ref(false);
 const guardandoBarra = ref(false);

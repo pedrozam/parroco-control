@@ -60,13 +60,13 @@
               <span class="tabular-nums">{{ dinero(r.monto) }}</span>
               <PcEstadoBadge :texto="r.estado_descripcion" :tono="r.estado_tono" />
               <button v-if="r.tiene_comprobante" type="button" class="inline-flex size-9 items-center justify-center rounded-lg text-suave hover:bg-hover" aria-label="Ver el comprobante" @click="ver(`/peregrinaciones/actividades/registros/${r.id}/comprobante`)"><PcIcono nombre="receipt" :tamano="18" /></button>
-              <PcAccionesWorkflow :acciones="r.acciones" @accion="(ac) => accionRegistro(r, ac)" />
+              <PcAccionesWorkflow :acciones="r.acciones" @accion="(ac) => accionRegistro(r, ac)" :eliminar="{ clave: 'REGISTROS_ACTIVIDAD', id: r.id, nombre: 'el registro' }" @eliminado="emit('cambio')" />
             </li>
           </ul>
           <PcVentasActividad v-if="x.estado !== 'CANCELADA'" :id-actividad="x.id" @cambio="$emit('cambio')" />
           <div v-if="x.acciones.length" class="mt-3 flex flex-wrap justify-end gap-2">
             <PcBoton v-if="x.estado === 'ABIERTA' && a.maneja" variante="secundario" icono="add" @click="abrirRegistro(x)">Ingreso o gasto</PcBoton>
-            <PcAccionesWorkflow :acciones="x.acciones" @accion="(ac) => accionActividad(x, ac)" />
+            <PcAccionesWorkflow :acciones="x.acciones" @accion="(ac) => accionActividad(x, ac)" :eliminar="{ clave: 'ACTIVIDADES_VIAJE', id: x.id, nombre: x.titulo }" @eliminado="emit('cambio')" />
           </div>
         </li>
       </ul>

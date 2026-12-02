@@ -141,7 +141,7 @@
           <p v-if="g.fotos_borradas" class="mt-3 text-sm text-suave">Sus fotos ya se borraron.</p>
           <PcFotosWeb v-else class="mt-3" :fotos="g.fotos" :galeria="g.id" :limite="datos.limites?.galeria ?? 40" :editable="g.estado === 'PUBLICADA' && !g.vencido"
                       vacio="Suba las fotos del evento" @cambio="cargar" />
-          <div class="mt-3 flex justify-end"><PcAccionesWorkflow :acciones="g.acciones" @accion="(x) => accionGaleria(g, x)" /></div>
+          <div class="mt-3 flex justify-end"><PcAccionesWorkflow :acciones="g.acciones" @accion="(x) => accionGaleria(g, x)" :eliminar="{ clave: 'GALERIAS_WEB', id: g.id, nombre: g.titulo }" @eliminado="cargar" /></div>
         </li>
       </ul>
     </div>
@@ -162,7 +162,7 @@
           </div>
           <p class="mt-1 text-xs text-suave">Del {{ dmy(a.desde) }} al {{ dmy(a.hasta) }}</p>
           <p class="mt-2 text-sm whitespace-pre-line text-suave">{{ a.texto }}</p>
-          <div class="mt-3 flex justify-end"><PcAccionesWorkflow :acciones="a.acciones" @accion="(x) => accionAviso(a, x)" /></div>
+          <div class="mt-3 flex justify-end"><PcAccionesWorkflow :acciones="a.acciones" @accion="(x) => accionAviso(a, x)" :eliminar="{ clave: 'AVISOS_WEB', id: a.id, nombre: a.titulo }" @eliminado="cargar" /></div>
         </li>
       </ul>
     </div>
@@ -201,7 +201,7 @@
           <div v-if="s.id_intencion && s.pago" class="mt-3"><PcCobro origen="INTENCION" :id-origen="s.id_intencion" :medio-sugerido="s.pago === 'QR' ? 'QR' : null" :referencia-sugerida="s.referencia" /></div>
           <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
             <span class="text-xs text-suave">Enviado el {{ fechaHora(s.fecha) }}</span>
-            <PcAccionesWorkflow :acciones="s.acciones" @accion="(x) => abrirSolicitud(s, x)" />
+            <PcAccionesWorkflow :acciones="s.acciones" @accion="(x) => abrirSolicitud(s, x)" :eliminar="{ clave: 'SOLICITUDES_WEB', id: s.id, nombre: s.nombre }" @eliminado="cargar" />
           </div>
         </li>
       </ul>

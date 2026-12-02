@@ -10,7 +10,7 @@
     <template #acciones="{ fila }">
       <div class="flex flex-wrap justify-end gap-2">
         <PcBoton v-if="fila.estado === 'ACTIVA' && parametros.puede_registrar" variante="secundario" icono="savings" @click="abrirApertura(fila)">Registrar apertura</PcBoton>
-        <PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" />
+        <PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" :eliminar="{ clave: 'CAJITAS', id: fila.id, nombre: fila.nombre }" @eliminado="consultar" />
       </div>
     </template>
   </PcTable>

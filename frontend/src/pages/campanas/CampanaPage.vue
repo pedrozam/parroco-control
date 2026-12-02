@@ -3,7 +3,7 @@
   <template v-else>
     <PcPageHeader :titulo="c.titulo" :descripcion="`${c.tipo_nombre} · desde el ${dmy(c.desde)}${c.hasta ? ` hasta el ${dmy(c.hasta)}` : ''}`">
       <PcEstadoBadge :texto="c.estado_descripcion" :tono="c.estado_tono" />
-      <PcAccionesWorkflow :acciones="c.acciones" @accion="accionCampana" />
+      <PcAccionesWorkflow :acciones="c.acciones" @accion="accionCampana" :eliminar="{ clave: 'CAMPANAS', id: c.id, nombre: c.titulo }" @eliminado="$router.push('/campanas')" />
     </PcPageHeader>
     <RouterLink to="/campanas" class="mb-4 inline-flex min-h-11 items-center gap-1 text-sm text-acento"><PcIcono nombre="arrow_back" :tamano="18" />Todas las campañas</RouterLink>
 
@@ -73,7 +73,7 @@
           </ul>
           <div class="mt-3 flex flex-wrap justify-end gap-2">
             <PcBoton v-if="puedeVender(o)" icono="point_of_sale" @click="abrirVenta(o)">Vender</PcBoton>
-            <PcAccionesWorkflow :acciones="o.acciones.filter((a) => a.transaccion !== 'REGISTRAR_GANADORES' || o.tipo === 'RIFA')" @accion="(a) => accionOferta(o, a)" />
+            <PcAccionesWorkflow :acciones="o.acciones.filter((a) => a.transaccion !== 'REGISTRAR_GANADORES' || o.tipo === 'RIFA')" @accion="(a) => accionOferta(o, a)" :eliminar="{ clave: 'OFERTAS_CAMPANA', id: o.id, nombre: o.nombre }" @eliminado="cargar" />
           </div>
         </li>
       </ul>
@@ -102,7 +102,7 @@
             <div class="flex flex-wrap gap-2">
               <PcBoton v-if="k.tiene_comprobante" variante="secundario" icono="visibility" @click="ver_(`/campanas/compras/${k.id}/comprobante`)">Comprobante</PcBoton>
               <PcBoton v-if="k.estado === 'CONFIRMADA'" variante="secundario" icono="print" @click="ver_(`/campanas/compras/${k.id}/tickets`)">Tickets</PcBoton>
-              <PcAccionesWorkflow :acciones="k.acciones" @accion="(a) => accionCompra(k, a)" />
+              <PcAccionesWorkflow :acciones="k.acciones" @accion="(a) => accionCompra(k, a)" :eliminar="{ clave: 'COMPRAS_CAMPANA', id: k.id, nombre: 'la compra' }" @eliminado="cargar" />
             </div>
           </div>
         </li>

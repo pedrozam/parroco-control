@@ -13,7 +13,7 @@
       <a v-if="fila.mapa_url" :href="fila.mapa_url" target="_blank" rel="noopener" class="ml-1 text-acento hover:underline">Mapa</a>
     </template>
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
-    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" /></template>
+    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" :eliminar="{ clave: 'TEMPLOS', id: fila.id, nombre: fila.nombre }" @eliminado="cargar" /></template>
   </PcTable>
 
   <PcDialog v-model="dialogo" :titulo="form.id_templo ? 'Editar' : 'Agregar'">

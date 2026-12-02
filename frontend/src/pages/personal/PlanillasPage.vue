@@ -48,7 +48,10 @@
       </div>
       <p v-if="editable" class="text-xs text-suave">Guarde los cambios antes de pagar. Al pagarla sale como un gasto de sueldos en la contabilidad.</p>
     </div>
-    <template #pie><PcBoton variante="secundario" @click="dialogoVer = false">Cerrar</PcBoton></template>
+    <template #pie>
+      <PcEliminar v-if="detalle" class="sm:mr-auto" clave="PLANILLAS" :id="detalle.id" :nombre="'la planilla'" @eliminado="dialogoVer = false; cargar()" />
+      <PcBoton variante="secundario" @click="dialogoVer = false">Cerrar</PcBoton>
+    </template>
   </PcDialog>
 
   <PcDialog v-model="dialogoGenerar" titulo="Generar planilla">

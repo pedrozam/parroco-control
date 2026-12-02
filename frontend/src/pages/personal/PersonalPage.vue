@@ -49,7 +49,7 @@
           <li v-for="v in detalle.vacaciones_tomadas" :key="v.id" class="flex flex-wrap items-center gap-3 px-4 py-2 text-sm">
             <span class="min-w-0 flex-1">Del {{ dmy(v.desde) }} al {{ dmy(v.hasta) }} · {{ v.dias }} días<span v-if="v.observacion || v.motivo" class="block text-xs text-suave">{{ v.motivo ?? v.observacion }}</span></span>
             <PcEstadoBadge :texto="v.estado_descripcion" :tono="v.estado_tono" />
-            <PcAccionesWorkflow :acciones="v.acciones" @accion="(a) => pedirMotivo('vacacion', v, a)" />
+            <PcAccionesWorkflow :acciones="v.acciones" @accion="(a) => pedirMotivo('vacacion', v, a)" :eliminar="{ clave: 'VACACIONES', id: v.id, nombre: 'las vacaciones' }" @eliminado="recargarDetalle" />
           </li>
         </ul>
       </section>
@@ -65,12 +65,15 @@
             <span class="min-w-0 flex-1">{{ pg.concepto }} · {{ dmy(pg.fecha) }} · {{ pg.cuenta }}<span v-if="pg.detalle || pg.motivo" class="block text-xs text-suave">{{ pg.motivo ?? pg.detalle }}</span></span>
             <span class="font-medium">Bs {{ bs(pg.monto) }}</span>
             <PcEstadoBadge :texto="pg.estado_descripcion" :tono="pg.estado_tono" />
-            <PcAccionesWorkflow :acciones="pg.acciones" @accion="(a) => pedirMotivo('pago', pg, a)" />
+            <PcAccionesWorkflow :acciones="pg.acciones" @accion="(a) => pedirMotivo('pago', pg, a)" :eliminar="{ clave: 'PAGOS_PERSONAL', id: pg.id, nombre: 'el pago' }" @eliminado="recargarDetalle" />
           </li>
         </ul>
       </section>
     </div>
-    <template #pie><PcBoton variante="secundario" @click="dialogoVer = false">Cerrar</PcBoton></template>
+    <template #pie>
+      <PcEliminar v-if="detalle" class="sm:mr-auto" clave="PERSONAL" :id="detalle.id_personal" :nombre="detalle.nombre" @eliminado="dialogoVer = false; cargar()" />
+      <PcBoton variante="secundario" @click="dialogoVer = false">Cerrar</PcBoton>
+    </template>
   </PcDialog>
 
   <PcDialog v-model="dialogoForm" :titulo="form.id ? 'Editar datos' : 'Nueva persona del personal'" ancho="amplio" formulario>

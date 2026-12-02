@@ -110,6 +110,7 @@
   <template #pie>
     <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
     <PcBoton variante="secundario" @click="cerrar">Cerrar</PcBoton>
+    <PcEliminar v-if="!esNuevo" clave="SACRAMENTOS" :id="Number(route.params.id)" nombre="esta partida" @eliminado="cerrar" />
     <template v-if="atributos">
       <PcBoton v-for="a in accionesSecundarias" :key="a.transaccion" :variante="a.transaccion === 'ANULAR_SACRAMENTO' ? 'peligro' : 'secundario'" :icono="a.icono" :cargando="cargando" @click="ejecutarAccion(a)">{{ a.descripcion }}</PcBoton>
       <PcBoton v-if="accionPrincipal" tipo="submit" form="form-sacramento" :icono="accionPrincipal.icono" :cargando="cargando">{{ accionPrincipal.descripcion }}</PcBoton>

@@ -9,7 +9,7 @@
   <template v-else>
     <PcPageHeader :titulo="v.titulo" :descripcion="`Del ${dmy(v.fecha_salida)} al ${dmy(v.fecha_regreso)}${v.grupo ? ` · ${v.grupo}` : ''}`">
       <PcEstadoBadge :texto="v.estado_descripcion" :tono="v.estado_tono" />
-      <PcAccionesWorkflow :acciones="v.acciones.filter((x) => !['CONFIGURAR_PAGOS', 'CONFIGURAR_PREPARACION', 'CONFIGURAR_APOYOS'].includes(x.transaccion))" @accion="accionViaje" />
+      <PcAccionesWorkflow :acciones="v.acciones.filter((x) => !['CONFIGURAR_PAGOS', 'CONFIGURAR_PREPARACION', 'CONFIGURAR_APOYOS'].includes(x.transaccion))" @accion="accionViaje" :eliminar="{ clave: 'VIAJES', id: v.id, nombre: v.titulo }" @eliminado="$router.push('/peregrinaciones')" />
     </PcPageHeader>
     <RouterLink to="/peregrinaciones" class="mb-4 inline-flex min-h-11 items-center gap-1 text-sm text-acento"><PcIcono nombre="arrow_back" :tamano="18" />Todos los viajes</RouterLink>
     <p v-if="v.solo_consulta" class="mb-4 rounded-xl p-3 text-sm" :class="v.suspension ? 'bg-alerta/10 text-alerta' : 'bg-hover text-suave'">{{ v.motivo_consulta }}.</p>
@@ -108,7 +108,7 @@
           <div class="min-w-0 flex-1"><p class="font-semibold">{{ e.nombre }}</p>
             <p class="text-suave">{{ FUNCIONES[e.funcion] }}{{ e.delegacion ? ` · ${e.delegacion}` : '' }}</p>
             <p class="text-suave"><a :href="`mailto:${e.correo}`" class="break-all text-acento">{{ e.correo }}</a><template v-if="e.telefono"> · <a :href="`tel:${e.telefono}`" class="text-acento">{{ e.telefono }}</a></template></p></div>
-          <PcAccionesWorkflow :acciones="e.acciones" @accion="(a) => accionEquipo(e, a)" />
+          <PcAccionesWorkflow :acciones="e.acciones" @accion="(a) => accionEquipo(e, a)" :eliminar="{ clave: 'EQUIPO_VIAJE', id: e.id, nombre: e.nombre }" @eliminado="cargar" />
         </li>
       </ul>
     </div>
@@ -134,7 +134,7 @@
           <p class="text-xs text-suave">{{ i.canal === 'LINEA' ? 'Desde la página' : 'Inscrito por el equipo' }}{{ i.parroquia_origen ? ` · ${i.parroquia_origen}` : '' }}
             · código {{ i.codigo }}{{ i.estado === 'INSCRITA' && !i.tiene_cuenta ? ' · sin cuenta' : '' }}</p>
           <p v-if="i.motivo" class="mt-1 text-peligro">{{ i.motivo }}</p>
-          <div v-if="i.acciones.length" class="mt-3 flex justify-end"><PcAccionesWorkflow :acciones="i.acciones" @accion="(a) => accionInscripcion(i, a)" /></div>
+          <div v-if="i.acciones.length" class="mt-3 flex justify-end"><PcAccionesWorkflow :acciones="i.acciones" @accion="(a) => accionInscripcion(i, a)" :eliminar="{ clave: 'INSCRIPCIONES_VIAJE', id: i.id, nombre: i.nombre }" @eliminado="cargar" /></div>
         </li>
       </ul>
     </div>
