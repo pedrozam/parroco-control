@@ -58,7 +58,11 @@ const dibujarPdf = async (url) => {
   errorPdf.value = false;
   try {
     const pdfjs = await import('pdfjs-dist');
-    pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+    // El worker se empaqueta como .js: un .mjs suelto lo sirve nginx como application/octet-stream y el navegador lo rechaza.
+    if (!pdfjs.GlobalWorkerOptions.workerPort) {
+      const { default: PdfWorker } = await import('pdfjs-dist/build/pdf.worker.min.mjs?worker');
+      pdfjs.GlobalWorkerOptions.workerPort = new PdfWorker();
+    }
     const doc = await pdfjs.getDocument({ url }).promise;
     await nextTick();
     if (mio !== turno || !paginas.value) return;
