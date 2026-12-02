@@ -13,7 +13,7 @@
     <template #celebrante="{ fila }">{{ fila.celebrante ?? 'Se asigna en cada misa' }}</template>
     <template #vigencia="{ fila }">{{ dmy(fila.vigente_desde) }}{{ fila.vigente_hasta ? ` – ${dmy(fila.vigente_hasta)}` : ' en adelante' }}</template>
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
-    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" :eliminar="{ clave: 'HORARIOS_MISA', id: fila.id, nombre: `${fila.dia} ${fila.hora.slice(0, 5)}` }" @eliminado="cargar" /></template>
+    <template #acciones="{ fila }"><div class="flex flex-wrap justify-end gap-2"><PcAccionesWorkflow :acciones="fila.acciones" @accion="(a) => accion(fila, a)" /><PcEliminarSerie :id-horario="fila.id" :nombre="`${fila.dia} ${fila.hora.slice(0, 5)}`" @eliminado="cargar" /></div></template>
   </PcTable>
 
   <PcDialog v-model="dialogo" :titulo="form.id_horario ? 'Editar horario' : 'Nuevo horario'" ancho="amplio">

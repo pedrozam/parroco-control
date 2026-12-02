@@ -38,6 +38,7 @@
               <PcBoton v-if="m.estado === 'ACTIVO'" variante="secundario" icono="edit" @click="abrirMiembro(m)">Editar</PcBoton>
               <PcBoton variante="secundario" :icono="m.estado === 'ACTIVO' ? 'person_remove' : 'person_add'" @click="estadoMiembro(m)">{{ m.estado === 'ACTIVO' ? 'Retirar' : 'Reincorporar' }}</PcBoton>
             </template>
+            <PcEliminar clave="MIEMBROS_GRUPO" :id="m.id" :nombre="m.nombre" @eliminado="recargarDetalle" />
           </li>
         </ul>
         <p v-else class="text-sm text-suave">Todavía no tiene miembros.</p>

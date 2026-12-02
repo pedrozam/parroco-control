@@ -4,7 +4,7 @@
   <PcTable :columnas="columnas" :filas="filas" :cargando="cargando" icono-vacio="delete_history" texto-vacio="Todavía no se eliminó ningún registro">
     <template #registro="{ fila }">
       <span class="font-medium">{{ fila.etiqueta }}</span>
-      <span class="block text-xs text-suave">{{ fila.descripcion }}{{ fila.relacionados ? ` · con ${fila.relacionados} movimiento(s) de caja o banco` : '' }}</span>
+      <span class="block text-xs text-suave">{{ fila.descripcion }}{{ fila.relacionados ? ` · con ${fila.relacionados} registro(s) relacionado(s), también copiados` : '' }}</span>
     </template>
     <template #fecha="{ fila }">{{ new Date(fila.fecha).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' }) }}</template>
     <template #acciones="{ fila }">

@@ -146,6 +146,11 @@ Parte 2, hecha:
   en meses abiertos, con la caja sin arquear y sin conciliar; su movimiento automático se borra con él y el recibo de un
   cobro queda anulado. No se eliminan: configuración, cierres, conciliaciones, permisos ni el dinero de las
   peregrinaciones (se anulan). Qué se puede eliminar está en workflow.wf_eliminables.
+- Misas de un horario: se elimina una sola misa (su fecha queda omitida en misas.horario_omitidas y el horario no la
+  vuelve a programar) o toda la serie desde hoy (el horario y sus misas). Las misas con intenciones u otros registros se
+  conservan como misas sueltas; las anteriores a hoy quedan como historia.
+- Feligreses: «Dar de baja» (antes «Eliminar») oculta al feligrés y se puede dar de alta; «Eliminar» lo borra de verdad
+  (sólo el párroco). Los miembros de grupos también se eliminan, para poder borrar a un feligrés que estuvo en un grupo.
 - Catequesis: un grupo se reúne uno o varios días; sus responsables pueden ser usuarios o feligreses (también miembros de
   los grupos parroquiales), con WhatsApp si tienen celular, y el párroco o la secretaría imprimen la lista en PDF.
 

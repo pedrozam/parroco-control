@@ -44,6 +44,16 @@ rutas.post('/eliminar', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'workflow.p_eliminar_registro', req.body)));
 });
 
+// Misas de un horario: una sola fecha (POST /eliminar con MISAS) o toda la serie desde hoy.
+rutas.get('/eliminar-serie/:id', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT misas.f_serie_eliminable($1) AS r', [Number(req.params.id) || 0]));
+  res.json(f.r);
+});
+
+rutas.post('/eliminar-serie', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'misas.p_eliminar_serie', req.body)));
+});
+
 rutas.get('/eliminados', async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM parroquia.f_registros_eliminados()')) });
 });

@@ -177,7 +177,8 @@
   <template #pie>
     <PcBotonLimpiar class="sm:mr-auto" @click="limpiar" />
     <PcBoton variante="secundario" @click="cerrar">Cerrar</PcBoton>
-    <PcEliminar v-if="!esNueva && misa" clave="MISAS" :id="misa.id_misa" nombre="esta misa" @eliminado="cerrar" />
+    <PcEliminarSerie v-if="!esNueva && misa?.id_horario" :id-horario="misa.id_horario" :id-misa="misa.id_misa" :fecha-misa="misa.fecha" nombre="Misa de un horario" @eliminado="cerrar" />
+    <PcEliminar v-else-if="!esNueva && misa" clave="MISAS" :id="misa.id_misa" nombre="esta misa" @eliminado="cerrar" />
     <PcBoton v-for="a in secundarias" :key="a.transaccion" :variante="a.transaccion === 'CANCELAR_MISA' ? 'peligro' : 'secundario'" :icono="a.icono" :cargando="guardando" @click="ejecutarAccion(a)">{{ a.descripcion }}</PcBoton>
     <PcBoton v-if="accionPrincipal" tipo="submit" form="form-misa" :icono="accionPrincipal.icono" :cargando="guardando">{{ accionPrincipal.descripcion }}</PcBoton>
   </template>
