@@ -10,8 +10,22 @@
         <h1 class="min-w-0 flex-1 font-titulo text-3xl font-semibold">Su compra</h1>
         <PcEstadoBadge :texto="k.estado_descripcion" :tono="k.estado_tono" />
       </div>
-      <p class="mt-2">{{ k.nombre }} · {{ k.oferta }} ({{ k.tipo === 'RIFA' ? 'sorteo' : 'fecha' }}: {{ dmy(k.fecha_evento) }})</p>
-      <p class="text-suave">{{ k.tipo === 'RIFA' ? `Números: ${k.numeros.join(', ')}` : `${k.cantidad} entrada(s)` }} · Total {{ bs(k.monto) }}</p>
+      <p class="mt-2">{{ k.nombre }}</p>
+      <ul class="mt-3 divide-y divide-borde rounded-2xl border border-borde bg-superficie text-sm">
+        <li v-for="l in k.items" :key="l.id_compra" class="flex flex-wrap items-start gap-2 px-4 py-3">
+          <span class="min-w-0 flex-1"><b>{{ l.oferta }}</b>
+            <span class="block text-suave">{{ l.tipo === 'RIFA' ? `Números ${l.numeros.join(', ')} · sorteo el ${dmy(l.fecha_evento)}` : `${l.cantidad} unidad(es)` }}
+              <template v-if="l.tipo === 'COMIDA'"> · entrega el {{ dmy(l.fecha_evento) }} de {{ l.entrega_desde }} a {{ l.entrega_hasta }}</template>
+              <template v-else-if="l.tipo === 'ENTRADA'"> · {{ dmy(l.fecha_evento) }}</template></span>
+            <span v-if="l.entrega" class="mt-1 inline-block rounded-full px-2 text-xs" :class="ENTREGA[l.entrega].clase">{{ ENTREGA[l.entrega].texto }}</span></span>
+          <span class="tabular-nums">{{ bs(l.monto) }}</span>
+        </li>
+        <li class="flex justify-between px-4 py-3 font-semibold"><span>Total</span><span class="tabular-nums">{{ bs(k.monto) }}</span></li>
+      </ul>
+      <p v-if="k.modalidad" class="mt-3 rounded-xl bg-hover p-3 text-sm"><PcIcono :nombre="k.modalidad === 'DELIVERY' ? 'delivery_dining' : 'restaurant'" :tamano="16" class="text-acento" />
+        {{ k.modalidad === 'LLEVAR' ? `Para llevar: recójala a las ${k.hora}` : k.modalidad === 'DELIVERY'
+          ? `Delivery a las ${k.hora} en ${k.direccion} (${k.zona}). El costo estimado es ${bs(k.costo_delivery)} y se paga al recibir: no entra en este pago.` : 'Para servirse en el lugar' }}</p>
+      <p v-for="r in recojos" :key="r" class="mt-3 rounded-xl bg-info/10 p-3 text-sm"><PcIcono nombre="storefront" :tamano="16" /> Pase a recoger {{ r }}.</p>
 
       <section v-if="k.estado === 'RESERVADA' || (k.estado === 'ENVIADA')" class="mt-6 rounded-2xl border border-borde bg-superficie p-5">
         <template v-if="k.estado === 'RESERVADA'">
@@ -49,7 +63,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { abrirArchivo, api, subirArchivo } from '@/services/api';
 import { urlApi } from '@/services/base';
@@ -58,6 +72,13 @@ import { useToasts } from '@/stores/toasts';
 const route = useRoute();
 const toasts = useToasts();
 const k = ref(null);
+const ENTREGA = {
+  PENDIENTE: { texto: 'Por entregar', clase: 'bg-alerta/15 text-alerta' },
+  EN_PROCESO: { texto: 'En proceso de entrega', clase: 'bg-info/15 text-info' },
+  ENTREGADO: { texto: 'Entregado', clase: 'bg-exito/15 text-exito' },
+};
+// Lo que se recoge en la parroquia: tickets de talonario preimpreso o productos.
+const recojos = computed(() => [...new Set((k.value?.items ?? []).map((l) => l.lugar_recojo).filter(Boolean))]);
 const cargando = ref(true);
 const subiendo = ref(false);
 const entrada = ref(null);

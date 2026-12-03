@@ -284,11 +284,26 @@
           <p v-if="!p.templos.length && !p.direccion && !p.telefono && !p.correo" class="mt-4 text-suave">La parroquia todavía no publicó su dirección.</p>
           <div class="mt-6 grid gap-8 lg:grid-cols-[1fr_20rem]">
             <ul class="grid gap-3 sm:grid-cols-2">
-              <li v-for="t in p.templos" :key="t.id" class="flex flex-col rounded-2xl border border-borde bg-superficie p-5">
-                <p class="flex items-center gap-2 font-semibold"><PcIcono nombre="church" :tamano="20" class="text-acento" />{{ t.nombre }}</p>
-                <p v-if="t.direccion" class="mt-1 text-sm text-suave">{{ t.direccion }}</p>
-                <a v-if="t.mapa_url" :href="t.mapa_url" target="_blank" rel="noopener noreferrer" class="mt-auto inline-flex min-h-11 items-center gap-1 pt-2 text-sm font-semibold text-acento">
-                  <PcIcono nombre="map" :tamano="18" />Cómo llegar</a>
+              <li v-for="t in p.templos" :key="t.id" class="flex flex-col overflow-hidden rounded-2xl border border-borde bg-superficie">
+                <!-- Fotos del templo (las de Templos y capillas): la primera grande y las demás en miniatura; se amplían. -->
+                <template v-if="t.fotos?.length">
+                  <button type="button" class="group relative block aspect-[4/3] w-full overflow-hidden" :aria-label="`Ver las fotos de ${t.nombre}`" @click="verFotosTemplo(t, 0)">
+                    <img :src="urlFotoTemplo(t.fotos[0])" :alt="`Foto de ${t.nombre}`" loading="lazy" class="size-full object-cover transition duration-300 group-hover:scale-105" />
+                    <span v-if="t.fotos.length > 1" class="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium text-white"><PcIcono nombre="photo_library" :tamano="16" />{{ t.fotos.length }}</span>
+                  </button>
+                  <div v-if="t.fotos.length > 1" class="grid grid-cols-4 gap-1 p-1">
+                    <button v-for="(f, k) in t.fotos.slice(1, 5)" :key="f" type="button" class="relative aspect-square overflow-hidden rounded-md" :aria-label="`Foto ${k + 2} de ${t.nombre}`" @click="verFotosTemplo(t, k + 1)">
+                      <img :src="urlFotoTemplo(f)" alt="" loading="lazy" class="size-full object-cover transition hover:opacity-90" />
+                      <span v-if="k === 3 && t.fotos.length > 5" class="absolute inset-0 flex items-center justify-center bg-black/55 text-sm font-semibold text-white">+{{ t.fotos.length - 5 }}</span>
+                    </button>
+                  </div>
+                </template>
+                <div class="flex flex-1 flex-col p-5">
+                  <p class="flex items-center gap-2 font-semibold"><PcIcono nombre="church" :tamano="20" class="text-acento" />{{ t.nombre }}</p>
+                  <p v-if="t.direccion" class="mt-1 text-sm text-suave">{{ t.direccion }}</p>
+                  <a v-if="t.mapa_url" :href="t.mapa_url" target="_blank" rel="noopener noreferrer" class="mt-auto inline-flex min-h-11 items-center gap-1 pt-2 text-sm font-semibold text-acento">
+                    <PcIcono nombre="map" :tamano="18" />Cómo llegar</a>
+                </div>
               </li>
             </ul>
             <div class="space-y-5 text-sm">
@@ -397,6 +412,8 @@ const enviando = ref(false);
 
 // Fotos de la parroquia: la portada sale al azar en cada visita y las demás van en «Nuestra parroquia».
 const urlFoto = (id) => urlApi(`/publico/p/${encodeURIComponent(route.params.slug)}/fotos/${id}`);
+const urlFotoTemplo = (id) => urlApi(`/publico/p/${encodeURIComponent(route.params.slug)}/templos/fotos/${id}`);
+const verFotosTemplo = (t, i) => verFotos(t.fotos.map((id) => ({ src: urlFotoTemplo(id), descripcion: t.nombre })), i);
 const urlFotoAviso = (id) => urlApi(`/publico/p/${encodeURIComponent(route.params.slug)}/avisos/${id}/foto`);
 const urlQr = (id) => urlApi(`/publico/p/${encodeURIComponent(route.params.slug)}/qr/${id}`);
 const copiarCuenta = async (numero) => {

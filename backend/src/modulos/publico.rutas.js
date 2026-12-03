@@ -132,6 +132,14 @@ rutas.get('/p/:slug/fotos/:id', async (req, res) => {
   res.send(await leerArchivo(['web', 'fotos', f.id_parroquia], f.archivo));
 });
 
+// Foto de un templo o capilla (la que se cargó en Templos y capillas), para «Dónde estamos».
+rutas.get('/p/:slug/templos/fotos/:id', async (req, res) => {
+  const { rows: [f] } = await pool.query('SELECT * FROM web.f_foto_templo($1, $2)', [slug(req.params.slug), Number(req.params.id) || 0]);
+  if (!f) throw new ErrorApi(404, 'No encontramos la foto');
+  res.set({ 'Content-Type': f.tipo, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+  res.send(await leerArchivo(['bienes', f.id_parroquia, 'fotos'], f.archivo));
+});
+
 // QR de la cuenta en que se pagan las ofrendas de las intenciones.
 rutas.get('/p/:slug/qr-ofrenda', async (req, res) => {
   const { rows: [f] } = await pool.query('SELECT * FROM web.f_qr_ofrenda($1)', [slug(req.params.slug)]);
@@ -266,8 +274,11 @@ rutas.get('/p/:slug/campanas/:id/qr/:cuenta', async (req, res) => {
 rutas.post('/p/:slug/campanas/reservar', limiteReserva, async (req, res) => {
   if (req.body?.sitio_web) return res.json({ mensaje: 'Reservado' });
   const { r, tickets } = await conClave(async (c) => {
-    const [{ r: x }] = (await c.query('SELECT campanas.f_reservar($1, $2, $3) AS r', [slug(req.params.slug), req.body ?? {}, req.ip ?? null])).rows;
-    const t = x.correcto && x.aviso.estado === 'CONFIRMADA' ? (await c.query('SELECT campanas.f_tickets_compra($1) AS t', [x.aviso.codigo])).rows[0].t : null;
+    // Un carrito (items) o, como antes, una sola compra: todo se reserva como un pedido.
+    const { items, ...datos } = req.body ?? {};
+    const pedido = { ...datos, items: Array.isArray(items) ? items : [{ id_oferta: datos.id_oferta, cantidad: datos.cantidad, numeros: datos.numeros }] };
+    const [{ r: x }] = (await c.query('SELECT campanas.f_reservar_pedido($1, $2, $3) AS r', [slug(req.params.slug), pedido, req.ip ?? null])).rows;
+    const t = x.correcto && x.aviso.estado === 'CONFIRMADA' ? (await c.query('SELECT campanas.f_tickets_pedido($1) AS t', [x.aviso.codigo])).rows[0].t : null;
     return { r: x, tickets: t };
   });
   if (!r.correcto) throw new ErrorApi(400, r.mensaje);
@@ -277,7 +288,7 @@ rutas.post('/p/:slug/campanas/reservar', limiteReserva, async (req, res) => {
 });
 
 rutas.get('/compras/:codigo', async (req, res) => {
-  const datos = await conClave(async (c) => (await c.query('SELECT campanas.f_compra_publica($1) AS d', [codigo(req.params.codigo)])).rows[0].d);
+  const datos = await conClave(async (c) => (await c.query('SELECT campanas.f_pedido_publico($1) AS d', [codigo(req.params.codigo)])).rows[0].d);
   if (!datos) throw new ErrorApi(404, 'No encontramos la compra');
   res.set('Cache-Control', 'no-store');
   res.json(datos);
@@ -287,7 +298,7 @@ rutas.post('/compras/:codigo/comprobante', limiteArchivo, express.raw({ type: ()
   const a = await guardarArchivo(req.body, ['pdf', 'jpg', 'png'], ['campanas', 'comprobantes']);
   let r;
   try {
-    r = await conClave(async (c) => (await c.query('SELECT campanas.f_asociar_comprobante($1, $2, $3) AS r', [codigo(req.params.codigo), a.nombre, a.tipo])).rows[0].r);
+    r = await conClave(async (c) => (await c.query('SELECT campanas.f_asociar_comprobante_pedido($1, $2, $3) AS r', [codigo(req.params.codigo), a.nombre, a.tipo])).rows[0].r);
   } catch (e) {
     await borrarArchivo(a.ruta);
     throw e;
@@ -298,7 +309,7 @@ rutas.post('/compras/:codigo/comprobante', limiteArchivo, express.raw({ type: ()
 });
 
 rutas.get('/compras/:codigo/tickets', async (req, res) => {
-  const t = await conClave(async (c) => (await c.query('SELECT campanas.f_tickets_compra($1) AS t', [codigo(req.params.codigo)])).rows[0].t);
+  const t = await conClave(async (c) => (await c.query('SELECT campanas.f_tickets_pedido($1) AS t', [codigo(req.params.codigo)])).rows[0].t);
   if (!t) throw new ErrorApi(404, 'La compra todavía no está confirmada');
   enviarArchivo(res, Buffer.from(await ticketsPdf(t)), 'application/pdf', 'tickets.pdf');
 });

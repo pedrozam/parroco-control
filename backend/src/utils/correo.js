@@ -366,7 +366,8 @@ export const avisarSolicitudSacramento = (a) =>
   );
 
 // ---------------------------------------------------------------- campañas: entradas y rifas
-const numeros = (a) => (a.tipo === 'RIFA' ? `Números: ${a.numeros.join(', ')}` : `${a.numeros.length} entrada(s)`);
+// Un pedido trae su propio detalle (varias líneas, entrega, dónde recoger); una compra suelta, sus números.
+const numeros = (a) => a.detalle ?? (a.tipo === 'RIFA' ? `Números: ${a.numeros.join(', ')}` : `${a.numeros.length} entrada(s)`);
 const enlaceCompra = (a) => a.enlace ?? `/p/${a.slug}/compra/${a.codigo}`;
 // Las compras de un viaje van en su moneda; las de una campaña, en bolivianos.
 const totalCompra = (a) => (a.moneda ? `${a.moneda} ${Number(a.monto ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : bs(a.monto));

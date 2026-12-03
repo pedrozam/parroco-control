@@ -2,7 +2,7 @@
   <div>
     <div class="mb-2 flex flex-wrap items-center gap-2">
       <select v-if="paginas > 1" v-model.number="pagina" class="min-h-11 rounded-xl border border-borde bg-elevada px-3 text-sm" aria-label="Números">
-        <option v-for="i in paginas" :key="i" :value="i - 1">{{ (i - 1) * TAMANO + 1 }} al {{ Math.min(i * TAMANO, cupo) }}</option>
+        <option v-for="i in paginas" :key="i" :value="i - 1">{{ desde + (i - 1) * TAMANO }} al {{ desde + Math.min(i * TAMANO, cupo) - 1 }}</option>
       </select>
       <span class="text-sm text-suave">Elegidos: {{ modelo.length ? modelo.join(', ') : 'ninguno' }} <template v-if="max">(hasta {{ max }})</template></span>
     </div>
@@ -16,17 +16,17 @@
 </template>
 
 <script setup>
-// Grilla para elegir números libres de una rifa, de a cien por página.
+// Grilla para elegir números libres de una rifa, de a cien por página. Con talonario preimpreso los números empiezan en «desde».
 import { computed, ref } from 'vue';
 
 const TAMANO = 100;
 const modelo = defineModel({ type: Array, default: () => [] });
-const props = defineProps({ cupo: { type: Number, required: true }, ocupados: { type: Array, default: () => [] }, max: { type: Number, default: null } });
+const props = defineProps({ cupo: { type: Number, required: true }, desde: { type: Number, default: 1 }, ocupados: { type: Array, default: () => [] }, max: { type: Number, default: null } });
 
 const pagina = ref(0);
 const tomados = computed(() => new Set(props.ocupados));
 const paginas = computed(() => Math.ceil(props.cupo / TAMANO));
-const visibles = computed(() => Array.from({ length: Math.min(TAMANO, props.cupo - pagina.value * TAMANO) }, (_, i) => pagina.value * TAMANO + i + 1));
+const visibles = computed(() => Array.from({ length: Math.min(TAMANO, props.cupo - pagina.value * TAMANO) }, (_, i) => props.desde + pagina.value * TAMANO + i));
 const ocupado = (n) => tomados.value.has(n) && !modelo.value.includes(n);
 const alternar = (n) => {
   if (modelo.value.includes(n)) modelo.value = modelo.value.filter((x) => x !== n);

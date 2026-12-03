@@ -5,7 +5,9 @@ import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
 import { enviarArchivo, leerArchivo } from '../utils/archivos.js';
 import { avisarGanador, avisarRechazoCompra, enviarTickets } from '../utils/correo.js';
+import { comprobantePdf, opcionesRecibo } from '../utils/comprobantePdf.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
+import { datosImpresion } from '../utils/impresion.js';
 import { ticketsPdf } from '../utils/ticketsPdf.js';
 
 export const rutas = Router();
@@ -51,6 +53,38 @@ rutas.post('/tickets/usar', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'campanas.p_usar_ticket', req.body)));
 });
 
+// Entrega de comida y productos: escaneado un ticket, el pedido entero pasa a «en proceso» o a «entregado».
+rutas.post('/tickets/entregar', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'campanas.p_entregar_pedido', req.body)));
+});
+
+// El aviso de un pedido y, si quedó confirmado, sus tickets para el correo.
+const avisoPedido = async (c, idPedido) => {
+  const [{ d }] = await filas(c, 'SELECT campanas.f_aviso_pedido_ve($1) AS d', [idPedido]);
+  const [{ t }] = d?.estado === 'CONFIRMADA' ? await filas(c, 'SELECT campanas.f_tickets_pedido($1) AS t', [d.codigo]) : [{ t: null }];
+  return { aviso: d, tickets: t };
+};
+
+// Venta en la parroquia de un pedido de una o varias líneas (el carrito): un solo comprador, un solo pago y un recibo.
+rutas.post('/pedidos', async (req, res) => {
+  const { r, aviso, tickets } = await enContexto(req.ctx, async (c) => {
+    const resultado = await gestionar(c, 'campanas.p_vender_pedido', req.body);
+    return { r: resultado, ...(await avisoPedido(c, resultado.id)) };
+  });
+  avisarCompra(aviso, tickets).catch(registrar);
+  res.json(r);
+});
+
+// Confirmar, rechazar o anular un pedido entero.
+rutas.post('/pedidos/accion', async (req, res) => {
+  const { r, aviso, tickets } = await enContexto(req.ctx, async (c) => {
+    const resultado = await gestionar(c, 'campanas.p_gestion_pedido', req.body);
+    return { r: resultado, ...(await avisoPedido(c, resultado.id)) };
+  });
+  if (req.body?.transaccion !== 'ANULAR_COMPRA') avisarCompra(aviso, tickets).catch(registrar);
+  res.json(r);
+});
+
 rutas.get('/:id', async (req, res) => {
   const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT campanas.f_campana($1) AS datos', [id(req.params.id)]));
   if (!f.datos) throw new ErrorApi(404, 'No encontramos la campaña');
@@ -89,13 +123,33 @@ rutas.get('/compras/:id/comprobante', async (req, res) => {
   enviarArchivo(res, await leerArchivo(['campanas', 'comprobantes'], f.archivo), f.tipo, `comprobante-${id(req.params.id)}.${f.archivo.split('.').pop()}`);
 });
 
-// Tickets de una compra confirmada (para reimprimir una venta en la parroquia).
+// Recibo de una venta (confirmada o anulada): el de su pedido entero, en el tamaño que elija quien imprime.
+rutas.get('/compras/:id/recibo', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT campanas.f_recibo_compra($1) AS d', [id(req.params.id)]));
+  if (!f.d) throw new ErrorApi(404, 'No encontramos esa venta o todavía no está confirmada');
+  const bytes = await comprobantePdf(f.d, { ...opcionesRecibo(req.query), impresion: await datosImpresion(f.d.id_parroquia) });
+  enviarArchivo(res, Buffer.from(bytes), 'application/pdf', `recibo-venta-${id(req.params.id)}.pdf`);
+});
+
+// Recibo y tickets de un pedido, por su número (al terminar una venta en la parroquia).
+rutas.get('/pedidos/:id/recibo', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT campanas.f_recibo_pedido($1) AS d', [id(req.params.id)]));
+  if (!f.d) throw new ErrorApi(404, 'No encontramos esa venta o todavía no está confirmada');
+  const bytes = await comprobantePdf(f.d, { ...opcionesRecibo(req.query), impresion: await datosImpresion(f.d.id_parroquia) });
+  enviarArchivo(res, Buffer.from(bytes), 'application/pdf', `recibo-pedido-${id(req.params.id)}.pdf`);
+});
+rutas.get('/pedidos/:id/tickets', async (req, res) => {
+  const { tickets } = await enContexto(req.ctx, (c) => avisoPedido(c, id(req.params.id)));
+  if (!tickets) throw new ErrorApi(404, 'El pedido no está confirmado');
+  enviarArchivo(res, Buffer.from(await ticketsPdf(tickets)), 'application/pdf', `tickets-pedido-${id(req.params.id)}.pdf`);
+});
+
+// Tickets del pedido de una compra confirmada (para reimprimir una venta en la parroquia).
 rutas.get('/compras/:id/tickets', async (req, res) => {
   const t = await enContexto(req.ctx, async (c) => {
-    const [{ d }] = await filas(c, 'SELECT campanas.f_aviso_compra_ve($1) AS d', [id(req.params.id)]);
-    const [{ v }] = await filas(c, 'SELECT campanas.f_ve((SELECT o.id_campana FROM campanas.compras k JOIN campanas.ofertas o ON o.id_oferta = k.id_oferta WHERE k.id_compra = $1)) AS v', [id(req.params.id)]);
-    if (!d || !v) return null;
-    return (await filas(c, 'SELECT campanas.f_tickets_compra($1) AS t', [d.codigo]))[0].t;
+    // Las funciones comprueban que quien pide vea la campaña; la API no lee las tablas de campañas directamente.
+    const [{ p }] = await filas(c, 'SELECT campanas.f_pedido_de_compra($1) AS p', [id(req.params.id)]);
+    return p ? (await avisoPedido(c, p)).tickets : null;
   });
   if (!t) throw new ErrorApi(404, 'La compra no está confirmada');
   enviarArchivo(res, Buffer.from(await ticketsPdf(t)), 'application/pdf', `tickets-${id(req.params.id)}.pdf`);

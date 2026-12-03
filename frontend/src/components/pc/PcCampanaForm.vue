@@ -22,6 +22,16 @@
         <PcSelect v-model="form.cuentas_pago" etiqueta="Cuentas para pagar por QR" :opciones="cuentas" multiple :buscable="false" ayuda="Cuentas de banco de Contabilidad con QR; hasta 5" />
         <PcInput v-model="form.horas_reserva" etiqueta="Plazo para subir el comprobante (horas)" modo-entrada="numeric" patron="^[0-9]{1,3}$" mensaje-patron="De 1 a 168" ayuda="Pasado el plazo, los tickets reservados se liberan" requerido />
       </fieldset>
+      <fieldset class="space-y-3 rounded-2xl border border-borde p-4">
+        <legend class="px-1 text-sm font-semibold">Zonas de delivery</legend>
+        <p class="text-xs text-suave">Para la comida con delivery. El costo es estimado: se avisa al comprador y se paga al recibir; no entra en el pago del pedido.</p>
+        <div v-for="(z, i) in form.zonas" :key="i" class="grid grid-cols-[1fr_8rem_auto] items-start gap-2">
+          <PcInput v-model="z.nombre" :etiqueta="`Zona ${i + 1}`" requerido />
+          <PcInput v-model="z.costo" etiqueta="Costo (Bs)" modo-entrada="decimal" patron="^[0-9]{1,5}([.][0-9]{1,2})?$" mensaje-patron="Un monto válido" requerido />
+          <button type="button" class="mt-7 flex size-11 items-center justify-center rounded-xl text-suave hover:bg-hover hover:text-peligro" :aria-label="`Quitar la zona ${i + 1}`" @click="form.zonas.splice(i, 1)"><PcIcono nombre="delete" /></button>
+        </div>
+        <PcBoton v-if="form.zonas.length < 30" variante="secundario" icono="add_location_alt" @click="form.zonas.push({ nombre: '', costo: '' })">Agregar zona</PcBoton>
+      </fieldset>
       <label class="flex min-h-11 items-center gap-3 text-sm"><input v-model="form.publica" type="checkbox" class="size-5 accent-acento" />
         Publicar en la página de la parroquia, con la meta, lo recaudado y el uso de los fondos</label>
       <p v-if="!campana" class="text-xs text-suave">Se crea un centro de costo con el nombre de la campaña en Contabilidad: los ingresos y gastos que se registren con ese centro son los de la campaña.</p>
@@ -53,7 +63,7 @@ const sumar = (n) => { const d = new Date(`${hoy()}T12:00:00`); d.setDate(d.getD
 const minimoDesde = computed(() => { const m = sumar(-365); const actual = props.campana?.desde ? String(props.campana.desde).slice(0, 10) : null; return actual && actual < m ? actual : m; });
 const cuentas = computed(() => (props.parametros.cuentas ?? []).map((c) => ({ ...c, descripcion: c.tiene_qr ? c.descripcion : `${c.descripcion} · sin QR`, inactivo: !c.tiene_qr })));
 
-const vacio = () => ({ titulo: '', tipo: null, meta: '', descripcion: '', desde: hoy(), hasta: '', responsables: [], id_grupo: null, cuentas_pago: [], horas_reserva: '24', publica: false });
+const vacio = () => ({ titulo: '', tipo: null, meta: '', descripcion: '', desde: hoy(), hasta: '', responsables: [], id_grupo: null, cuentas_pago: [], horas_reserva: '24', publica: false, zonas: [] });
 const limpiar = () => Object.assign(form, vacio());
 watch(abierto, (v) => {
   if (!v) return;
@@ -61,6 +71,7 @@ watch(abierto, (v) => {
   Object.assign(form, vacio(), c ? {
     titulo: c.titulo, tipo: c.tipo, meta: c.meta ? String(Number(c.meta)) : '', descripcion: c.descripcion ?? '', desde: String(c.desde).slice(0, 10), hasta: c.hasta ? String(c.hasta).slice(0, 10) : '',
     responsables: c.responsables.map((r) => r.id), id_grupo: c.id_grupo, cuentas_pago: c.cuentas_pago.map((x) => x.id), horas_reserva: String(c.horas_reserva), publica: c.publica,
+    zonas: (c.zonas ?? []).map((z) => ({ nombre: z.nombre, costo: String(Number(z.costo)) })),
   } : {});
 });
 

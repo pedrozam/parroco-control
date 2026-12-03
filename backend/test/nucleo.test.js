@@ -2098,7 +2098,7 @@ describe('campañas', () => {
     const r = await reservar(base);
     assert.equal(r.correcto, true, r.mensaje);
     assert.deepEqual(r.aviso.numeros, [1, 2]);
-    await falla(() => reservar({ ...base, cantidad: '2' }), /Quedan 1 entradas/);
+    await falla(() => reservar({ ...base, cantidad: '2' }), /Quedan 1 de Cena/);
     const env = (await q('SELECT campanas.f_asociar_comprobante($1, $2, $3) r', [r.aviso.codigo, 'pago.png', 'image/png']))[0].r;
     assert.equal(env.aviso.estado, 'ENVIADA');
 
@@ -2130,6 +2130,113 @@ describe('campañas', () => {
     assert.match((await llamar('campanas.p_usar_ticket', { codigo })).notificacion, /ya se usó/);
   });
 
+  it('talonario preimpreso: sólo se venden sus números, cada venta dice quién la hizo y tiene su recibo', async () => {
+    const k = (await campana({ tipo: await id('TIPO_CAMPANA', 'OBRA'), publica: true, cuentas_pago: [cuenta], responsables: [vendedor] })).datoadicional;
+    assert.match((await oferta({ id_campana: k, tipo: 'ENTRADA', talonario: 'PREIMPRESO', numero_desde: '', cupo: '5', lugar_recojo: 'en la secretaría' })).notificacion, /primer número del talonario/);
+    const o = await oferta({ id_campana: k, tipo: 'ENTRADA', talonario: 'PREIMPRESO', numero_desde: '1001', cupo: '5', precio: '25', en_linea: false, lugar_recojo: 'en la secretaría' });
+    assert.equal(o.correcto, true, o.notificacion);
+    const vender = (d) => llamar('campanas.p_gestion_compra', { transaccion: 'VENDER_LOCAL', id_oferta: o.datoadicional, nombre: 'Ana Flores', medio: 'EFECTIVO', ...d });
+    await comoApp(vendedor, p);
+    assert.match((await vender({ cantidad: '1' })).notificacion, /números de los tickets vendidos/);
+    await falla(() => vender({ numeros: [1, 2] }), /talonario van del 1001 al 1005/);
+    const v = await vender({ numeros: [1003, 1001] });
+    assert.equal(v.correcto, true, v.notificacion);
+    await falla(() => vender({ numeros: [1003] }), /Ya se vendieron estos tickets: 1003/);
+    await comoApp(parroco, p);
+    const w = await vender({ numeros: [1005], nombre: 'Luis Choque' });
+    assert.equal(w.correcto, true, w.notificacion);
+
+    const d = await detalle(k);
+    assert.deepEqual([d.ofertas[0].talonario, d.ofertas[0].numero_desde, d.ofertas[0].ocupados], ['PREIMPRESO', 1001, [1001, 1003, 1005]]);
+    const mia = d.compras.find((x) => x.id === w.datoadicional);
+    const deOtro = d.compras.find((x) => x.id === v.datoadicional);
+    assert.deepEqual([mia.mia, deOtro.mia, deOtro.vendedor.length > 0, deOtro.numeros, Number(deOtro.monto)], [true, false, true, [1001, 1003], 50]);
+    // El rango no se puede achicar dejando afuera lo vendido.
+    assert.match((await oferta({ transaccion: 'EDITAR_OFERTA', id: o.datoadicional, tipo: 'ENTRADA', talonario: 'PREIMPRESO', numero_desde: '1002', cupo: '4', precio: '25', en_linea: false, lugar_recojo: 'en la secretaría' })).notificacion,
+      /fuera del 1002 al 1005/);
+
+    const recibo = (await q('SELECT campanas.f_recibo_compra($1) d', [v.datoadicional]))[0].d;
+    assert.deepEqual([recibo.presentado_a, Number(recibo.monto), recibo.estado], ['Ana Flores', 50, 'CONFIRMADA']);
+    assert.match(recibo.numero, /^N° /, 'el número del recibo es el del ingreso en Contabilidad');
+    assert.match(recibo.detalle, /Cena: 1001, 1003 \(2 × Bs 25,00\)/);
+    await comoApp(otro, p);
+    assert.equal((await q('SELECT campanas.f_recibo_compra($1) d', [v.datoadicional]))[0].d, null, 'quien no ve la campaña no ve el recibo');
+  });
+
+  it('comida y productos: pedidos de varias líneas, en la parroquia y en línea, con su entrega', async () => {
+    const k = (await campana({ tipo: await id('TIPO_CAMPANA', 'KERMESSE'), publica: true, cuentas_pago: [cuenta], responsables: [vendedor] })).datoadicional;
+    const plato = await id('CATEGORIA_VENTA', 'PLATO');
+    const comida = (d) => oferta({ id_campana: k, tipo: 'COMIDA', nombre: 'Costillas', precio: '45', cupo: '50', id_categoria: plato, entrega_desde: '12:00', entrega_hasta: '15:00', ...d });
+    assert.match((await comida({ id_categoria: '' })).notificacion, /categoría/);
+    assert.match((await comida({ entrega_desde: '15:00', entrega_hasta: '12:00' })).notificacion, /terminar después/);
+    assert.match((await comida({ delivery: true })).notificacion, /configure antes las zonas/);
+    assert.equal((await campana({ transaccion: 'EDITAR_CAMPANA', id: k, tipo: await id('TIPO_CAMPANA', 'KERMESSE'), publica: true, cuentas_pago: [cuenta], responsables: [vendedor],
+      zonas: [{ nombre: 'Centro', costo: '10' }, { nombre: 'Zona Sur', costo: '20' }] })).correcto, true);
+    const costillas = (await comida({ para_llevar: true, delivery: true })).datoadicional;
+    const postre = (await comida({ nombre: 'Gelatina', precio: '5', id_categoria: await id('CATEGORIA_VENTA', 'POSTRE'), entrega_desde: '13:00', entrega_hasta: '16:00', para_llevar: true })).datoadicional;
+    assert.match((await oferta({ id_campana: k, tipo: 'PRODUCTO', nombre: 'Rosario', precio: '30', cupo: '20', id_categoria: await id('CATEGORIA_VENTA', 'ARTICULO_RELIGIOSO') })).notificacion, /dónde se recoge/);
+    const rosario = (await oferta({ id_campana: k, tipo: 'PRODUCTO', nombre: 'Rosario', precio: '30', cupo: '20', id_categoria: await id('CATEGORIA_VENTA', 'ARTICULO_RELIGIOSO'), lugar_recojo: 'en la secretaría parroquial' })).datoadicional;
+    assert.match((await oferta({ id_campana: k, tipo: 'RIFA', nombre: 'Rifa', precio: '10', numero_desde: '501', cupo: '100', talonario: 'PREIMPRESO', premios: ['Una canasta'] })).notificacion, /de dónde recogen los tickets/);
+    const rifa = (await oferta({ id_campana: k, tipo: 'RIFA', nombre: 'Rifa', precio: '10', numero_desde: '501', cupo: '100', talonario: 'PREIMPRESO', premios: ['Una canasta'], lugar_recojo: 'en las misas comunitarias' })).datoadicional;
+    assert.ok(costillas && postre && rosario && rifa);
+
+    // En la parroquia: un solo pedido, un solo comprador y un solo recibo.
+    await comoApp(vendedor, p);
+    const vender = (d) => llamar('campanas.p_vender_pedido', { nombre: 'Rosa Quispe', medio: 'EFECTIVO', ...d });
+    const items = [{ id_oferta: costillas, cantidad: '2' }, { id_oferta: postre, cantidad: '2' }, { id_oferta: rosario, cantidad: '1' }, { id_oferta: rifa, numeros: [503] }];
+    assert.match((await vender({ items })).notificacion, /en el lugar, para llevar o con delivery/);
+    assert.match((await vender({ items, modalidad: 'DELIVERY', hora: '13:30', id_zona: '', direccion: 'Calle 1' })).notificacion, /no tiene delivery/);
+    assert.match((await vender({ items, modalidad: 'LLEVAR', hora: '12:30' })).notificacion, /entre las 13:00 y las 15:00/);
+    const ped = await vender({ items, modalidad: 'LLEVAR', hora: '13:30', entregado: true });
+    assert.equal(ped.correcto, true, ped.notificacion);
+    const d = await detalle(k);
+    const lineas = d.compras.filter((x) => x.id_pedido === ped.datoadicional);
+    assert.equal(lineas.length, 4);
+    assert.deepEqual(Object.fromEntries(lineas.map((x) => [x.oferta, x.entrega])), { Costillas: 'PENDIENTE', Gelatina: 'PENDIENTE', Rosario: 'ENTREGADO', Rifa: null });
+    assert.deepEqual([lineas[0].pedido.modalidad, lineas[0].pedido.hora], ['LLEVAR', '13:30']);
+    const recibo = (await q('SELECT campanas.f_recibo_compra($1) d', [lineas[0].id]))[0].d;
+    assert.deepEqual([Number(recibo.monto), recibo.lineas.length], [45 * 2 + 5 * 2 + 30 + 10, 4]);
+
+    // Entrega: escaneado un ticket de comida, el pedido entero pasa a «en proceso» y después a «entregado».
+    await comoDueno();
+    const [{ codigo: tk }] = await q(`SELECT t.codigo FROM campanas.tickets t JOIN campanas.compras x ON x.id_compra = t.id_compra WHERE x.id_pedido = $1 AND t.id_oferta = $2 LIMIT 1`, [ped.datoadicional, postre]);
+    await comoApp(vendedor, p);
+    const control = (await q('SELECT campanas.f_ticket($1) d', [tk]))[0].d;
+    assert.deepEqual([control.entrega, control.pedido.items.length], ['PENDIENTE', 4]);
+    const entregar = (etapa) => llamar('campanas.p_entregar_pedido', { codigo: tk, etapa });
+    assert.match((await entregar('EN_PROCESO')).notificacion, /en proceso de entrega: 4 ticket/);
+    assert.match((await entregar('ENTREGADO')).notificacion, /entregado: 4 ticket/);
+    assert.match((await entregar('ENTREGADO')).notificacion, /ya se entregó/);
+    await comoApp(otro, p);
+    assert.equal((await entregar('ENTREGADO')).correcto, false, 'quien no es responsable no entrega');
+
+    // En línea: el carrito se reserva como un pedido, con un comprobante y una confirmación para todo.
+    const comprador = { nombre: 'Luis Choque', telefono: '71234567', correo: 'luis@correo.bo', id_cuenta: cuenta };
+    const carrito = (d) => (async () => { await anonimo(); return (await q('SELECT campanas.f_reservar_pedido($1, $2, null) r', [slug, d]))[0].r; })();
+    const enLinea = [{ id_oferta: costillas, cantidad: '1' }, { id_oferta: rifa, numeros: [510, 511] }];
+    assert.match((await carrito({ ...comprador, items: enLinea, modalidad: 'DELIVERY', hora: '13:00', id_zona: d.zonas[1].id, direccion: '' })).mensaje, /dirección/);
+    const r = await carrito({ ...comprador, items: enLinea, modalidad: 'DELIVERY', hora: '13:00', id_zona: d.zonas[1].id, direccion: 'Av. Arce 100' });
+    assert.equal(r.correcto, true, r.mensaje);
+    assert.deepEqual([r.aviso.estado, Number(r.aviso.monto)], ['RESERVADA', 45 + 20]);
+    assert.match(r.aviso.detalle, /zona Zona Sur: costo estimado Bs 20,00, se paga al recibir/);
+    assert.match(r.aviso.detalle, /Pase a recoger en las misas comunitarias/);
+    const pub = (await q('SELECT campanas.f_pedido_publico($1) d', [r.aviso.codigo]))[0].d;
+    assert.deepEqual([pub.items.length, pub.direccion, pub.zona], [2, 'Av. Arce 100', 'Zona Sur']);
+    const env = (await q('SELECT campanas.f_asociar_comprobante_pedido($1, $2, $3) r', [r.aviso.codigo, 'pago.png', 'image/png']))[0].r;
+    assert.equal(env.aviso.estado, 'ENVIADA');
+    await comoApp(vendedor, p);
+    const conf = await llamar('campanas.p_gestion_pedido', { transaccion: 'CONFIRMAR_COMPRA', id: r.aviso.id });
+    assert.equal(conf.correcto, true, conf.notificacion);
+    assert.equal((await q('SELECT campanas.f_aviso_pedido_ve($1) d', [r.aviso.id]))[0].d.estado, 'CONFIRMADA');
+    const tickets = (await q('SELECT campanas.f_tickets_pedido($1) t', [r.aviso.codigo]))[0].t;
+    assert.deepEqual(tickets.tickets.map((t) => [t.tipo, t.numero]), [['COMIDA', 3], ['RIFA', 510], ['RIFA', 511]]);
+    assert.equal((await llamar('campanas.p_gestion_pedido', { transaccion: 'ANULAR_COMPRA', id: r.aviso.id, motivo: 'Lo pidió el comprador' })).correcto, false, 'anular es de quien gestiona');
+    await comoApp(parroco, p);
+    const anular = await llamar('campanas.p_gestion_pedido', { transaccion: 'ANULAR_COMPRA', id: r.aviso.id, motivo: 'Lo pidió el comprador' });
+    assert.equal(anular.correcto, true, anular.notificacion);
+    assert.equal((await q('SELECT campanas.f_aviso_pedido_ve($1) d', [r.aviso.id]))[0].d.estado, 'ANULADA');
+  });
+
   it('vende rifas con números elegidos, libera las reservas vencidas y registra ganadores', async () => {
     const k = (await campana({ tipo: await id('TIPO_CAMPANA', 'RIFA'), publica: true, cuentas_pago: [cuenta], responsables: [vendedor] })).datoadicional;
     assert.match((await oferta({ id_campana: k, tipo: 'RIFA', nombre: 'Rifa pro templo', cupo: '100', precio: '10' })).notificacion, /de 1 a 20 premios/);
@@ -2151,6 +2258,13 @@ describe('campañas', () => {
     assert.equal((await llamar('campanas.p_gestion_compra', { transaccion: 'CONFIRMAR_COMPRA', id: r15.aviso.id })).correcto, true);
     const v = await llamar('campanas.p_gestion_compra', { transaccion: 'VENDER_LOCAL', id_oferta: o, nombre: 'Ana Flores', medio: 'EFECTIVO', numeros: [3, 4] });
     assert.equal(v.correcto, true, v.notificacion);
+    // Reimprimir los tickets: la API sólo usa funciones (no puede leer las tablas de campañas).
+    const aviso = (await q('SELECT campanas.f_aviso_compra_ve($1) d', [v.datoadicional]))[0].d;
+    assert.equal(aviso.estado, 'CONFIRMADA');
+    assert.deepEqual((await q('SELECT campanas.f_tickets_compra($1) t', [aviso.codigo]))[0].t.tickets.map((t) => t.numero), [3, 4]);
+    await q('SAVEPOINT sin_tablas');
+    await assert.rejects(q('SELECT 1 FROM campanas.compras LIMIT 1'), /permiso|permission/);
+    await q('ROLLBACK TO SAVEPOINT sin_tablas');
     await comoDueno();
     const [mov] = await q(`SELECT m.monto, k.nombre caja FROM contabilidad.movimientos m JOIN contabilidad.cuentas k ON k.id_cuenta = m.id_cuenta WHERE m.origen = 'TICKET' AND m.id_origen = $1`, [v.datoadicional]);
     assert.equal(Number(mov.monto), 20);
