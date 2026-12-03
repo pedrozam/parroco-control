@@ -67,6 +67,7 @@
   <PcDialog v-model="dialogoCurso" titulo="Editar curso">
     <form id="form-curso" class="space-y-4" @submit.prevent="guardarCurso">
       <PcInput v-model="formCurso.nombre" etiqueta="Nombre del curso" requerido />
+      <PcSelect v-model="formCurso.tipo" etiqueta="Prepara para" :opciones="sacramentos" :buscable="false" requerido />
       <div class="grid gap-4 sm:grid-cols-2">
         <PcFecha v-model="formCurso.fecha_inicio" etiqueta="Inicio" :minimo="fecha(parametros.inicio_minimo)" :maximo="fecha(parametros.inicio_maximo)" requerido />
         <PcFecha v-model="formCurso.fecha_fin" etiqueta="Cierre" :minimo="formCurso.fecha_inicio" :maximo="masDosAnios(formCurso.fecha_inicio)" requerido />
@@ -75,7 +76,7 @@
       <p class="text-sm text-suave">Las sesiones sin lista que queden fuera de las nuevas fechas se quitan y se agregan las que falten.</p>
     </form>
     <template #pie>
-      <PcBotonLimpiar class="sm:mr-auto" @click="abrirCurso" />
+      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(formCurso, { nombre: '', tipo: null, fecha_inicio: '', fecha_fin: '', porcentaje_minimo: '' })" />
       <PcBoton variante="secundario" @click="dialogoCurso = false">Cancelar</PcBoton>
       <PcBoton tipo="submit" form="form-curso" :cargando="guardando">Guardar</PcBoton>
     </template>
@@ -181,6 +182,8 @@ const { cargando: guardando, ejecutar: ejecutarGuardado } = useCarga();
 
 const curso = ref(null);
 const parametros = ref({});
+// Sacramentos para los que puede preparar el curso; se pueden cambiar al editarlo.
+const sacramentos = ref([]);
 const dialogoCurso = ref(false);
 const dialogoGrupo = ref(false);
 const dialogoSesion = ref(false);
@@ -243,7 +246,7 @@ const enviar = async (datos) => {
 
 const abrirCurso = () => {
   const c = curso.value;
-  Object.assign(formCurso, { nombre: c.nombre, fecha_inicio: fecha(c.fecha_inicio), fecha_fin: fecha(c.fecha_fin), porcentaje_minimo: String(c.porcentaje_minimo) });
+  Object.assign(formCurso, { nombre: c.nombre, tipo: c.tipo, fecha_inicio: fecha(c.fecha_inicio), fecha_fin: fecha(c.fecha_fin), porcentaje_minimo: String(c.porcentaje_minimo) });
   dialogoCurso.value = true;
 };
 
@@ -320,6 +323,7 @@ const evaluar = (fila, a) => ejecutarGuardado(async () => {
 
 onMounted(() => ejecutar(async () => {
   parametros.value = await api.get('/catequesis/parametros');
+  sacramentos.value = (await api.get('/catequesis/requisitos')).datos.map((r) => ({ id: r.id, nombre: r.nombre }));
   // Sólo quien gestiona la catequesis ve los miembros de los grupos; sin el módulo de grupos, la lista viene vacía.
   miembros.value = (await api.get('/catequesis/miembros-grupos').catch(() => ({ datos: [] }))).datos;
   await cargar();

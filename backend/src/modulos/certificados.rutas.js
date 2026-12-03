@@ -7,6 +7,7 @@ import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
 import { generarPdf, valoresDeEmision } from '../utils/certificadoPdf.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
+import { datosImpresion } from '../utils/impresion.js';
 
 export const rutas = Router();
 rutas.use(autenticar, requiereParroquia);
@@ -63,7 +64,7 @@ rutas.post('/plantilla/previa', async (req, res) => {
   if (!plantilla?.campos) throw new ErrorApi(400, 'La plantilla no es válida');
   const valores = Object.fromEntries((campos ?? []).map((c) => [c.clave, c.etiqueta]));
   const imagen = plantilla.imagen ? rutaImagen(req.ctx.idParroquia, plantilla.imagen) : null;
-  enviarPdf(res, await generarPdf(plantilla, valores, { rutaImagen: imagen }), 'vista-previa');
+  enviarPdf(res, await generarPdf(plantilla, valores, { rutaImagen: imagen, logo: (await datosImpresion(req.ctx.idParroquia)).logo }), 'vista-previa');
 });
 
 rutas.post('/imagen', express.raw({ type: ['image/png', 'image/jpeg'], limit: '3mb' }), async (req, res) => {
@@ -106,7 +107,7 @@ rutas.get('/:id/pdf', async (req, res) => {
   });
   if (certificado.estado === 'ANULADO') throw new ErrorApi(400, 'Un certificado anulado no se imprime');
   const imagen = plantilla.imagen ? rutaImagen(req.ctx.idParroquia, plantilla.imagen) : null;
-  const bytes = await generarPdf(plantilla, valoresDeEmision(certificado), { borrador: certificado.estado === 'BORRADOR', rutaImagen: imagen });
+  const bytes = await generarPdf(plantilla, valoresDeEmision(certificado), { borrador: certificado.estado === 'BORRADOR', rutaImagen: imagen, logo: (await datosImpresion(req.ctx.idParroquia)).logo });
   enviarPdf(res, bytes, `certificado-${certificado.id_certificado}`);
 });
 

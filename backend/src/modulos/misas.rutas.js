@@ -2,7 +2,10 @@ import { Router } from 'express';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
 import { avisarInvitacion } from '../utils/correo.js';
+import { enviarArchivo } from '../utils/archivos.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
+import { datosImpresion } from '../utils/impresion.js';
+import { intencionesPdf } from '../utils/intencionesPdf.js';
 
 export const rutas = Router();
 rutas.use(autenticar, requiereParroquia);
@@ -113,6 +116,16 @@ rutas.post('/intenciones', async (req, res) => {
 
 rutas.get('/', async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM misas.f_listar_misas($1, $2, $3)', [...rango(req), Number(req.query.clero) || null])) });
+});
+
+// Hoja de intenciones para el celebrante: datos de la misa e intenciones agrupadas por tipo.
+rutas.get('/:id/intenciones.pdf', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, `SELECT misas.f_detalle($1) || jsonb_build_object(
+      'tipo_nombre', (SELECT x.nombre FROM parametricas.par_clasificador x WHERE x.id_clasificador = (misas.f_detalle($1) ->> 'tipo_misa')::integer),
+      'parroquia', (SELECT p.nombre FROM parroquia.parroquias p WHERE p.id_parroquia = workflow.f_ctx_parroquia())) AS datos`, [Number(req.params.id) || 0]));
+  if (!fila.datos?.id_misa) throw new ErrorApi(404, 'No encontramos esa misa');
+  const bytes = await intencionesPdf(fila.datos, { impresion: await datosImpresion(req.ctx.idParroquia) });
+  enviarArchivo(res, Buffer.from(bytes), 'application/pdf', `intenciones-${fila.datos.fecha}.pdf`);
 });
 
 rutas.get('/:id', async (req, res) => {

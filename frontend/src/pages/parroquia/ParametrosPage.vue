@@ -16,6 +16,22 @@
       <div><dt class="text-suave">Teléfono</dt><dd :class="datos.telefono_parroquia ? 'font-medium' : 'text-suave'">{{ datos.telefono_parroquia || '—' }}</dd></div>
       <div><dt class="text-suave">Correo</dt><dd class="break-all" :class="datos.correo_parroquia ? 'font-medium' : 'text-suave'">{{ datos.correo_parroquia || '—' }}</dd></div>
     </dl>
+    <!-- Logotipo: sale en los recibos, certificados, la lista de intenciones y el afiche de la página pública. -->
+    <div class="mt-4 flex flex-wrap items-center gap-4 border-t border-borde pt-4">
+      <div class="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-borde bg-white">
+        <img v-if="urlLogo" :src="urlLogo" alt="Logotipo de la parroquia" class="max-h-full max-w-full object-contain" />
+        <PcIcono v-else nombre="church" :tamano="32" class="text-gray-400" />
+      </div>
+      <div class="min-w-0 flex-1">
+        <p class="font-medium">Logotipo</p>
+        <p class="text-sm text-suave">{{ datos.logo ? 'Sale en los recibos, certificados y otros documentos impresos.' : 'Todavía no subió el logotipo. Use una imagen PNG o JPG, de preferencia con fondo blanco o transparente.' }}</p>
+      </div>
+      <div v-if="datos.puede" class="flex flex-wrap gap-2">
+        <PcBoton variante="secundario" icono="upload" :cargando="subiendoLogo" @click="elegirLogo?.click()">{{ datos.logo ? 'Cambiar' : 'Subir logotipo' }}</PcBoton>
+        <PcBoton v-if="datos.logo" variante="secundario" icono="delete" @click="quitarLogo">Quitar</PcBoton>
+        <input ref="elegirLogo" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="subirLogo" />
+      </div>
+    </div>
   </section>
 
   <PcDialog v-model="dialogoDatos" titulo="Datos de la parroquia" ancho="amplio" formulario>
@@ -75,10 +91,11 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAsistente } from '@/stores/asistente';
-import { api } from '@/services/api';
+import { api, subirArchivo, urlArchivo } from '@/services/api';
+import { prepararLogo } from '@/utils/imagen';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
@@ -124,8 +141,32 @@ const guardarDatos = () => ejecutarGuardado(async () => {
   asistente.cargar();
 });
 
+// Logotipo de la parroquia.
+const elegirLogo = ref(null);
+const urlLogo = ref(null);
+const { cargando: subiendoLogo, ejecutar: ejecutarLogo } = useCarga();
+const verLogo = async () => {
+  if (urlLogo.value) URL.revokeObjectURL(urlLogo.value);
+  urlLogo.value = datos.value?.logo ? await urlArchivo('/parroquia/datos/logo').catch(() => null) : null;
+};
+const subirLogo = (e) => ejecutarLogo(async () => {
+  const archivo = e.target.files?.[0];
+  e.target.value = '';
+  if (!archivo) return;
+  const { mensaje } = await subirArchivo('/parroquia/datos/logo', await prepararLogo(archivo), { tipo: 'image/png' });
+  toasts.exito(mensaje);
+  await cargar();
+});
+const quitarLogo = () => ejecutarLogo(async () => {
+  const { mensaje } = await api.post('/parroquia/datos/logo/quitar', {});
+  toasts.exito(mensaje);
+  await cargar();
+});
+onBeforeUnmount(() => { if (urlLogo.value) URL.revokeObjectURL(urlLogo.value); });
+
 const cargar = () => ejecutar(async () => {
   datos.value = await api.get('/parroquia/datos').catch(() => null);
+  await verLogo();
   const [p, t] = await Promise.all([api.get('/parroquia/parametros'), api.get('/certificados/tipos')]);
   parametros.value = p.datos;
   tipos.value = t.datos;

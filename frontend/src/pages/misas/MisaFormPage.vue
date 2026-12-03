@@ -188,7 +188,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { api } from '@/services/api';
+import { abrirArchivo, api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useCerrarDialogo } from '@/composables/useCerrarDialogo';
 import { useToasts } from '@/stores/toasts';
@@ -390,7 +390,8 @@ const responderSolicitud = (s, a) => ejecutar(async () => {
   await cargarMisa();
 });
 
-const imprimir = () => window.print();
+// Hoja con los datos de la misa y sus intenciones, agrupadas por tipo, para el celebrante.
+const imprimir = () => ejecutar(() => abrirArchivo(`/misas/${misa.value.id_misa}/intenciones.pdf`));
 
 watch(() => route.params.id, (id, anterior) => {
   if (id && anterior && id !== 'nueva') ejecutar(cargarMisa);

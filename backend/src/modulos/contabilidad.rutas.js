@@ -7,7 +7,8 @@ import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
 import { arqueoPdf } from '../utils/arqueoPdf.js';
 import { borrarArchivo, carpeta, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
-import { comprobantePdf } from '../utils/comprobantePdf.js';
+import { comprobantePdf, opcionesRecibo } from '../utils/comprobantePdf.js';
+import { datosImpresion } from '../utils/impresion.js';
 import { enviarCodigo } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 import { armarReporte, nombreArchivo, reporteExcel, reportePdf, respaldoExcel } from '../utils/reportesContabilidad.js';
@@ -106,7 +107,7 @@ rutas.get('/movimientos/:id/comprobante', async (req, res) => {
   const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT contabilidad.f_comprobante($1) AS datos', [Number(req.params.id) || 0]));
   if (!fila.datos) throw new ErrorApi(404, 'No encontramos ese movimiento');
   res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${fila.datos.numero}.pdf"`, 'Cache-Control': 'no-store' });
-  res.send(Buffer.from(await comprobantePdf(fila.datos)));
+  res.send(Buffer.from(await comprobantePdf(fila.datos, { ...opcionesRecibo(req.query), impresion: await datosImpresion(fila.datos.id_parroquia) })));
 });
 
 rutas.get('/cajas', async (req, res) => {

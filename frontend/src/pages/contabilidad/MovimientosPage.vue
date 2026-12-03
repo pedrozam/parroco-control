@@ -113,6 +113,7 @@
       <PcBoton tipo="submit" form="form-anular-mov" variante="peligro" :cargando="guardando">Anular</PcBoton>
     </template>
   </PcDialog>
+  <PcImprimirRecibo v-model="recibo" />
 </template>
 
 <script setup>
@@ -228,7 +229,8 @@ const verificar = (f) => accionSimple(f, 'VERIFICAR_PAGO');
 const abrirRechazo = (f) => { actual.value = f; motivo.value = ''; dialogoRechazo.value = true; };
 const rechazar = () => accionSimple(actual.value, 'RECHAZAR_TRANSFERENCIA', { motivo: motivo.value });
 
-const comprobante = (f) => ejecutar(() => abrirArchivo(`/contabilidad/movimientos/${f.id_movimiento}/comprobante`));
+const recibo = ref(null);
+const comprobante = (f) => { recibo.value = `/contabilidad/movimientos/${f.id_movimiento}/comprobante`; };
 const verAdjunto = (f) => ejecutar(() => abrirArchivo(`/contabilidad/movimientos/${f.id_movimiento}/adjunto`));
 const elegirAdjunto = (f) => { actual.value = f; entrada.value.click(); };
 const subirAdjunto = (e) => ejecutarGuardado(async () => {

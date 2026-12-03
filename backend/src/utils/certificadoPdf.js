@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
+import { encajar, incrustarLogo } from './impresion.js';
 
 const PT_POR_MM = 72 / 25.4;
 const pt = (mm) => Number(mm) * PT_POR_MM;
@@ -24,7 +25,8 @@ const lineas = (texto, fuente, tam, ancho) => {
 };
 
 // Dibuja los campos de la plantilla. Los valores se ubican en milímetros desde la esquina superior izquierda.
-export const generarPdf = async (plantilla, valores, { borrador = false, rutaImagen = null } = {}) => {
+// El campo LOGO pone el logotipo de la parroquia (opción logo, de datosImpresion) en un recuadro de «ancho» milímetros.
+export const generarPdf = async (plantilla, valores, { borrador = false, rutaImagen = null, logo = null } = {}) => {
   const pdf = await PDFDocument.create();
   const ancho = pt(plantilla.ancho_mm);
   const alto = pt(plantilla.alto_mm);
@@ -41,7 +43,15 @@ export const generarPdf = async (plantilla, valores, { borrador = false, rutaIma
   const dx = pt(plantilla.desfase_x ?? 0);
   const dy = pt(plantilla.desfase_y ?? 0);
 
+  const imagenLogo = await incrustarLogo(pdf, logo);
   for (const c of plantilla.campos) {
+    if (c.campo === 'LOGO') {
+      if (!imagenLogo) continue;
+      const lado = pt(c.ancho ?? 25);
+      const t = encajar(imagenLogo, lado, lado);
+      pagina.drawImage(imagenLogo, { x: pt(c.x) + dx + (lado - t.width) / 2, y: alto - pt(c.y) - dy - t.height, ...t });
+      continue;
+    }
     const texto = seguro(c.campo === 'TEXTO' ? c.texto : valores[c.campo]);
     if (!texto.trim()) continue;
     const tam = Number(c.tam ?? 11);

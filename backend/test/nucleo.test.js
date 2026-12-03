@@ -7217,7 +7217,7 @@ describe('tickets de soporte y ayuda', () => {
       return r.datoadicional;
     };
     const a = await crear({ titulo: 'Cómo pedir un certificado de bautismo', modulos: [mod], publico: true, perfiles: ['PARROCO'] });
-    const b = await crear({ titulo: 'Corregir una partida de matrimonio', modulos: [], publico: false, perfiles: ['PARROCO'] });
+    const b = await crear({ titulo: 'Rectificar una partida de matrimonio', modulos: [], publico: false, perfiles: ['PARROCO'] });
     const borrador = await crear({ titulo: 'Borrador sin publicar', modulos: [], publico: false, perfiles: [] });
     for (const x of [a, b]) await llamar('empresa.p_gestion_ayuda', { transaccion: 'PUBLICAR_ARTICULO', id: x });
     const [{ d: adm }] = await q('SELECT empresa.f_ayuda_admin() d');
@@ -7226,7 +7226,7 @@ describe('tickets de soporte y ayuda', () => {
     const ids = (r) => r.map((x) => x.id);
     await comoPublico();
     assert.ok(ids((await q(`SELECT empresa.f_ayuda('como pedir certificado', NULL, true) d`))[0].d).includes(a), 'busca sin importar acentos');
-    assert.deepEqual((await q(`SELECT empresa.f_ayuda('partida matrimonio', NULL, true, true) d`))[0].d, [], 'en el portal no se ve lo que no es público');
+    assert.deepEqual((await q(`SELECT empresa.f_ayuda('rectificar matrimonio', NULL, true, true) d`))[0].d, [], 'en el portal no se ve lo que no es público');
     await comoApp(secretaria, p);
     assert.ok(!ids((await q(`SELECT empresa.f_ayuda('partida', NULL, false) d`))[0].d).includes(b), 'sólo para párrocos');
     await comoApp(parroco, p);
@@ -7243,9 +7243,9 @@ describe('tickets de soporte y ayuda', () => {
     const [{ d: luego }] = await q('SELECT empresa.f_ayuda_admin() d');
     const fila = luego.articulos.find((x) => x.id === b);
     assert.deepEqual([Number(fila.util_si), Number(fila.util_no), fila.vistas], [0, 1, 1]);
-    assert.ok(luego.faltantes.some((x) => x.texto === 'partida matrimonio'), 'lo que no se encontró queda para revisar');
-    await llamar('empresa.p_gestion_ayuda', { transaccion: 'DESCARTAR_BUSQUEDA', texto: 'Partida matrimonio' });
-    assert.ok(!(await q('SELECT empresa.f_ayuda_admin() d'))[0].d.faltantes.some((x) => x.texto === 'partida matrimonio'));
+    assert.ok(luego.faltantes.some((x) => x.texto === 'rectificar matrimonio'), 'lo que no se encontró queda para revisar');
+    await llamar('empresa.p_gestion_ayuda', { transaccion: 'DESCARTAR_BUSQUEDA', texto: 'Rectificar matrimonio' });
+    assert.ok(!(await q('SELECT empresa.f_ayuda_admin() d'))[0].d.faltantes.some((x) => x.texto === 'rectificar matrimonio'));
   });
 });
 
@@ -7317,7 +7317,8 @@ describe('asignación de celebrantes y ausencias', () => {
     const otra = await llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(5), hora: '10:00', duracion_min: 60, id_templo: templo, id_clero: padre1 });
     assert.match(otra.notificacion, /ausente/);
     const propuestos = (await q('SELECT id FROM misas.f_proponer_celebrante($1, $2, 60)', [dia(5), '10:00'])).map((x) => x.id);
-    assert.deepEqual(propuestos, [padre2], 'no propone al ausente');
+    // También se propone al párroco, que queda en el clero al recibir el acceso.
+    assert.ok(!propuestos.includes(padre1) && propuestos.includes(padre2), 'no propone al ausente');
     const [{ datos }] = await q('SELECT parroquia.f_ausencias_clero($1) datos', [padre1]);
     assert.equal(datos.ausencias.length, 1);
     assert.equal((await llamar('parroquia.p_gestion_ausencia', { transaccion: 'ANULAR_AUSENCIA', id: datos.ausencias[0].id })).correcto, true);

@@ -53,3 +53,17 @@ export const achicarImagen = async (archivo, { lado = 1920, calidad = 0.82 } = {
   if (!blob) throw new Error('No se pudo preparar la foto');
   return { blob, ancho, alto };
 };
+
+// Logotipo para documentos impresos: PNG (conserva el fondo transparente), con el lado mayor en `lado` píxeles como máximo.
+// Los PDF no aceptan WebP.
+export const prepararLogo = async (archivo, { lado = 600 } = {}) => {
+  const bitmap = await createImageBitmap(archivo, { imageOrientation: 'from-image' });
+  const escala = Math.min(1, lado / Math.max(bitmap.width, bitmap.height));
+  const lienzo = document.createElement('canvas');
+  Object.assign(lienzo, { width: Math.round(bitmap.width * escala), height: Math.round(bitmap.height * escala) });
+  lienzo.getContext('2d').drawImage(bitmap, 0, 0, lienzo.width, lienzo.height);
+  bitmap.close();
+  const blob = await new Promise((resolver) => { lienzo.toBlob(resolver, 'image/png'); });
+  if (!blob) throw new Error('No se pudo preparar el logotipo');
+  return blob;
+};

@@ -42,11 +42,12 @@
   </PcTable>
 
   <PcCorregirCobro v-if="actual" :origen="actual.origen" :id-origen="actual.id_origen" @update:model-value="actual = null" @listo="cargar" />
+  <PcImprimirRecibo v-model="recibo" />
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { abrirArchivo, api } from '@/services/api';
+import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 
 const columnas = [
@@ -74,7 +75,8 @@ const cargar = () => ejecutar(async () => {
   cobros.value = (await api.get(`/cobros?desde=${desde.value}&hasta=${hasta.value}`)).datos;
 });
 
-const imprimir = (f) => ejecutar(() => abrirArchivo(`/cobros/${f.id_cobro}/comprobante`));
+const recibo = ref(null);
+const imprimir = (f) => { recibo.value = `/cobros/${f.id_cobro}/comprobante`; };
 
 onMounted(cargar);
 </script>

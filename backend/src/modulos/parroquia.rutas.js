@@ -1,8 +1,11 @@
-import { Router } from 'express';
+import path from 'node:path';
+import express, { Router } from 'express';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
 import { avisarAccesoAgregado, entregarBienvenida, enviarCodigo } from '../utils/correo.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
+import { borrarArchivo, carpeta, guardarArchivo, leerArchivo } from '../utils/archivos.js';
+import { carpetaLogo } from '../utils/impresion.js';
 import { generarCodigo, hashCodigo, hashPassword, passwordTemporal } from '../utils/seguridad.js';
 import { procesarRotaciones } from '../jobs/rotacionClaves.js';
 
@@ -12,7 +15,7 @@ rutas.use(autenticar, requiereParroquia);
 // ---------------------------------------------------------------- usuarios
 rutas.get('/usuarios', async (req, res) => {
   const datos = await enContexto(req.ctx, async (c) => ({
-    usuarios: await filas(c, 'SELECT * FROM workflow.f_listar_usuarios_parroquia()'),
+    usuarios: (await filas(c, 'SELECT workflow.f_usuarios_parroquia() AS r'))[0].r,
     perfiles: await filas(c, 'SELECT * FROM workflow.f_perfiles_asignables()'),
     acciones: await filas(c, `SELECT * FROM workflow.f_acciones_disponibles('USUARIOS_PARROQUIA', 'INICIAL')`),
   }));
@@ -30,6 +33,18 @@ rutas.post('/usuarios', async (req, res) => {
   });
   if (r.codigo === 201) return res.json(await entregarBienvenida(r, datos.correo, datos.nombres, temporal));
   return res.json(aviso ? await avisarAccesoAgregado(r, aviso) : r);
+});
+
+// ---------------------------------------------------------------- perfiles de la parroquia
+// Permisos de cada perfil y servicios que atiende; rigen sólo en esta parroquia.
+rutas.get('/perfiles', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT workflow.f_perfiles_parroquia() AS r'));
+  if (!f.r) throw new ErrorApi(403, 'No tiene permiso para ver los perfiles');
+  res.json(f.r);
+});
+
+rutas.post('/perfiles', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'workflow.p_perfil_parroquia', req.body)));
 });
 
 // ---------------------------------------------------------------- eliminar registros (sólo el párroco)
@@ -66,6 +81,36 @@ rutas.get('/datos', async (req, res) => {
 
 rutas.post('/datos', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_parroquia', { ...req.body, id_parroquia: req.ctx.idParroquia, transaccion: 'EDITAR_PARROQUIA' })));
+});
+
+// ---------------------------------------------------------------- logotipo de la parroquia
+// Sale en recibos, certificados y otros documentos impresos. Se acepta PNG o JPG (pdf-lib no lee WebP); el navegador lo
+// achica antes de subirlo.
+rutas.post('/datos/logo', express.raw({ type: () => true, limit: '1mb' }), async (req, res) => {
+  const a = await guardarArchivo(req.body, ['png', 'jpg'], carpetaLogo(req.ctx.idParroquia));
+  try {
+    const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT parroquia.f_logo_guardar($1) AS r', [a.nombre]));
+    if (f.r.error) throw new ErrorApi(400, f.r.error);
+    if (f.r.anterior) await borrarArchivo(path.join(carpeta(...carpetaLogo(f.r.id_parroquia)), path.basename(f.r.anterior)));
+    res.json({ mensaje: 'Logotipo guardado' });
+  } catch (e) {
+    await borrarArchivo(a.ruta);
+    throw e;
+  }
+});
+
+rutas.post('/datos/logo/quitar', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT parroquia.f_logo_guardar(NULL) AS r'));
+  if (f.r.error) throw new ErrorApi(400, f.r.error);
+  if (f.r.anterior) await borrarArchivo(path.join(carpeta(...carpetaLogo(f.r.id_parroquia)), path.basename(f.r.anterior)));
+  res.json({ mensaje: 'Logotipo quitado' });
+});
+
+rutas.get('/datos/logo', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT parroquia.f_impresion(workflow.f_ctx_parroquia()) AS d'));
+  if (!f.d?.logo) throw new ErrorApi(404, 'La parroquia no tiene logotipo');
+  res.set('Cache-Control', 'no-store');
+  res.type(f.d.logo.endsWith('.png') ? 'image/png' : 'image/jpeg').send(await leerArchivo(carpetaLogo(f.d.id_parroquia), f.d.logo));
 });
 
 // ---------------------------------------------------------------- suscripción del párroco

@@ -80,9 +80,17 @@
                 <span class="block text-sm text-suave">{{ p.peregrinaciones.map((x) => x.titulo).join(' · ') }}</span></span>
               <PcIcono nombre="arrow_forward" :tamano="20" class="text-acento" />
             </a>
-            <article v-for="a in p.avisos" :key="a.id" class="rounded-2xl border border-borde bg-superficie p-5">
-              <h3 class="text-lg font-semibold">{{ a.titulo }}</h3>
-              <p class="mt-2 text-sm leading-relaxed whitespace-pre-line text-suave">{{ a.texto }}</p>
+            <article v-for="a in p.avisos" :key="a.id" class="flex flex-col overflow-hidden rounded-2xl border border-borde bg-superficie">
+              <!-- La imagen del aviso (un afiche, por ejemplo) se amplía al tocarla. -->
+              <button v-if="a.foto" type="button" class="group relative block bg-black/5" :aria-label="`Ampliar la imagen del aviso ${a.titulo}`"
+                      @click="verFotos([{ src: urlFotoAviso(a.id), descripcion: a.titulo }], 0)">
+                <img :src="urlFotoAviso(a.id)" :alt="a.titulo" loading="lazy" class="max-h-96 w-full object-contain transition group-hover:opacity-90" />
+                <span class="absolute right-3 bottom-3 inline-flex items-center gap-1 rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white"><PcIcono nombre="zoom_in" :tamano="16" />Ampliar</span>
+              </button>
+              <div class="p-5">
+                <h3 class="text-lg font-semibold">{{ a.titulo }}</h3>
+                <p class="mt-2 text-sm leading-relaxed whitespace-pre-line text-suave">{{ a.texto }}</p>
+              </div>
             </article>
           </div>
         </section>
@@ -239,12 +247,31 @@
           <div class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
             <p :class="ceja">Colabore</p>
             <h2 id="t-donar" :class="titulo">Donaciones</h2>
-            <p class="mt-2 max-w-2xl text-suave">Su aporte voluntario sostiene la vida de la parroquia. Escanee el QR desde la aplicación de su banco.</p>
-            <ul class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <li v-for="c in p.donaciones" :key="c.id" class="rounded-2xl border border-borde bg-fondo p-5 text-center">
-                <img :src="urlApi(`/publico/p/${p.slug}/qr/${c.id}`)" :alt="`QR de la cuenta ${c.nombre}`" loading="lazy" class="mx-auto aspect-square w-full max-w-56 rounded-xl bg-white object-contain p-2" />
-                <p class="mt-3 font-semibold">{{ c.nombre }}</p>
-                <p class="text-sm text-suave">{{ c.banco }}<template v-if="c.numero"> · {{ c.numero }}</template></p>
+            <p class="mt-2 max-w-2xl text-suave">Su aporte voluntario sostiene la vida de la parroquia. Escanee el QR desde la aplicación de su banco o descárguelo para pagar desde su celular.</p>
+            <ol class="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-sm text-suave">
+              <li><span class="font-semibold text-acento">1.</span> Abra la aplicación de su banco</li>
+              <li><span class="font-semibold text-acento">2.</span> Elija pagar con QR</li>
+              <li><span class="font-semibold text-acento">3.</span> Escanee o suba el código</li>
+            </ol>
+            <ul class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <li v-for="c in p.donaciones" :key="c.id" class="flex flex-col overflow-hidden rounded-3xl border border-borde bg-fondo shadow-sm">
+                <div class="flex items-center gap-3 border-b border-borde px-5 py-4">
+                  <span :class="icono"><PcIcono nombre="volunteer_activism" :tamano="22" /></span>
+                  <span class="min-w-0"><span class="block font-semibold">{{ c.nombre }}</span><span v-if="c.banco" class="block text-sm text-suave">{{ c.banco }}</span></span>
+                </div>
+                <button type="button" class="group relative mx-5 mt-5 rounded-2xl bg-white p-4 ring-1 ring-black/5 transition hover:ring-acento" :aria-label="`Ampliar el QR de ${c.nombre}`"
+                        @click="verFotos([{ src: urlQr(c.id), descripcion: [c.nombre, c.banco, c.numero].filter(Boolean).join(' · ') }], 0)">
+                  <img :src="urlQr(c.id)" :alt="`QR de la cuenta ${c.nombre}`" loading="lazy" class="mx-auto aspect-square w-full max-w-60 object-contain" />
+                  <span class="absolute right-3 bottom-3 inline-flex items-center gap-1 rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white opacity-90 group-hover:opacity-100"><PcIcono nombre="zoom_in" :tamano="16" />Ampliar</span>
+                </button>
+                <div class="mt-auto flex flex-wrap gap-2 p-5">
+                  <button v-if="c.numero" type="button" class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-borde px-3 text-sm font-medium hover:bg-hover" @click="copiarCuenta(c.numero)">
+                    <PcIcono nombre="content_copy" :tamano="18" /><span class="truncate">{{ c.numero }}</span>
+                  </button>
+                  <a :href="urlQr(c.id)" :download="`qr-${c.nombre}.png`" class="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-acento px-3 text-sm font-semibold text-sobre-acento hover:opacity-90">
+                    <PcIcono nombre="download" :tamano="18" />Descargar QR
+                  </a>
+                </div>
               </li>
             </ul>
           </div>
@@ -315,7 +342,7 @@
         <button ref="cerrarVisor" type="button" class="flex size-11 items-center justify-center rounded-xl hover:bg-white/10" aria-label="Cerrar" @click="visor = null"><PcIcono nombre="close" /></button>
       </div>
       <div class="relative flex min-h-0 flex-1 items-center justify-center px-2">
-        <img :src="urlFoto(visor.fotos[visor.i].id)" :alt="visor.fotos[visor.i].descripcion || ''" class="max-h-full max-w-full rounded-lg object-contain" />
+        <img :src="visor.fotos[visor.i].src ?? urlFoto(visor.fotos[visor.i].id)" :alt="visor.fotos[visor.i].descripcion || ''" class="max-h-full max-w-full rounded-lg object-contain" />
         <button v-if="visor.fotos.length > 1" type="button" class="absolute left-2 flex size-12 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70" aria-label="Anterior" @click="moverVisor(-1)"><PcIcono nombre="chevron_left" /></button>
         <button v-if="visor.fotos.length > 1" type="button" class="absolute right-2 flex size-12 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70" aria-label="Siguiente" @click="moverVisor(1)"><PcIcono nombre="chevron_right" /></button>
       </div>
@@ -370,6 +397,16 @@ const enviando = ref(false);
 
 // Fotos de la parroquia: la portada sale al azar en cada visita y las demás van en «Nuestra parroquia».
 const urlFoto = (id) => urlApi(`/publico/p/${encodeURIComponent(route.params.slug)}/fotos/${id}`);
+const urlFotoAviso = (id) => urlApi(`/publico/p/${encodeURIComponent(route.params.slug)}/avisos/${id}/foto`);
+const urlQr = (id) => urlApi(`/publico/p/${encodeURIComponent(route.params.slug)}/qr/${id}`);
+const copiarCuenta = async (numero) => {
+  try {
+    await navigator.clipboard.writeText(numero);
+    toasts.exito('Número de cuenta copiado');
+  } catch {
+    toasts.error('No se pudo copiar; anótelo a mano');
+  }
+};
 const fotosBarajadas = ref([]);
 const portada = computed(() => fotosBarajadas.value[0] ?? null);
 const otrasFotos = computed(() => fotosBarajadas.value.slice(1));

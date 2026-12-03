@@ -15,9 +15,9 @@
             :key="i"
             class="absolute cursor-move truncate border border-dashed leading-tight text-black"
             :class="elegido === i ? 'border-blue-600 bg-blue-200/60' : 'border-blue-400/60 bg-blue-100/40'"
-            :style="estiloCampo(c)"
+            :style="c.campo === 'LOGO' ? { ...estiloCampo(c), aspectRatio: '1 / 1' } : estiloCampo(c)"
             @pointerdown.prevent="iniciar($event, i)"
-          >{{ textoCampo(c) }}</div>
+          ><span v-if="c.campo === 'LOGO'" class="flex h-full items-center justify-center text-center text-xs">Logotipo</span><template v-else>{{ textoCampo(c) }}</template></div>
         </div>
       </div>
       <p class="mt-2 text-sm text-suave">{{ plantilla.propia ? 'Plantilla propia de la parroquia.' : 'Plantilla base del sistema: al guardar se crea su copia.' }}</p>
@@ -45,15 +45,20 @@
         <h2 class="font-semibold">Campos</h2>
         <div class="mt-3"><PcSelect v-model="nuevo" etiqueta="Agregar campo" :opciones="opcionesCampo" ayuda="Elija un dato" @elegir="agregar" /></div>
         <PcBoton class="mt-2" bloque variante="secundario" icono="title" @click="agregarTexto">Agregar texto fijo</PcBoton>
+        <PcBoton class="mt-2" bloque variante="secundario" icono="image" @click="agregarLogo">Agregar logotipo de la parroquia</PcBoton>
+        <p class="mt-1 text-xs text-suave">El logotipo se sube en Configuración &gt; Parámetros.</p>
         <div v-if="campoElegido" class="mt-4 space-y-3 border-t border-borde pt-4">
           <p class="text-sm font-semibold">{{ textoCampo(campoElegido) }}</p>
           <PcInput v-if="campoElegido.campo === 'TEXTO'" v-model="campoElegido.texto" etiqueta="Texto" />
-          <div class="grid grid-cols-2 gap-3">
-            <PcInput v-model="campoElegido.tam" etiqueta="Tamaño" modo-entrada="numeric" :limpiable="false" />
-            <PcInput v-model="campoElegido.ancho" etiqueta="Ancho (mm)" modo-entrada="numeric" :limpiable="false" />
-          </div>
-          <PcSelect v-model="campoElegido.alinear" etiqueta="Alineación" :opciones="ALINEAR" :buscable="false" ayuda="Izquierda" />
-          <label class="flex min-h-11 items-center gap-3 text-sm"><input v-model="campoElegido.negrita" type="checkbox" class="size-5 accent-acento" />Negrita</label>
+          <PcInput v-if="campoElegido.campo === 'LOGO'" v-model="campoElegido.ancho" etiqueta="Tamaño del recuadro (mm)" modo-entrada="numeric" :limpiable="false" />
+          <template v-else>
+            <div class="grid grid-cols-2 gap-3">
+              <PcInput v-model="campoElegido.tam" etiqueta="Tamaño" modo-entrada="numeric" :limpiable="false" />
+              <PcInput v-model="campoElegido.ancho" etiqueta="Ancho (mm)" modo-entrada="numeric" :limpiable="false" />
+            </div>
+            <PcSelect v-model="campoElegido.alinear" etiqueta="Alineación" :opciones="ALINEAR" :buscable="false" ayuda="Izquierda" />
+            <label class="flex min-h-11 items-center gap-3 text-sm"><input v-model="campoElegido.negrita" type="checkbox" class="size-5 accent-acento" />Negrita</label>
+          </template>
           <PcBoton bloque variante="peligro" icono="delete" @click="quitar">Quitar campo</PcBoton>
         </div>
       </div>
@@ -93,7 +98,7 @@ let arrastre = null;
 const campoElegido = computed(() => (elegido.value === null ? null : plantilla.value?.campos[elegido.value]));
 const opcionesCampo = computed(() => campos.value.map((c) => ({ id: c.clave, nombre: c.etiqueta })));
 
-const textoCampo = (c) => (c.campo === 'TEXTO' ? c.texto : (campos.value.find((x) => x.clave === c.campo)?.etiqueta ?? c.campo));
+const textoCampo = (c) => (c.campo === 'LOGO' ? 'Logotipo de la parroquia' : c.campo === 'TEXTO' ? c.texto : (campos.value.find((x) => x.clave === c.campo)?.etiqueta ?? c.campo));
 
 // Todo está en milímetros: se expresa en porcentajes para escalar con la pantalla.
 const estiloCampo = (c) => ({
@@ -133,6 +138,12 @@ const agregar = (o) => {
 
 const agregarTexto = () => {
   plantilla.value.campos.push({ campo: 'TEXTO', texto: 'Texto', x: 20, y: 20, ancho: 90, tam: 11, negrita: false });
+  elegido.value = plantilla.value.campos.length - 1;
+};
+
+// Logotipo de la parroquia: un recuadro cuadrado de «ancho» milímetros.
+const agregarLogo = () => {
+  plantilla.value.campos.push({ campo: 'LOGO', x: 10, y: 10, ancho: 25, tam: 11, negrita: false });
   elegido.value = plantilla.value.campos.length - 1;
 };
 

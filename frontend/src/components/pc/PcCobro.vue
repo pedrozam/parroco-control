@@ -62,12 +62,13 @@
     </PcDialog>
 
     <PcCorregirCobro v-if="cambiando" :origen="origen" :id-origen="idOrigen" @update:model-value="cambiando = false" @listo="alCambiar" />
+    <PcImprimirRecibo v-model="recibo" />
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref, useId, watch } from 'vue';
-import { abrirArchivo, api } from '@/services/api';
+import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
@@ -144,7 +145,9 @@ const alCambiar = () => ejecutar(async () => {
   emit('cambio');
 });
 
-const imprimir = () => ejecutar(() => abrirArchivo(`/cobros/${estado.value.cobro.id_cobro}/comprobante`));
+// Se elige el tamaño de hoja y las firmas en PcImprimirRecibo.
+const recibo = ref(null);
+const imprimir = () => { recibo.value = `/cobros/${estado.value.cobro.id_cobro}/comprobante`; };
 
 onMounted(() => ejecutar(cargar));
 watch(() => props.idOrigen, () => ejecutar(cargar));

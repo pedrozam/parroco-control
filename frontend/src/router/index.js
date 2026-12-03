@@ -23,6 +23,8 @@ const routes = [
   { path: '/cambiar-password', component: () => import('@/pages/CambiarPasswordPage.vue') },
   { path: '/elegir-parroquia', component: () => import('@/pages/ElegirParroquiaPage.vue') },
   { path: '/confidencialidad', component: () => import('@/pages/ConfidencialidadPage.vue') },
+  // Afiche para imprimir de la página de una parroquia: fuera del marco de la aplicación para que se imprima sólo la hoja.
+  { path: '/afiche/:id(\\d+)', component: () => import('@/pages/empresa/AfichePage.vue'), meta: { empresa: true } },
   {
     path: '/',
     component: () => import('@/layouts/AppLayout.vue'),
@@ -99,6 +101,7 @@ const routes = [
       { path: 'clero', component: () => import('@/pages/parroquia/CleroPage.vue'), meta: { parroquia: true } },
       { path: 'parroquia/parametros', component: () => import('@/pages/parroquia/ParametrosPage.vue'), meta: { parroquia: true } },
       { path: 'parroquia/usuarios', component: () => import('@/pages/parroquia/UsuariosPage.vue'), meta: { parroquia: true } },
+      { path: 'parroquia/perfiles', component: () => import('@/pages/parroquia/PerfilesPage.vue'), meta: { parroquia: true } },
       { path: 'parroquia/clasificadores', component: () => import('@/pages/parroquia/ClasificadoresPage.vue'), meta: { parroquia: true } },
       { path: 'parroquia/clave-cifrado', component: () => import('@/pages/parroquia/ClaveCifradoPage.vue'), meta: { parroquia: true } },
       { path: 'empresa/parroquias', component: () => import('@/pages/empresa/ParroquiasPage.vue') },

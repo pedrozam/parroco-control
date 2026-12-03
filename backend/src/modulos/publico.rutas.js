@@ -188,6 +188,14 @@ rutas.get('/p/:slug/qr/:id', async (req, res) => {
 });
 
 const limiteSacramento = limite(5, 'Recibimos varias solicitudes desde esta conexión. Intente más tarde.');
+// Imagen de un aviso que se está mostrando en la página de la parroquia.
+rutas.get('/p/:slug/avisos/:id/foto', async (req, res) => {
+  const { rows } = await pool.query('SELECT * FROM web.f_foto_aviso($1, $2)', [slug(req.params.slug), Number(req.params.id) || 0]);
+  if (!rows[0]) throw new ErrorApi(404, 'No encontramos la imagen');
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.type(rows[0].tipo).send(await leerArchivo(['web', 'avisos'], rows[0].archivo));
+});
+
 // Foto de una publicación de redes que se está mostrando en la portada.
 rutas.get('/p/:slug/publicaciones/:id/foto', async (req, res) => {
   const { rows } = await pool.query('SELECT * FROM web.f_foto_publicacion($1, $2)', [slug(req.params.slug), Number(req.params.id) || 0]);

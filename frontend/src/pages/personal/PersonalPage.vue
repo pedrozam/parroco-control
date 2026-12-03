@@ -78,14 +78,17 @@
 
   <PcDialog v-model="dialogoForm" :titulo="form.id ? 'Editar datos' : 'Nueva persona del personal'" ancho="amplio" formulario>
     <form id="form-personal" class="space-y-4" @submit.prevent="guardar">
-      <PcPersonaPicker v-if="!form.id" v-model="form.id_persona" etiqueta="Persona (de los feligreses)" requerido />
+      <!-- Si es usuario del sistema, basta elegir el usuario: la persona sale de su nombre en feligreses (o se agrega ahí). -->
+      <PcSelect v-model="form.id_usuario" etiqueta="Usuario del sistema" :opciones="parametros.usuarios ?? []" mostrar-descripcion
+        :ayuda="form.id ? 'Opcional: para que marque sus tareas' : 'Si la persona es usuario del sistema, elíjala aquí y no hace falta buscarla en feligreses'" />
+      <PcPersonaPicker v-if="!form.id && !form.id_usuario" v-model="form.id_persona" etiqueta="Persona (de los feligreses)" requerido />
+      <p v-if="!form.id && form.id_usuario" class="text-xs text-suave">La ficha de feligrés se toma del nombre del usuario; si no existe, se agrega en Feligreses.</p>
       <div class="grid gap-4 sm:grid-cols-2">
         <PcSelect v-model="form.tipo_vinculo" etiqueta="Vínculo" :opciones="clas('TIPO_VINCULO')" :buscable="false" requerido />
         <PcSelect v-model="form.area" etiqueta="Área" :opciones="clas('AREA_PERSONAL')" :buscable="false" requerido />
         <PcInput v-model="form.cargo" etiqueta="Cargo" ayuda="Opcional" />
         <PcFecha v-model="form.fecha_ingreso" etiqueta="Fecha de ingreso" :minimo="String(parametros.ingreso_minimo ?? '').slice(0, 10)" :maximo="hoy" requerido />
         <PcInput v-if="conSueldo" v-model="form.sueldo_mensual" etiqueta="Sueldo mensual (Bs)" modo-entrada="decimal" patron="^[0-9]{1,10}([.][0-9]{1,2})?$" mensaje-patron="Un monto válido" requerido />
-        <PcSelect v-model="form.id_usuario" etiqueta="Usuario del sistema" :opciones="parametros.usuarios ?? []" ayuda="Opcional: para que marque sus tareas" />
       </div>
       <p class="text-xs text-suave">Para darle un usuario, primero agréguelo en Usuarios y seguridad &gt; Usuarios.</p>
       <PcTextarea v-model="form.observaciones" etiqueta="Observaciones" :largo="1000" />
@@ -152,7 +155,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
@@ -193,6 +196,8 @@ const puede = (acciones, t) => (acciones ?? []).some((a) => a.transaccion === t)
 const hoy = computed(() => String(parametros.value.hoy ?? '').slice(0, 10));
 const maxVacacion = computed(() => String(parametros.value.vacacion_maxima ?? '').slice(0, 10));
 const conSueldo = computed(() => Boolean(clas('TIPO_VINCULO').find((t) => t.id === form.tipo_vinculo)?.atributos?.con_sueldo));
+// Al elegir el usuario en un alta, la persona sale de él: no se manda la elegida antes.
+watch(() => form.id_usuario, (v) => { if (v && !form.id) form.id_persona = null; });
 const esDespido = computed(() => Boolean(clas('MOTIVO_RETIRO').find((t) => t.id === formRetiro.motivo_retiro)?.atributos?.desahucio));
 const conceptos = computed(() => clas('CONCEPTO_PAGO_PERSONAL').filter((c) => detalle.value?.con_sueldo || !c.atributos?.beneficio));
 const datos = computed(() => {

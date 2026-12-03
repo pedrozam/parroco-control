@@ -5,12 +5,14 @@ import path from 'node:path';
 import express, { Router } from 'express';
 import { env } from '../config/env.js';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
+import { pool } from '../db/pool.js';
 import { autenticar, requiereRolEmpresa } from '../middlewares/autenticar.js';
 import { avisarAccesoAgregado, avisarDonacionResultado, avisarFinResponsable, avisarRechazoSolicitud, avisarResultadoServicio, entregarBienvenida } from '../utils/correo.js';
 import { constanciaDonacionPdf } from '../utils/constanciaDonacionPdf.js';
 import { borrarArchivo, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
 import { borrarImagen, marcarImagenesSinArchivo, SUB_IMAGENES } from '../utils/imagenesPortal.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
+import { carpetaLogo, qrPng } from '../utils/impresion.js';
 import { borrarVideo, marcarVideosSinArchivo, recibirVideo } from '../utils/videos.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
 
@@ -23,6 +25,31 @@ rutas.get('/parroquias', async (req, res) => {
     acciones: await filas(c, `SELECT * FROM workflow.f_acciones_disponibles('PARROQUIAS', 'INICIAL')`),
   }));
   res.json(datos);
+});
+
+// Afiche para imprimir de la página pública de una parroquia: foto de portada, logotipo, horarios de misa, lo que se puede
+// hacer en la página y un QR. Las imágenes van incrustadas para que la vista de impresión no dependa de otras consultas.
+rutas.get('/parroquias/:id/afiche', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT empresa.f_afiche($1) AS d', [Number(req.params.id) || 0]));
+  const d = f.d;
+  if (!d) throw new ErrorApi(404, 'La parroquia no tiene página pública activa');
+  const { rows: [p] } = await pool.query('SELECT web.f_pagina_publica($1) AS datos, web.f_pagina_publica_extra($1) AS extra', [d.slug]);
+  const url = `${env.frontUrl.replace(/\/+$/, '')}/p/${d.slug}`;
+  const comoDato = (bytes, tipo) => `data:${tipo};base64,${Buffer.from(bytes).toString('base64')}`;
+  const leer = (partes, archivo, tipo) => leerArchivo(partes, archivo).then((b) => comoDato(b, tipo)).catch(() => null);
+  res.json({
+    nombre: d.nombre, direccion: d.direccion, telefono: d.telefono, correo: d.correo, url,
+    misas: p.datos?.misas ?? [], templos: p.datos?.templos ?? [],
+    puede: {
+      intenciones: Boolean(p.extra?.pedidos?.intenciones),
+      sacramentos: (p.extra?.pedidos?.sacramentos ?? []).map((x) => x.nombre),
+      donaciones: (p.datos?.donaciones ?? []).length > 0,
+      galerias: (p.extra?.galerias ?? []).length > 0 || (p.extra?.fotos ?? []).length > 1,
+    },
+    qr: comoDato(await qrPng(url, 600), 'image/png'),
+    logo: d.logo ? await leer(carpetaLogo(d.id_parroquia), d.logo, d.logo.endsWith('.png') ? 'image/png' : 'image/jpeg') : null,
+    foto: d.foto ? await leer(['web', 'fotos', d.id_parroquia], d.foto.archivo, d.foto.tipo) : null,
+  });
 });
 
 rutas.get('/solicitudes', async (req, res) => {

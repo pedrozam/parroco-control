@@ -5,7 +5,13 @@
 
   <PcTable :columnas="columnas" :filas="parroquias" clave="id_parroquia" :cargando="cargando" icono-vacio="church">
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
-    <template #acciones="{ fila }"><PcAccionesWorkflow :acciones="fila.acciones.filter((a) => a.transaccion !== 'EDITAR_PARROQUIA')" @accion="(a) => accion(fila, a)" /></template>
+    <template #acciones="{ fila }">
+      <div class="flex flex-wrap items-center justify-end gap-1">
+        <!-- Afiche para imprimir con el QR de su página pública. -->
+        <RouterLink :to="`/afiche/${fila.id_parroquia}`" class="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-sm text-suave hover:bg-hover hover:text-texto" title="Afiche de la página pública"><PcIcono nombre="qr_code_2" :tamano="18" />Afiche</RouterLink>
+        <PcAccionesWorkflow :acciones="fila.acciones.filter((a) => a.transaccion !== 'EDITAR_PARROQUIA')" @accion="(a) => accion(fila, a)" />
+      </div>
+    </template>
   </PcTable>
 
   <PcDialog v-model="dialogo" :titulo="solicitud ? 'Habilitar parroquia de la solicitud' : 'Nueva parroquia'">

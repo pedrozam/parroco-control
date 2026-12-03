@@ -46,8 +46,9 @@
       <div class="grid grid-cols-7">
         <div v-for="c in celdas" :key="c.fecha" class="min-h-28 border-r border-b border-borde p-1.5 text-xs [&:nth-child(7n)]:border-r-0" :class="c.delMes ? '' : 'bg-hover/40 text-suave'">
           <p class="mb-1 font-semibold" :class="c.fecha === hoy ? 'text-acento' : ''">{{ Number(c.fecha.slice(8)) }}</p>
-          <button v-for="e in c.eventos.slice(0, 3)" :key="`${e.tipo}${e.id}`" type="button" class="mb-0.5 flex w-full items-center gap-1 truncate rounded px-1 text-left hover:bg-hover" :title="e.titulo" @click="abrir(e)">
+          <button v-for="e in c.eventos.slice(0, 3)" :key="`${e.tipo}${e.id}`" type="button" class="mb-0.5 flex w-full items-center gap-1 truncate rounded px-1 text-left hover:bg-hover" :title="tituloEvento(e)" @click="abrir(e)">
             <span class="size-2 shrink-0 rounded-full" :class="color(e.tipo)" /><span class="truncate">{{ e.todo_el_dia ? '' : hora(e.inicio) }} {{ e.titulo }}</span>
+            <span v-if="e.intenciones?.length" class="ml-auto shrink-0 rounded bg-hover px-1 text-[10px] text-suave" :aria-label="`${e.intenciones.length} intenciones`">{{ e.intenciones.length }} int.</span>
           </button>
           <button v-if="c.eventos.length > 3" type="button" class="px-1 text-acento hover:underline" @click="verDia(c.fecha)">+{{ c.eventos.length - 3 }} más</button>
         </div>
@@ -160,6 +161,8 @@ const irHoy = () => { ancla.value = hoy; };
 const abrirMes = (inicio) => { ancla.value = inicio; vista.value = 'MES'; };
 const verDia = (f) => { ancla.value = f; vista.value = 'SEMANA'; };
 const abrir = (e) => router.push(e.ruta);
+// Al pasar el mouse sobre una misa se ven sus intenciones.
+const tituloEvento = (e) => [e.titulo, ...(e.intenciones?.length ? ['Intenciones:', ...e.intenciones.map((i) => `• ${i}`)] : [])].join('\n');
 watch([vista, ancla], cargar);
 
 const abrirEnlace = () => { google.value = null; dialogoEnlace.value = true; };

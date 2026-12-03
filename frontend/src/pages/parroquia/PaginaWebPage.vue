@@ -162,7 +162,8 @@
           </div>
           <p class="mt-1 text-xs text-suave">Del {{ dmy(a.desde) }} al {{ dmy(a.hasta) }}</p>
           <p class="mt-2 text-sm whitespace-pre-line text-suave">{{ a.texto }}</p>
-          <div class="mt-3 flex justify-end"><PcAccionesWorkflow :acciones="a.acciones" @accion="(x) => accionAviso(a, x)" :eliminar="{ clave: 'AVISOS_WEB', id: a.id, nombre: a.titulo }" @eliminado="cargar" /></div>
+          <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
+            <PcBoton v-if="a.foto" class="mr-auto" variante="secundario" icono="image" @click="verFotoAviso(a)">Ver imagen</PcBoton><PcAccionesWorkflow :acciones="a.acciones" @accion="(x) => accionAviso(a, x)" :eliminar="{ clave: 'AVISOS_WEB', id: a.id, nombre: a.titulo }" @eliminado="cargar" /></div>
         </li>
       </ul>
     </div>
@@ -383,9 +384,22 @@
         <PcFecha v-model="formAviso.desde" etiqueta="Se muestra desde" :minimo="minimoDesde" requerido ayuda="Hoy o una fecha futura" />
         <PcFecha v-model="formAviso.hasta" etiqueta="Se muestra hasta" :minimo="formAviso.desde && formAviso.desde > hoy ? formAviso.desde : hoy" requerido ayuda="Igual o posterior al inicio" />
       </div>
+      <!-- Imagen opcional: un afiche o publicidad del aviso. En la página se amplía al tocarla. -->
+      <div class="rounded-xl border border-borde p-3">
+        <p class="text-sm font-medium">Imagen (opcional)</p>
+        <p class="text-xs text-suave">Por ejemplo, el afiche del aviso. En la página se ve junto al aviso y se amplía al tocarla.</p>
+        <div class="mt-3 flex flex-wrap items-center gap-3">
+          <img v-if="vistaFotoAviso" :src="vistaFotoAviso" alt="Imagen del aviso" class="h-24 max-w-40 rounded-lg border border-borde object-cover" />
+          <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-borde bg-elevada px-3 text-sm font-semibold hover:bg-hover">
+            <PcIcono nombre="add_photo_alternate" :tamano="18" />{{ vistaFotoAviso ? 'Cambiar imagen' : 'Elegir imagen' }}
+            <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="elegirFotoAviso" />
+          </label>
+          <PcBoton v-if="vistaFotoAviso" variante="secundario" icono="delete" @click="quitarFotoAviso">Quitar</PcBoton>
+        </div>
+      </div>
     </form>
     <template #pie>
-      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(formAviso, { titulo: '', texto: '', desde: '', hasta: '' })" />
+      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(formAviso, { titulo: '', texto: '', desde: '', hasta: '' }); quitarFotoAviso()" />
       <PcBoton variante="secundario" @click="dialogoAviso = false">Cancelar</PcBoton>
       <PcBoton tipo="submit" form="form-aviso" :cargando="guardando">{{ formAviso.id ? 'Guardar' : 'Publicar' }}</PcBoton>
     </template>
@@ -421,7 +435,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { abrirArchivo, api } from '@/services/api';
+import { abrirArchivo, api, subirArchivo, urlArchivo } from '@/services/api';
+import { achicarImagen } from '@/utils/imagen';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 import { ayudaDireccion } from '@/utils/redes';
@@ -539,14 +554,48 @@ const guardar = (seccion) => ejecutarGuardado(async () => {
   dialogo[seccion] = false;
 });
 
+// Imagen del aviso: se elige en el formulario y se sube al guardar.
+const fotoAviso = reactive({ archivo: null, quitar: false });
+const vistaFotoAviso = ref(null);
+const ponerVistaAviso = (url) => {
+  if (vistaFotoAviso.value) URL.revokeObjectURL(vistaFotoAviso.value);
+  vistaFotoAviso.value = url;
+};
+const elegirFotoAviso = (e) => {
+  const archivo = e.target.files?.[0];
+  e.target.value = '';
+  if (!archivo) return;
+  Object.assign(fotoAviso, { archivo, quitar: false });
+  ponerVistaAviso(URL.createObjectURL(archivo));
+};
+const quitarFotoAviso = () => {
+  Object.assign(fotoAviso, { archivo: null, quitar: Boolean(formAviso.id) });
+  ponerVistaAviso(null);
+};
+const verFotoAviso = (a) => ejecutar(() => abrirArchivo(`/web/avisos/${a.id}/foto`));
+
 const abrirAviso = (a) => {
+  Object.assign(fotoAviso, { archivo: null, quitar: false });
+  ponerVistaAviso(null);
+  if (a?.foto) urlArchivo(`/web/avisos/${a.id}/foto`).then(ponerVistaAviso).catch(() => {});
   Object.assign(formAviso, a ? { id: a.id, titulo: a.titulo, texto: a.texto, desde: String(a.desde).slice(0, 10), hasta: String(a.hasta).slice(0, 10), desdeAntes: String(a.desde).slice(0, 10) }
     : { id: null, titulo: '', texto: '', desde: hoy, hasta: '', desdeAntes: null });
   dialogoAviso.value = true;
 };
 const guardarAviso = () => ejecutarGuardado(async () => {
-  const { mensaje } = await api.post('/web/avisos', { ...formAviso, transaccion: formAviso.id ? 'EDITAR_AVISO' : 'CREAR_AVISO' });
-  toasts.exito(mensaje);
+  const { mensaje, id } = await api.post('/web/avisos', { ...formAviso, transaccion: formAviso.id ? 'EDITAR_AVISO' : 'CREAR_AVISO' });
+  const idAviso = formAviso.id ?? id;
+  try {
+    if (fotoAviso.archivo) {
+      const { blob } = await achicarImagen(fotoAviso.archivo, { lado: 1600 });
+      await subirArchivo(`/web/avisos/${idAviso}/foto`, blob);
+    } else if (fotoAviso.quitar) {
+      await api.post(`/web/avisos/${idAviso}/foto/quitar`, {});
+    }
+    toasts.exito(mensaje);
+  } catch (e) {
+    toasts.error(`El aviso se guardó, pero la imagen no: ${e.message}`);
+  }
   dialogoAviso.value = false;
   await cargar();
 });

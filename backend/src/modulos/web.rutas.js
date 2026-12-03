@@ -1,3 +1,4 @@
+import path from 'node:path';
 // Página web de la parroquia: configuración, avisos, fotos, galerías y pedidos (la página pública está en publico.rutas.js).
 import express, { Router } from 'express';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
@@ -24,6 +25,34 @@ gestion('/pedidos', 'web.p_gestion_pedidos');
 gestion('/avisos', 'web.p_gestion_aviso');
 gestion('/galerias', 'web.p_gestion_galeria');
 gestion('/publicaciones', 'web.p_gestion_publicacion');
+
+// Imagen opcional de un aviso (por ejemplo su afiche). El navegador la achica a WebP; se aceptan también JPG y PNG.
+rutas.post('/avisos/:id/foto', express.raw({ type: () => true, limit: '2mb' }), async (req, res) => {
+  const a = await guardarArchivo(req.body, ['webp', 'jpg', 'png'], ['web', 'avisos']);
+  try {
+    const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT web.f_foto_aviso_asociar($1, $2, $3) AS r', [Number(req.params.id) || 0, a.nombre, a.tipo]));
+    if (f.r.error) throw new ErrorApi(400, f.r.error);
+    if (f.r.antes) await borrarArchivo(path.join(carpeta('web', 'avisos'), path.basename(f.r.antes)));
+  } catch (e) {
+    await borrarArchivo(a.ruta);
+    throw e;
+  }
+  res.json({ mensaje: 'Imagen guardada' });
+});
+
+rutas.post('/avisos/:id/foto/quitar', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT web.f_foto_aviso_asociar($1, NULL, NULL) AS r', [Number(req.params.id) || 0]));
+  if (f.r.error) throw new ErrorApi(400, f.r.error);
+  if (f.r.antes) await borrarArchivo(path.join(carpeta('web', 'avisos'), path.basename(f.r.antes)));
+  res.json({ mensaje: 'Imagen quitada' });
+});
+
+rutas.get('/avisos/:id/foto', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM web.f_foto_aviso(NULL, $1)', [Number(req.params.id) || 0]));
+  if (!f) throw new ErrorApi(404, 'No encontramos la imagen');
+  res.set('Cache-Control', 'private, max-age=600');
+  res.type(f.tipo).send(await leerArchivo(['web', 'avisos'], f.archivo));
+});
 
 // Foto opcional de una publicación de redes (JPG o PNG de hasta 2 MB).
 rutas.post('/publicaciones/:id/foto', express.raw({ type: () => true, limit: '2mb' }), async (req, res) => {

@@ -8,7 +8,12 @@
             <span class="w-12 shrink-0 font-medium tabular-nums">{{ e.todo_el_dia ? 'Día' : String(e.inicio).slice(11, 16) }}</span>
             <span class="mt-1.5 size-2 shrink-0 rounded-full" :class="COLORES[e.tipo]" />
             <span class="min-w-0 flex-1"><span class="block">{{ e.titulo }}</span>
-              <span class="block text-xs text-suave">{{ [e.lugar, e.celebrante].filter(Boolean).join(' · ') }}</span></span>
+              <span class="block text-xs text-suave">{{ [e.lugar, e.celebrante].filter(Boolean).join(' · ') }}</span>
+              <!-- Intenciones de la misa, para que el celebrante las vea en su agenda. -->
+              <span v-if="e.intenciones?.length" class="mt-1 block rounded-lg bg-hover px-2 py-1 text-xs">
+                <span class="font-medium">Intenciones ({{ e.intenciones.length }})</span>
+                <span v-for="(i, k) in e.intenciones" :key="k" class="block text-suave">• {{ i }}</span>
+              </span></span>
           </button>
         </li>
       </ul>

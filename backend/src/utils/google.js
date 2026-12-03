@@ -152,7 +152,9 @@ export const cuerpoEvento = (e) => {
   return {
     summary: e.titulo,
     location: e.lugar ?? undefined,
-    description: [e.celebrante ? `Celebrante: ${e.celebrante}` : null, `Ver en Párroco Control: ${enlace}`].filter(Boolean).join('\n'),
+    description: [e.celebrante ? `Celebrante: ${e.celebrante}` : null,
+      e.intenciones?.length ? `Intenciones:\n${e.intenciones.map((i) => `• ${i}`).join('\n')}` : null,
+      `Ver en Párroco Control: ${enlace}`].filter(Boolean).join('\n'),
     start: e.todo_el_dia ? { date: ini.slice(0, 10) } : { dateTime: ini, timeZone: ZONA },
     end: e.todo_el_dia ? { date: siguienteDia(ini.slice(0, 10)) } : { dateTime: fin, timeZone: ZONA },
     colorId: COLORES[e.tipo],

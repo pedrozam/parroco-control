@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
-import { comprobantePdf } from '../utils/comprobantePdf.js';
+import { comprobantePdf, opcionesRecibo } from '../utils/comprobantePdf.js';
+import { datosImpresion } from '../utils/impresion.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 
 export const rutas = Router();
@@ -68,7 +69,7 @@ rutas.get('/:id/comprobante', async (req, res) => {
   if (!fila.datos) throw new ErrorApi(404, 'No encontramos ese cobro');
   if (!fila.datos.automatico) throw new ErrorApi(422, 'El comprobante de este cobro es el recibo preimpreso');
   res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="recibo-${fila.datos.numero}.pdf"`, 'Cache-Control': 'no-store' });
-  res.send(Buffer.from(await comprobantePdf(fila.datos)));
+  res.send(Buffer.from(await comprobantePdf(fila.datos, { ...opcionesRecibo(req.query), impresion: await datosImpresion(fila.datos.id_parroquia) })));
 });
 
 rutas.get('/', async (req, res) => {
