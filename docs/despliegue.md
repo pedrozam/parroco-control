@@ -207,7 +207,7 @@ En el `.env` del servidor:
 ```bash
 BREVO_API_KEY=<la clave de API, empieza con xkeysib->
 BREVO_SENDER_EMAIL=pedrozam@pymsystems.com
-BREVO_SENDER_NAME=Párroco Control
+BREVO_SENDER_NAME="Párroco Control"
 # Opcional: a dónde llegan las solicitudes del sitio. Vacío: a EMAIL_USER o, si no hay, al remitente.
 EMAIL_AVISOS=
 ```
