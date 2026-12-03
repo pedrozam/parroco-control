@@ -5,7 +5,7 @@ import { after, before, beforeEach, afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import { reporteExcel, reportePdf } from '../src/utils/reportesContabilidad.js';
-import { documentoPersonalPdf, enLetras } from '../src/utils/documentoPersonalPdf.js';
+import { duracionEnTexto, documentoPersonalPdf, enLetras, faltantesDocumento } from '../src/utils/documentoPersonalPdf.js';
 import { armarReporteViaje, paraPdf, TIPOS_REPORTE_VIAJE } from '../src/utils/reportesViaje.js';
 import { comunionPdf } from '../src/utils/comunionPdf.js';
 
@@ -709,16 +709,42 @@ describe('personal', () => {
   it('cada vínculo tiene su documento de respaldo, y lo firmado se sube y se retira sin borrarse', async () => {
     assert.equal(enLetras(3520.5), 'tres mil quinientos veinte 50/100');
     assert.equal(enLetras(1000000), 'un millón 00/100');
-    const contrato = await contratar('Ana', { cargo: 'Secretaria', horario: [{ dia: 1, turnos: [{ desde: '08:00', hasta: '12:00' }] }] });
-    const datos = (await q('SELECT personal.f_datos_documento($1) d', [contrato]))[0].d;
+    assert.deepEqual([duracionEnTexto('2023-03-01', '2026-12-03'), duracionEnTexto('2026-11-20', '2026-12-03'), duracionEnTexto('2025-12-03', '2026-12-03')], ['3 años y 9 meses', '14 días', '1 año']);
+    const contrato = await contratar('Ana', { cargo: 'Secretaria', id_usuario: secretaria, horario: [{ dia: 1, turnos: [{ desde: '08:00', hasta: '12:00' }] }] });
+    let datos = (await q('SELECT personal.f_datos_documento($1) d', [contrato]))[0].d;
     assert.deepEqual([datos.tipo, datos.nombre, Number(datos.sueldo_mensual)], ['CONTRATO_TRABAJO', 'Ana Mamani', 3000]);
-    const pdf = Buffer.from(await documentoPersonalPdf(datos, { plazo: 'INDEFINIDO' }));
+    // Sin los datos de la persona el contrato no se arma: el formulario los pide y se guardan en su registro.
+    const o = { plazo: 'INDEFINIDO', firmante: 'P. Juan Pérez', ci_firmante: '1234567', lugar: 'Av. Busch 1', ciudad_firma: 'La Paz' };
+    assert.deepEqual(faltantesDocumento(datos, o), ['el documento de identidad de la persona', 'la fecha de nacimiento de la persona', 'el estado civil de la persona',
+      'la nacionalidad de la persona', 'el domicilio de la persona']);
+    const completar = (x) => llamar('personal.p_completar_datos_documento', { id: contrato, ...x });
+    assert.match((await completar({ fecha_nacimiento: hoy() })).notificacion, /entre 14 y 110 años/);
+    assert.match((await completar({ celular: '0123' })).notificacion, /8 dígitos/);
+    const c = await completar({ documento: { tipo: await id('TIPO_DOCUMENTO', 'CI_NACIONAL'), numero: '7654321' }, fecha_nacimiento: '1990-05-04',
+      id_estado_civil: (await q(`SELECT id FROM parametricas.f_clasificador('ESTADO_CIVIL') LIMIT 1`))[0].id, nacionalidad: 'Boliviana',
+      direccion: 'Calle 1 N° 2', celular: '71234567', funciones: 'atención de la secretaría y archivo' });
+    assert.equal(c.correcto, true, c.notificacion);
+    datos = (await q('SELECT personal.f_datos_documento($1) d', [contrato]))[0].d;
+    assert.deepEqual([datos.documento.endsWith('7654321'), datos.nacionalidad, datos.direccion, datos.celular, datos.funciones],
+      [true, 'Boliviana', 'Calle 1 N° 2', '71234567', 'atención de la secretaría y archivo']);
+    assert.deepEqual(faltantesDocumento(datos, o), []);
+    assert.equal((await q('SELECT telefono FROM workflow.wf_usuario WHERE id_usuario = $1', [secretaria]))[0].telefono, '71234567', 'el celular pasa al usuario');
+    if (datos.id_clero_firmante) {
+      assert.equal((await completar({ ci_firmante: '1234567 lp' })).correcto, true);
+      assert.equal((await q('SELECT parroquia.f_ci_clero($1) ci', [datos.id_clero_firmante]))[0].ci, '1234567 LP', 'la cédula de quien firma queda en el clero');
+    }
+    // Un campo vacío no borra lo guardado.
+    assert.equal((await completar({ direccion: '', nacionalidad: '' })).correcto, true);
+    assert.equal((await q('SELECT personal.f_datos_documento($1) d', [contrato]))[0].d.direccion, 'Calle 1 N° 2');
+    const pdf = Buffer.from(await documentoPersonalPdf(datos, o));
     assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+    const cert = Buffer.from(await documentoPersonalPdf(datos, { firmante: 'P. Juan Pérez', texto: 'Buen desempeño.' }, { certificado: true }));
+    assert.equal(cert.subarray(0, 5).toString(), '%PDF-');
     const vol = await gestionPersonal({ transaccion: 'CREAR_PERSONAL', id_persona: await persona('Lía'), tipo_vinculo: await id('TIPO_VINCULO', 'VOLUNTARIO'),
       area: await id('AREA_PERSONAL', 'PASTORAL'), fecha_ingreso: hoy() });
     const dv = (await q('SELECT personal.f_datos_documento($1) d', [vol.datoadicional]))[0].d;
     assert.equal(dv.tipo, 'VOLUNTARIADO');
-    assert.ok((await documentoPersonalPdf(dv, {})).length > 1000);
+    assert.deepEqual(faltantesDocumento(dv, { firmante: 'P. Juan Pérez', ciudad_firma: 'La Paz' }, { certificado: true }), ['el documento de identidad de la persona']);
 
     const doc = (await q('SELECT personal.f_agregar_documento($1, $2, $3, $4, $5) id', [contrato, 'CONTRATO_TRABAJO', 'Firmado', 'x.pdf', 'application/pdf']))[0].id;
     assert.ok(doc);

@@ -9,8 +9,11 @@ const TINTA = rgb(0.1, 0.13, 0.15);
 const GRIS = rgb(0.4, 0.45, 0.48);
 const LINEA = rgb(0.75, 0.78, 0.8);
 
-const dmy = (f) => String(f ?? '').slice(0, 10).split('-').reverse().join('/');
-const diaFecha = (f) => new Date(`${String(f).slice(0, 10)}T12:00:00`).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long' });
+// Las fechas llegan como texto (de un JSON) o como Date (una columna date que convierte pg): las dos se leen igual.
+const dos = (n) => String(n).padStart(2, '0');
+const iso = (f) => (f instanceof Date ? `${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}` : String(f ?? '').slice(0, 10));
+const dmy = (f) => iso(f).split('-').reverse().join('/');
+const diaFecha = (f) => new Date(`${iso(f)}T12:00:00`).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long' });
 
 const ajustar = (t, fuente, tamano, ancho) => {
   const lineas = [];

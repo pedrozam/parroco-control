@@ -31,6 +31,7 @@
           <h3 class="font-semibold">Documentos de respaldo</h3>
           <div v-if="detalle.puede_documentos" class="flex flex-wrap gap-2">
             <PcBoton v-if="detalle.tipo_documento" variante="secundario" icono="description" @click="abrirGenerar">Generar {{ NOMBRE_DOCUMENTO[detalle.tipo_documento].toLowerCase() }}</PcBoton>
+            <PcBoton v-if="detalle.tipo_documento" variante="secundario" icono="workspace_premium" @click="abrirCertificado">{{ NOMBRE_CERTIFICADO[detalle.tipo_documento] }}</PcBoton>
             <PcBoton variante="secundario" icono="upload_file" @click="abrirSubir">Subir firmado</PcBoton>
           </div>
         </div>
@@ -109,6 +110,7 @@
         <PcSelect v-model="form.tipo_vinculo" etiqueta="Vínculo" :opciones="clas('TIPO_VINCULO')" :buscable="false" requerido />
         <PcSelect v-model="form.area" etiqueta="Área" :opciones="clas('AREA_PERSONAL')" :buscable="false" requerido />
         <PcInput v-model="form.cargo" etiqueta="Cargo" ayuda="Opcional" />
+        <PcTextarea v-model="form.funciones" etiqueta="Funciones" :filas="2" :largo="600" ayuda="Opcional: las tareas que realiza. Las usan el contrato y el certificado" class="sm:col-span-2" />
         <PcFecha v-model="form.fecha_ingreso" etiqueta="Fecha de ingreso" :minimo="String(parametros.ingreso_minimo ?? '').slice(0, 10)" :maximo="hoy" requerido />
         <PcInput v-if="conSueldo" v-model="form.sueldo_mensual" etiqueta="Sueldo mensual (Bs)" modo-entrada="decimal" patron="^[0-9]{1,10}([.][0-9]{1,2})?$" mensaje-patron="Un monto válido" requerido />
       </div>
@@ -141,16 +143,9 @@
 
   <PcDialog v-model="dialogoGenerar" :titulo="`Generar ${NOMBRE_DOCUMENTO[detalle?.tipo_documento]?.toLowerCase() ?? 'documento'}`" ancho="amplio" formulario>
     <form id="form-generar" class="space-y-4" @submit.prevent="generar">
-      <p class="text-sm text-suave">Se arma con los datos del personal y de su ficha de feligrés (documento de identidad, edad, domicilio). Lo que falte sale como línea para completar a mano.</p>
+      <p class="text-sm text-suave">Se arma con los datos del personal y de su ficha de feligrés. Complete lo que falte: se guarda en su registro y el documento sale sin espacios en blanco.</p>
       <div v-for="a in avisosDocumento" :key="a" class="flex gap-2 rounded-xl border border-alerta/40 bg-alerta/10 p-3 text-sm"><PcIcono nombre="warning" :tamano="18" class="mt-0.5 shrink-0 text-alerta" />{{ a }}</div>
-      <div class="grid gap-4 sm:grid-cols-2">
-        <PcInput v-model="formDoc.firmante" etiqueta="Firma por la parroquia" ayuda="Si lo deja vacío, el párroco" />
-        <PcInput v-model="formDoc.ci_firmante" etiqueta="Su cédula de identidad" ayuda="Opcional" />
-        <PcInput v-model="formDoc.nit" etiqueta="NIT de la parroquia" ayuda="Opcional" />
-        <PcInput v-model="formDoc.nacionalidad" etiqueta="Nacionalidad de la persona" ayuda="Opcional" />
-      </div>
-      <PcTextarea v-model="formDoc.funciones" :etiqueta="detalle?.tipo_documento === 'VOLUNTARIADO' ? 'En qué colabora' : 'Funciones'" :filas="2" :largo="600" ayuda="Si lo deja vacío se usan el cargo y el área" />
-      <PcInput v-if="detalle?.tipo_documento !== 'VOLUNTARIADO'" v-model="formDoc.lugar" etiqueta="Lugar de trabajo" ayuda="Si lo deja vacío, la dirección de la parroquia" />
+      <DatosDocumento v-if="dialogoGenerar && detalle" ref="datosContrato" :id-personal="detalle.id_personal" />
       <template v-if="detalle?.tipo_documento === 'CONTRATO_TRABAJO'">
         <div class="flex rounded-xl border border-borde p-1" role="radiogroup" aria-label="Plazo">
           <button v-for="p in [{ id: 'INDEFINIDO', n: 'Plazo indefinido' }, { id: 'FIJO', n: 'Plazo fijo' }]" :key="p.id" type="button" role="radio" :aria-checked="formDoc.plazo === p.id"
@@ -163,7 +158,7 @@
       </div>
       <PcInput v-if="detalle?.tipo_documento === 'VOLUNTARIADO'" v-model="formDoc.reembolso" etiqueta="Gastos que se le reembolsan" ayuda="Opcional, por ejemplo: transporte y refrigerio" />
       <div class="grid gap-4 sm:grid-cols-2">
-        <PcInput v-model="formDoc.ciudad_firma" etiqueta="Ciudad donde se firma" ayuda="Opcional" />
+        <PcInput v-model="formDoc.ciudad_firma" etiqueta="Ciudad donde se firma" :requerido="!datosContrato?.datos?.ciudad" :ayuda="datosContrato?.datos?.ciudad ? 'Si lo deja vacío, la de la parroquia' : ''" />
         <PcFecha v-model="formDoc.fecha_firma" etiqueta="Fecha de firma" requerido />
       </div>
       <p class="text-xs text-suave">Es un modelo de referencia: revíselo con un abogado antes de firmarlo. El contrato de trabajo se presenta para su refrendo en la Jefatura Departamental de Trabajo.</p>
@@ -172,6 +167,31 @@
       <PcBotonLimpiar class="sm:mr-auto" @click="abrirGenerar" />
       <PcBoton variante="secundario" @click="dialogoGenerar = false">Cancelar</PcBoton>
       <PcBoton tipo="submit" form="form-generar" icono="description" :cargando="guardando">Generar</PcBoton>
+    </template>
+  </PcDialog>
+
+  <PcDialog v-model="dialogoCertificado" :titulo="NOMBRE_CERTIFICADO[detalle?.tipo_documento] ?? 'Certificado'" ancho="amplio" formulario>
+    <form id="form-certificado" class="space-y-4" @submit.prevent="generarCertificado">
+      <p class="text-sm text-suave">{{ periodoCertificado }}</p>
+      <PcFecha v-model="formCert.hasta" etiqueta="Hasta" :minimo="String(detalle?.fecha_ingreso ?? '').slice(0, 10)"
+        :ayuda="detalle?.fecha_retiro ? 'La fecha de retiro registrada' : 'Vacío: hasta la fecha. Si pone una fecha futura, se indica hasta cuándo seguirá'" />
+      <DatosDocumento v-if="dialogoCertificado && detalle" ref="datosCertificado" :id-personal="detalle.id_personal" certificado />
+      <div class="flex flex-wrap gap-x-6">
+        <label v-if="detalle?.horario?.length" class="flex min-h-11 items-center gap-3 text-sm font-medium"><input v-model="formCert.con_horario" type="checkbox" class="size-5 accent-acento" />Incluir el horario</label>
+        <label v-if="detalle?.tipo_documento !== 'VOLUNTARIADO' && (detalle?.sueldo_mensual || detalle?.pago_diario)" class="flex min-h-11 items-center gap-3 text-sm font-medium">
+          <input v-model="formCert.con_pago" type="checkbox" class="size-5 accent-acento" />Incluir {{ detalle?.tipo_documento === 'CONTRATO_TRABAJO' ? 'el sueldo' : 'el pago' }}</label>
+      </div>
+      <PcTextarea v-model="formCert.texto" etiqueta="Texto adicional" :filas="4" :largo="2000"
+        ayuda="Opcional. Lo que quiera agregar: desempeño, responsabilidades, motivo. Cada línea sale como un párrafo, antes del cierre" />
+      <div class="grid gap-4 sm:grid-cols-2">
+        <PcInput v-model="formCert.ciudad_firma" etiqueta="Ciudad" :requerido="!datosCertificado?.datos?.ciudad" :ayuda="datosCertificado?.datos?.ciudad ? 'Si lo deja vacío, la de la parroquia' : ''" />
+        <PcFecha v-model="formCert.fecha_firma" etiqueta="Fecha del certificado" requerido />
+      </div>
+    </form>
+    <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="abrirCertificado" />
+      <PcBoton variante="secundario" @click="dialogoCertificado = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-certificado" icono="workspace_premium" :cargando="guardando">Generar</PcBoton>
     </template>
   </PcDialog>
 
@@ -257,6 +277,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { abrirArchivo, abrirArchivoPost, api, subirArchivo } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
+import DatosDocumento from './DatosDocumento.vue';
 import { useToasts } from '@/stores/toasts';
 
 const columnas = [
@@ -265,7 +286,7 @@ const columnas = [
   { campo: 'fechas', titulo: 'Fechas' },
   { campo: 'estado', titulo: 'Estado' },
 ];
-const VACIO = { id: null, id_persona: null, tipo_vinculo: null, area: null, cargo: '', fecha_ingreso: '', sueldo_mensual: '', modalidad_pago: '', pago_diario: '', horario: [], id_usuario: null, observaciones: '' };
+const VACIO = { id: null, id_persona: null, tipo_vinculo: null, area: null, cargo: '', funciones: '', fecha_ingreso: '', sueldo_mensual: '', modalidad_pago: '', pago_diario: '', horario: [], id_usuario: null, observaciones: '' };
 const MODALIDADES = [{ id: '', nombre: 'Sin pago' }, { id: 'MENSUAL', nombre: 'Pago mensual' }, { id: 'DIARIO', nombre: 'Pago por día' }];
 const NOMBRES_DIA = ['', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 // «Lun a Vie 08:00–12:00 y 15:00–19:00 · Sáb 09:00–13:00»: días seguidos con el mismo horario van juntos.
@@ -331,12 +352,42 @@ const avisosDocumento = computed(() => {
   return avisos;
 });
 const abrirGenerar = () => {
-  Object.assign(formDoc, { firmante: '', ci_firmante: '', nit: '', nacionalidad: 'boliviana', funciones: '', lugar: '', plazo: 'INDEFINIDO',
-    fecha_fin: '', motivo_plazo: '', reembolso: '', ciudad_firma: '', fecha_firma: hoy.value });
+  Object.assign(formDoc, { plazo: 'INDEFINIDO', fecha_fin: '', motivo_plazo: '', reembolso: '', ciudad_firma: '', fecha_firma: hoy.value });
+  if (dialogoGenerar.value) datosContrato.value?.cargar();
   dialogoGenerar.value = true;
 };
+const datosContrato = ref(null);
+const datosCertificado = ref(null);
+// Manda el documento con lo que el formulario completó (se guarda en su registro) y vuelve a leer la ficha.
+const generarConDatos = async (ruta, form, bloque) => {
+  const completar = bloque?.completar();
+  await abrirArchivoPost(`/personal/personas/${detalle.value.id_personal}/${ruta}`, { ...form, ...bloque?.opciones(), completar });
+  if (completar) await recargarDetalle();
+};
+// ---------------------------------------------------------------- certificado de trabajo
+const NOMBRE_CERTIFICADO = { CONTRATO_TRABAJO: 'Certificado de trabajo', SERVICIOS_EVENTUALES: 'Certificado de trabajo eventual', VOLUNTARIADO: 'Certificado de servicio voluntario' };
+const dialogoCertificado = ref(false);
+const formCert = reactive({});
+const periodoCertificado = computed(() => {
+  const d = detalle.value;
+  if (!d) return '';
+  const fin = formCert.hasta;
+  const termino = d.estado !== 'ACTIVO' || (fin && fin <= hoy.value);
+  return `Certifica el servicio desde el ${dmy(d.fecha_ingreso)} ${termino && fin ? `hasta el ${dmy(fin)}` : fin ? `y que seguirá hasta el ${dmy(fin)}` : 'hasta la fecha'}, `
+    + 'con los datos de su ficha. Si ya terminó, el texto sale en pasado.';
+});
+const abrirCertificado = () => {
+  Object.assign(formCert, { hasta: String(detalle.value.fecha_retiro ?? '').slice(0, 10), con_horario: false, con_pago: false, texto: '', ciudad_firma: '', fecha_firma: hoy.value });
+  if (dialogoCertificado.value) datosCertificado.value?.cargar();
+  dialogoCertificado.value = true;
+};
+const generarCertificado = () => ejecutarGuardado(async () => {
+  await generarConDatos('certificado', formCert, datosCertificado.value);
+  dialogoCertificado.value = false;
+});
 const generar = () => ejecutarGuardado(async () => {
-  await abrirArchivoPost(`/personal/personas/${detalle.value.id_personal}/documento`, formDoc);
+  if (datosContrato.value?.fichaFalta?.length) throw new Error(`Falta en la ficha del personal: ${datosContrato.value.fichaFalta.join(', ')}`);
+  await generarConDatos('documento', formDoc, datosContrato.value);
   dialogoGenerar.value = false;
 });
 const abrirSubir = () => {
@@ -384,8 +435,8 @@ const ver = (id) => ejecutar(async () => { detalle.value = null; dialogoVer.valu
 
 const abrirForm = (d) => {
   Object.assign(form, VACIO, d ? {
-    id: d.id_personal, tipo_vinculo: d.tipo_vinculo, area: d.area, cargo: d.cargo ?? '', fecha_ingreso: String(d.fecha_ingreso).slice(0, 10), sueldo_mensual: d.sueldo_mensual ?? '',
-    modalidad_pago: d.con_sueldo ? '' : (d.modalidad_pago ?? ''), pago_diario: d.pago_diario ?? '', horario: structuredClone(d.horario ?? []),
+    id: d.id_personal, tipo_vinculo: d.tipo_vinculo, area: d.area, cargo: d.cargo ?? '', funciones: d.funciones ?? '', fecha_ingreso: String(d.fecha_ingreso).slice(0, 10), sueldo_mensual: d.sueldo_mensual ?? '',
+    modalidad_pago: d.con_sueldo ? '' : (d.modalidad_pago ?? ''), pago_diario: d.pago_diario ?? '', horario: JSON.parse(JSON.stringify(d.horario ?? [])),
     id_usuario: d.id_usuario, observaciones: d.observaciones ?? '',
   } : { fecha_ingreso: hoy.value });
   dialogoForm.value = true;

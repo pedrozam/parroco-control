@@ -12,6 +12,7 @@
         <div class="grid gap-4 sm:grid-cols-2">
           <PcSelectClasificador v-model="form.id_sexo" grupo="SEXO" etiqueta="Sexo" />
           <PcSelectClasificador v-model="form.id_estado_civil" grupo="ESTADO_CIVIL" etiqueta="Estado civil" />
+          <PcInput v-model="form.nacionalidad" etiqueta="Nacionalidad" ayuda="Por ejemplo: boliviana" />
         </div>
         <PcFechaPrecision v-model:fecha="form.fecha_nacimiento" v-model:precision="form.precision_nacimiento" etiqueta="Fecha de nacimiento" :minimo="parametros.fecha_minima" :maximo="hoy" />
       </section>
@@ -100,7 +101,7 @@ import { useToasts } from '@/stores/toasts';
 const sesion = useSesion();
 const VACIO = {
   nombres: '', primer_apellido: '', segundo_apellido: '', id_sexo: null, id_estado_civil: null,
-  fecha_nacimiento: '', precision_nacimiento: 'EXACTA', celular: '', correo: '', direccion: '', id_territorio_residencia: null,
+  fecha_nacimiento: '', precision_nacimiento: 'EXACTA', celular: '', correo: '', direccion: '', nacionalidad: '', id_territorio_residencia: null,
   id_madre: null, id_padre: null, fallecido: false, fecha_fallecimiento: '', precision_fallecimiento: 'EXACTA',
 };
 
@@ -140,7 +141,7 @@ const cargarPersona = async () => {
     primer_apellido: p.primer_apellido ?? '', segundo_apellido: p.segundo_apellido ?? '',
     fecha_nacimiento: fecha(p.fecha_nacimiento), precision_nacimiento: p.precision_nacimiento ?? 'EXACTA',
     fecha_fallecimiento: fecha(p.fecha_fallecimiento), precision_fallecimiento: p.precision_fallecimiento ?? 'EXACTA',
-    celular: p.celular ?? '', correo: p.correo ?? '', direccion: p.direccion ?? '',
+    celular: p.celular ?? '', correo: p.correo ?? '', direccion: p.direccion ?? '', nacionalidad: p.nacionalidad ?? '',
     documentos: p.documentos.map((d) => ({ ...d, clave: siguienteClave++, complemento: d.complemento ?? '' })),
   });
   nombres.madre = p.madre;

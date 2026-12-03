@@ -3,7 +3,7 @@ import express, { Router } from 'express';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
 import { borrarArchivo, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
-import { documentoPersonalPdf } from '../utils/documentoPersonalPdf.js';
+import { documentoPersonalPdf, faltantesDocumento } from '../utils/documentoPersonalPdf.js';
 import { ErrorApi } from '../utils/ErrorApi.js';
 import { datosImpresion } from '../utils/impresion.js';
 
@@ -36,20 +36,61 @@ gestion('/personas', 'personal.p_gestion_personal');
 const carpetaDocumentos = (req) => ['personal', req.ctx.idParroquia];
 const corto = (v, n = 200) => String(v ?? '').trim().slice(0, n);
 
-// Arma el documento que corresponde al vínculo (contrato de trabajo, servicios eventuales o voluntariado) para firmar.
-rutas.post('/personas/:id/documento', async (req, res) => {
+const datosDocumento = async (req) => {
   const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT personal.f_datos_documento($1) AS datos', [id(req.params.id)]));
   if (!f.datos) throw new ErrorApi(404, 'No encontramos a la persona o no tiene permiso para sus documentos');
   if (!f.datos.tipo) throw new ErrorApi(422, 'Su vínculo no tiene un documento previsto');
+  return f.datos;
+};
+// Lo que el formulario completó se guarda en su registro (feligrés, personal, usuario, clero) antes de armar el documento.
+const completarDatos = async (req) => {
+  const c = req.body?.completar;
+  if (!c || typeof c !== 'object') return;
+  await enContexto(req.ctx, (cli) => gestionar(cli, 'personal.p_completar_datos_documento', { ...c, id: id(req.params.id) }));
+};
+const exigirCompletos = (d, o, certificado) => {
+  const f = faltantesDocumento(d, o, { certificado });
+  if (f.length) throw new ErrorApi(422, `Para generar el documento falta: ${f.join(', ')}.`);
+};
+
+// Los datos con que se arma el documento y lo que falta, para que el formulario lo pida.
+rutas.get('/personas/:id/datos-documento', async (req, res) => {
+  const d = await datosDocumento(req);
+  res.json({ ...d, faltan_contrato: faltantesDocumento(d, {}), faltan_certificado: faltantesDocumento(d, {}, { certificado: true }) });
+});
+
+// Arma el documento que corresponde al vínculo (contrato de trabajo, servicios eventuales o voluntariado) para firmar.
+rutas.post('/personas/:id/documento', async (req, res) => {
+  await completarDatos(req);
+  const d = await datosDocumento(req);
   const b = req.body ?? {};
   const opciones = {
-    firmante: corto(b.firmante, 120) || f.datos.representante, ci_firmante: corto(b.ci_firmante, 30), nit: corto(b.nit, 30),
-    nacionalidad: corto(b.nacionalidad, 40), funciones: corto(b.funciones, 600), lugar: corto(b.lugar, 200),
+    firmante: corto(b.firmante, 120) || d.representante, ci_firmante: corto(b.ci_firmante, 30),
+    funciones: corto(b.funciones, 600), lugar: corto(b.lugar, 200),
     plazo: b.plazo === 'FIJO' ? 'FIJO' : 'INDEFINIDO', fecha_fin: fecha(b.fecha_fin), motivo_plazo: corto(b.motivo_plazo, 300),
     reembolso: corto(b.reembolso, 200), ciudad_firma: corto(b.ciudad_firma, 80), fecha_firma: fecha(b.fecha_firma),
   };
-  const bytes = await documentoPersonalPdf(f.datos, opciones, { logo: (await datosImpresion(req.ctx.idParroquia)).logo });
-  enviarArchivo(res, Buffer.from(bytes), 'application/pdf', `${f.datos.tipo.toLowerCase()}-${id(req.params.id)}.pdf`);
+  if (opciones.fecha_fin && opciones.fecha_fin < String(d.fecha_ingreso).slice(0, 10)) throw new ErrorApi(422, 'La fecha de fin no puede ser anterior a la de ingreso');
+  exigirCompletos(d, opciones, false);
+  const bytes = await documentoPersonalPdf(d, opciones, { logo: (await datosImpresion(req.ctx.idParroquia)).logo });
+  enviarArchivo(res, Buffer.from(bytes), 'application/pdf', `${d.tipo.toLowerCase()}-${id(req.params.id)}.pdf`);
+});
+
+// Certificado de trabajo según el vínculo: el tiempo de servicio (hasta la fecha, hasta el retiro o hasta el fin acordado),
+// los servicios que presta y el texto que agregue el párroco.
+rutas.post('/personas/:id/certificado', async (req, res) => {
+  await completarDatos(req);
+  const d = await datosDocumento(req);
+  const b = req.body ?? {};
+  const opciones = {
+    firmante: corto(b.firmante, 120) || d.representante, cargo_firmante: corto(b.cargo_firmante, 60),
+    funciones: corto(b.funciones, 600), hasta: fecha(b.hasta), con_horario: b.con_horario === true, con_pago: b.con_pago === true,
+    texto: corto(b.texto, 2000), ciudad_firma: corto(b.ciudad_firma, 80), fecha_firma: fecha(b.fecha_firma),
+  };
+  if (opciones.hasta && opciones.hasta < String(d.fecha_ingreso).slice(0, 10)) throw new ErrorApi(422, 'La fecha de fin no puede ser anterior a la de ingreso');
+  exigirCompletos(d, opciones, true);
+  const bytes = await documentoPersonalPdf(d, opciones, { logo: (await datosImpresion(req.ctx.idParroquia)).logo, certificado: true });
+  enviarArchivo(res, Buffer.from(bytes), 'application/pdf', `certificado-${id(req.params.id)}.pdf`);
 });
 
 // El documento firmado (o el refrendo, u otro anexo), escaneado en PDF o foto.

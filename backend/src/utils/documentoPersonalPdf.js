@@ -14,7 +14,6 @@ const M = 25 * MM;
 const UTIL = ANCHO - 2 * M;
 const TINTA = rgb(0.08, 0.1, 0.12);
 const GRIS = rgb(0.42, 0.45, 0.48);
-const BLANCO = '____________________';
 
 // ---------------------------------------------------------------- textos auxiliares
 const UNIDADES = ['', 'un', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'trece', 'catorce', 'quince',
@@ -46,7 +45,7 @@ export const enLetras = (valor) => {
 
 const bs = (v) => Number(v ?? 0).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const monto = (v) => `Bs ${bs(v)} (${enLetras(v)} bolivianos)`;
-const fechaLarga = (v) => (v ? new Date(`${String(v).slice(0, 10)}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : BLANCO);
+const fechaLarga = (v) => (v ? new Date(`${String(v).slice(0, 10)}T12:00:00Z`).toLocaleDateString('es-BO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '');
 const edad = (v) => {
   if (!v) return null;
   const n = new Date(`${String(v).slice(0, 10)}T12:00:00Z`);
@@ -73,21 +72,50 @@ const horasTexto = (h) => `${Number.isInteger(h) ? h : h.toFixed(1).replace('.',
 const ORDINALES = ['PRIMERA', 'SEGUNDA', 'TERCERA', 'CUARTA', 'QUINTA', 'SEXTA', 'SÉPTIMA', 'OCTAVA', 'NOVENA', 'DÉCIMA', 'UNDÉCIMA', 'DUODÉCIMA',
   'DECIMOTERCERA', 'DECIMOCUARTA', 'DECIMOQUINTA'];
 
+// Los datos que el documento no puede dejar en blanco. La API rechaza el documento si falta alguno y el formulario lo pide;
+// lo que se completa ahí se guarda en su registro (feligrés, personal, clero).
+export const faltantesDocumento = (d, o = {}, { certificado = false } = {}) => {
+  const f = [];
+  if (!(o.firmante || d.representante)) f.push('el nombre de quien firma por la parroquia');
+  if (!d.documento) f.push('el documento de identidad de la persona');
+  if (!(o.ciudad_firma || d.ciudad)) f.push('la ciudad');
+  if (certificado) return f;
+  if (!(o.ci_firmante || d.ci_firmante)) f.push('la cédula de identidad de quien firma');
+  if (!d.fecha_nacimiento) f.push('la fecha de nacimiento de la persona');
+  if (!d.estado_civil) f.push('el estado civil de la persona');
+  if (!(o.nacionalidad || d.nacionalidad)) f.push('la nacionalidad de la persona');
+  if (!d.direccion) f.push('el domicilio de la persona');
+  if (!(o.lugar || d.direccion_parroquia)) f.push('la dirección de la parroquia o el lugar de trabajo');
+  if (!(o.funciones || d.funciones || d.cargo)) f.push(d.tipo === 'VOLUNTARIADO' ? 'en qué colabora' : 'las funciones');
+  if (d.tipo === 'CONTRATO_TRABAJO') {
+    if (!d.cargo) f.push('el cargo');
+    if (!Number(d.sueldo_mensual)) f.push('el sueldo mensual (en la ficha del personal)');
+    if (!d.horario?.length) f.push('el horario de trabajo (en la ficha del personal)');
+    if (o.plazo === 'FIJO' && !o.fecha_fin) f.push('la fecha de fin del contrato');
+    if (o.plazo === 'FIJO' && !o.motivo_plazo) f.push('por qué el contrato es a plazo fijo');
+  }
+  if (d.tipo === 'SERVICIOS_EVENTUALES') {
+    if (!o.fecha_fin) f.push('la fecha de fin del servicio');
+    if (!(d.modalidad_pago === 'DIARIO' ? Number(d.pago_diario) : Number(d.sueldo_mensual))) f.push('el pago (en la ficha del personal)');
+  }
+  return f;
+};
+
 const partes = (d, o, quien) => {
   const persona = [
     `${d.nombre}`,
-    d.documento ? `con ${d.documento.charAt(0).toLowerCase()}${d.documento.slice(1)}` : `con cédula de identidad N° ${BLANCO}`,
-    `de ${edad(d.fecha_nacimiento) ?? '____'} años de edad`,
-    `estado civil ${d.estado_civil?.toLowerCase() ?? BLANCO}`,
-    `de nacionalidad ${o.nacionalidad || BLANCO}`,
-    `con domicilio en ${d.direccion ?? BLANCO}`,
+    `con ${d.documento.charAt(0).toLowerCase()}${d.documento.slice(1)}`,
+    `de ${edad(d.fecha_nacimiento)} años de edad`,
+    `estado civil ${d.estado_civil.toLowerCase()}`,
+    `de nacionalidad ${(o.nacionalidad || d.nacionalidad).toLowerCase()}`,
+    `con domicilio en ${d.direccion}`,
   ].join(', ');
-  return `${d.parroquia}, con domicilio en ${d.direccion_parroquia ?? BLANCO}${d.ciudad ? `, ${d.ciudad}` : ''}${o.nit ? `, con NIT ${o.nit}` : ''}, `
-    + `representada por ${o.firmante || BLANCO}, con cédula de identidad N° ${o.ci_firmante || BLANCO}, en su calidad de párroco y responsable de la parroquia, `
+  return `${d.parroquia}, con domicilio en ${d.direccion_parroquia || o.lugar}${d.ciudad ? `, ${d.ciudad}` : ''}, `
+    + `representada por ${o.firmante}, con cédula de identidad N° ${o.ci_firmante || d.ci_firmante}, en su calidad de párroco y responsable de la parroquia, `
     + `que en adelante se denominará «LA PARROQUIA»; y ${persona}, que en adelante se denominará «${quien}».`;
 };
-const funciones = (d, o) => o.funciones || [d.cargo, d.area ? `en el área de ${d.area.toLowerCase()}` : null].filter(Boolean).join(', ') || BLANCO;
-const lugar = (d, o) => o.lugar || [d.direccion_parroquia, d.ciudad].filter(Boolean).join(', ') || BLANCO;
+const funciones = (d, o) => o.funciones || d.funciones || [d.cargo, d.area ? `en el área de ${d.area.toLowerCase()}` : null].filter(Boolean).join(', ');
+const lugar = (d, o) => o.lugar || [d.direccion_parroquia, d.ciudad].filter(Boolean).join(', ');
 const horario = (d) => (d.horario?.length ? horarioEnTexto(d.horario) : null);
 
 const contratoTrabajo = (d, o) => {
@@ -99,13 +127,13 @@ const contratoTrabajo = (d, o) => {
     intro: 'Conste por el presente documento privado, que con el solo reconocimiento de firmas surtirá efectos de instrumento público, el Contrato Individual de Trabajo que se suscribe al amparo de la Ley General del Trabajo, su Decreto Reglamentario y demás disposiciones laborales vigentes, de acuerdo con las cláusulas siguientes:',
     clausulas: [
       ['De las partes', `Intervienen en la suscripción del presente contrato: ${partes(d, o, 'EL TRABAJADOR')}`],
-      ['Del objeto', `LA PARROQUIA contrata los servicios personales de EL TRABAJADOR para que desempeñe el cargo de ${d.cargo || BLANCO}${d.area ? ` en el área de ${d.area.toLowerCase()}` : ''}, con las siguientes funciones: ${funciones(d, o)}. EL TRABAJADOR cumplirá además las tareas afines a su cargo que razonablemente le encomiende LA PARROQUIA.`],
+      ['Del objeto', `LA PARROQUIA contrata los servicios personales de EL TRABAJADOR para que desempeñe el cargo de ${d.cargo}${d.area ? ` en el área de ${d.area.toLowerCase()}` : ''}, con las siguientes funciones: ${funciones(d, o)}. EL TRABAJADOR cumplirá además las tareas afines a su cargo que razonablemente le encomiende LA PARROQUIA.`],
       ['Del lugar de trabajo', `EL TRABAJADOR prestará sus servicios en ${lugar(d, o)}, y en los templos, capillas y ambientes de LA PARROQUIA cuando sus funciones lo requieran.`],
       ['De la duración', fijo
-        ? `El presente contrato rige desde el ${fechaLarga(d.fecha_ingreso)} hasta el ${fechaLarga(o.fecha_fin)}, a plazo fijo, por la naturaleza temporal del trabajo: ${o.motivo_plazo || BLANCO}. Si a su vencimiento EL TRABAJADOR continúa prestando servicios sin nuevo contrato, la relación se entenderá a plazo indefinido.`
+        ? `El presente contrato rige desde el ${fechaLarga(d.fecha_ingreso)} hasta el ${fechaLarga(o.fecha_fin)}, a plazo fijo, por la naturaleza temporal del trabajo: ${o.motivo_plazo}. Si a su vencimiento EL TRABAJADOR continúa prestando servicios sin nuevo contrato, la relación se entenderá a plazo indefinido.`
         : `El presente contrato rige desde el ${fechaLarga(d.fecha_ingreso)} por tiempo indefinido. Los primeros noventa (90) días se consideran período de prueba, conforme a la normativa laboral vigente.`],
-      ['De la jornada y el horario', `La jornada de trabajo no excederá de ocho (8) horas diarias ni de cuarenta y ocho (48) horas semanales, conforme al artículo 46 de la Ley General del Trabajo.${horario(d) ? ` El horario de trabajo es: ${horario(d)}, con un total de ${horasTexto(h)} a la semana.` : ` El horario de trabajo será: ${BLANCO}.`} EL TRABAJADOR goza de un día de descanso semanal. Por la naturaleza de las celebraciones religiosas, cuando el trabajo deba prestarse en domingo o feriado, LA PARROQUIA otorgará el descanso compensatorio o el pago que corresponda por ley.`],
-      ['De la remuneración', `LA PARROQUIA pagará a EL TRABAJADOR un haber mensual de ${d.sueldo_mensual ? monto(d.sueldo_mensual) : `Bs ${BLANCO}`}, pagadero por mes vencido mediante planilla de sueldos, del cual se descontarán únicamente los aportes laborales a la seguridad social y los descuentos autorizados por ley. El haber no será inferior al salario mínimo nacional vigente.`],
+      ['De la jornada y el horario', `La jornada de trabajo no excederá de ocho (8) horas diarias ni de cuarenta y ocho (48) horas semanales, conforme al artículo 46 de la Ley General del Trabajo. El horario de trabajo es: ${horario(d)}, con un total de ${horasTexto(h)} a la semana. EL TRABAJADOR goza de un día de descanso semanal. Por la naturaleza de las celebraciones religiosas, cuando el trabajo deba prestarse en domingo o feriado, LA PARROQUIA otorgará el descanso compensatorio o el pago que corresponda por ley.`],
+      ['De la remuneración', `LA PARROQUIA pagará a EL TRABAJADOR un haber mensual de ${monto(d.sueldo_mensual)}, pagadero por mes vencido mediante planilla de sueldos, del cual se descontarán únicamente los aportes laborales a la seguridad social y los descuentos autorizados por ley. El haber no será inferior al salario mínimo nacional vigente.`],
       ['De los beneficios sociales', 'EL TRABAJADOR tendrá derecho al aguinaldo de Navidad, a las vacaciones anuales según su antigüedad, al bono de antigüedad cuando corresponda, y a la indemnización y el desahucio en los casos que establece la ley, además de los demás beneficios sociales reconocidos por la normativa laboral vigente.'],
       ['De la seguridad social', 'LA PARROQUIA afiliará a EL TRABAJADOR al ente gestor de salud de corto plazo y al Sistema Integral de Pensiones, y depositará oportunamente los aportes patronales y laborales que correspondan.'],
       ['De las obligaciones de EL TRABAJADOR', 'EL TRABAJADOR se obliga a: a) cumplir sus funciones con diligencia, puntualidad y buena fe; b) cumplir el horario y las instrucciones de LA PARROQUIA relativas al trabajo; c) cuidar los bienes, objetos litúrgicos, libros y documentos de LA PARROQUIA a su cargo; d) guardar reserva sobre los datos personales de los feligreses, los libros sacramentales y la información que conozca por su trabajo, aun después de terminado el contrato; e) mantener un trato respetuoso, acorde con el carácter religioso de LA PARROQUIA.'],
@@ -121,8 +149,8 @@ const contratoTrabajo = (d, o) => {
 const serviciosEventuales = (d, o) => {
   const diario = d.modalidad_pago === 'DIARIO';
   const pago = diario
-    ? `${d.pago_diario ? monto(d.pago_diario) : `Bs ${BLANCO}`} por cada día de servicio efectivamente prestado`
-    : `${d.sueldo_mensual ? monto(d.sueldo_mensual) : `Bs ${BLANCO}`} por cada mes de servicio`;
+    ? `${monto(d.pago_diario)} por cada día de servicio efectivamente prestado`
+    : `${monto(d.sueldo_mensual)} por cada mes de servicio`;
   return {
     titulo: 'CONTRATO DE SERVICIOS EVENTUALES',
     subtitulo: 'Por tarea determinada y tiempo limitado',
@@ -162,9 +190,91 @@ const voluntariado = (d, o) => ({
 
 export const TIPOS_DOCUMENTO = { CONTRATO_TRABAJO: contratoTrabajo, SERVICIOS_EVENTUALES: serviciosEventuales, VOLUNTARIADO: voluntariado };
 
+// ---------------------------------------------------------------- certificados de trabajo
+// Constancia del tiempo y de los servicios según el vínculo, en presente si sigue y en pasado si ya terminó; el párroco
+// puede sumar un texto propio.
+const hoyBolivia = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' });
+
+// «2 años y 3 meses», «5 meses», «12 días»
+export const duracionEnTexto = (desde, hasta) => {
+  if (!desde || !hasta) return null;
+  const a = new Date(`${String(desde).slice(0, 10)}T12:00:00Z`);
+  const b = new Date(`${String(hasta).slice(0, 10)}T12:00:00Z`);
+  if (b < a) return null;
+  let meses = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth() - (b.getUTCDate() < a.getUTCDate() ? 1 : 0);
+  const anios = Math.floor(meses / 12);
+  meses %= 12;
+  const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+  if (!anios && !meses) return plural(Math.round((b - a) / 864e5) + 1, 'día', 'días');
+  return [anios ? plural(anios, 'año', 'años') : null, meses ? plural(meses, 'mes', 'meses') : null].filter(Boolean).join(' y ');
+};
+
+export const TITULOS_CERTIFICADO = {
+  CONTRATO_TRABAJO: 'CERTIFICADO DE TRABAJO',
+  SERVICIOS_EVENTUALES: 'CERTIFICADO DE TRABAJO EVENTUAL',
+  VOLUNTARIADO: 'CERTIFICADO DE SERVICIO VOLUNTARIO',
+};
+
+export const certificadoTrabajo = (d, o) => {
+  const mujer = d.sexo === 'F';
+  const hombre = d.sexo === 'M';
+  const trato = mujer ? 'la señora' : hombre ? 'el señor' : 'el (la) señor(a)';
+  const hoy = hoyBolivia();
+  const fin = String(o.hasta || d.fecha_retiro || '').slice(0, 10) || null;
+  const termino = d.activo === false || Boolean(fin && fin <= hoy);
+  const vigenteHasta = !termino && fin ? fin : null;
+  const duracion = duracionEnTexto(d.fecha_ingreso, termino ? fin : hoy);
+  const pasado = (presente, preterito) => (termino ? preterito : presente);
+  const ident = `, con ${d.documento.charAt(0).toLowerCase()}${d.documento.slice(1)}`;
+  const periodo = termino
+    ? `desde el ${fechaLarga(d.fecha_ingreso)} hasta el ${fechaLarga(fin)}`
+    : `desde el ${fechaLarga(d.fecha_ingreso)}${vigenteHasta ? ` y lo hará hasta el ${fechaLarga(vigenteHasta)}` : ' hasta la fecha'}`;
+  const tiempo = duracion ? `, ${termino ? 'haciendo un total de' : 'lo que suma a la fecha'} ${duracion}` : '';
+  const parroquia = /^parroquia/i.test(d.parroquia) ? `la ${d.parroquia}` : `la parroquia ${d.parroquia}`;
+  const cargo = [d.cargo, d.area ? `en el área de ${d.area.toLowerCase()}` : null].filter(Boolean).join(' ');
+
+  const parrafos = [];
+  if (d.tipo === 'CONTRATO_TRABAJO') {
+    parrafos.push(`Que ${trato} ${d.nombre}${ident}, ${pasado('trabaja', 'trabajó')} en esta parroquia con contrato de trabajo ${periodo}${tiempo}${cargo ? `, en el cargo de ${cargo}` : ''}.`);
+  } else if (d.tipo === 'SERVICIOS_EVENTUALES') {
+    parrafos.push(`Que ${trato} ${d.nombre}${ident}, ${pasado('presta', 'prestó')} servicios eventuales a esta parroquia ${periodo}${tiempo}${cargo ? `, como ${cargo}` : ''}.`);
+  } else {
+    parrafos.push(`Que ${trato} ${d.nombre}${ident}, ${pasado('colabora', 'colaboró')} como ${mujer ? 'voluntaria' : 'voluntario'} en esta parroquia, de manera libre y gratuita, ${periodo}${tiempo}.`);
+  }
+  // Sólo si hay funciones escritas: el cargo y el área ya van en el primer párrafo.
+  const servicios = o.funciones || d.funciones;
+  if (servicios) {
+    parrafos.push(d.tipo === 'VOLUNTARIADO'
+      ? `Su servicio ${pasado('consiste', 'consistió')} en: ${servicios}.`
+      : `Durante este tiempo ${pasado('desempeña', 'desempeñó')} las siguientes funciones: ${servicios}.`);
+  }
+  if (o.con_horario && horario(d)) {
+    parrafos.push(d.tipo === 'VOLUNTARIADO' ? `${pasado('Colabora', 'Colaboraba')} ${horario(d)}.` : `Su horario ${pasado('es', 'era')}: ${horario(d)}.`);
+  }
+  if (o.con_pago && d.tipo !== 'VOLUNTARIADO') {
+    const p = d.modalidad_pago === 'DIARIO' && d.pago_diario ? `${monto(d.pago_diario)} por día de servicio`
+      : d.sueldo_mensual ? `${monto(d.sueldo_mensual)} al mes` : null;
+    if (p) parrafos.push(`${d.tipo === 'CONTRATO_TRABAJO' ? `${pasado('Percibe', 'Percibía')} un haber de` : `Por su servicio ${pasado('recibe', 'recibía')}`} ${p}.`);
+  }
+  if (d.tipo === 'VOLUNTARIADO') parrafos.push(`Su colaboración ${pasado('es', 'fue')} gratuita y no ${pasado('constituye', 'constituyó')} una relación laboral con la parroquia.`);
+  // El texto propio del párroco: cada línea, un párrafo.
+  for (const t of String(o.texto ?? '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) parrafos.push(t);
+  parrafos.push(`Es cuanto se certifica en honor a la verdad, a solicitud ${mujer ? 'de la interesada' : hombre ? 'del interesado' : 'de la persona interesada'}, para los fines que le convengan.`);
+
+  const cargoFirmante = o.cargo_firmante || 'Párroco';
+  return {
+    titulo: TITULOS_CERTIFICADO[d.tipo],
+    intro: `${o.firmante}, en calidad de ${cargoFirmante.toLowerCase()} de ${parroquia}${d.direccion_parroquia ? `, con domicilio en ${d.direccion_parroquia}` : ''}${d.ciudad ? `, ${d.ciudad}` : ''},`,
+    certifica: true,
+    parrafos,
+    firmas: [cargoFirmante.toUpperCase()],
+    nombres: [o.firmante || ''],
+  };
+};
+
 // ---------------------------------------------------------------- PDF
-export const documentoPersonalPdf = async (d, o = {}, { logo: logoDatos } = {}) => {
-  const doc = TIPOS_DOCUMENTO[d.tipo](d, o);
+export const documentoPersonalPdf = async (d, o = {}, { logo: logoDatos, certificado = false } = {}) => {
+  const doc = certificado ? certificadoTrabajo(d, o) : TIPOS_DOCUMENTO[d.tipo](d, o);
   const pdf = await PDFDocument.create();
   pdf.setTitle(texto(`${doc.titulo} - ${d.nombre}`));
   const normal = await pdf.embedFont(StandardFonts.TimesRoman);
@@ -208,27 +318,33 @@ export const documentoPersonalPdf = async (d, o = {}, { logo: logoDatos } = {}) 
     y -= t.height + 6;
   }
   y -= 14; centrado(doc.titulo, { fuente: negrita, tamano: 15 });
-  y -= 16; centrado(doc.subtitulo, { tamano: 11, color: GRIS });
+  if (doc.subtitulo) { y -= 16; centrado(doc.subtitulo, { tamano: 11, color: GRIS }); }
   y -= 6;
+  if (doc.certifica) y -= 18;
   parrafo(doc.intro);
-  doc.clausulas.forEach(([titulo, cuerpo], i) => {
+  if (doc.certifica) { y -= 28; centrado('CERTIFICA:', { fuente: negrita, tamano: 12 }); y -= 6; }
+  (doc.parrafos ?? []).forEach((p) => { y -= 8; parrafo(p, { interlineado: 16 }); });
+  (doc.clausulas ?? []).forEach(([titulo, cuerpo], i) => {
     y -= 6;
     parrafo(cuerpo, { titulo: `${ORDINALES[i]}.- (${titulo}).` });
   });
   y -= 10;
-  parrafo(`En ${o.ciudad_firma || d.ciudad?.split(' - ')[0] || BLANCO}, a ${fechaLarga(o.fecha_firma || new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' }))}.`);
+  parrafo(`En ${o.ciudad_firma || d.ciudad.split(' - ')[0]}, a ${fechaLarga(o.fecha_firma || new Date().toLocaleDateString('en-CA', { timeZone: 'America/La_Paz' }))}.`);
 
   // Firmas
   espacio(110);
   y -= 80;
   const largo = UTIL / 2 - 20;
-  const nombres = [o.firmante || '', d.nombre];
+  const nombres = doc.nombres ?? [o.firmante || '', d.nombre];
+  const sola = doc.firmas.length === 1;
   doc.firmas.forEach((rol, k) => {
-    const x = M + k * (UTIL / 2 + 20);
+    const x = sola ? (ANCHO - largo) / 2 : M + k * (UTIL / 2 + 20);
     pagina.drawLine({ start: { x, y }, end: { x: x + largo, y }, thickness: 0.6, color: TINTA });
+    // Una sola firma (certificado): centrada, con el nombre y el cargo debajo de la línea.
+    const enLinea = (t, f) => (sola ? x + (largo - f.widthOfTextAtSize(texto(t), 10)) / 2 : x);
     const yy = y;
-    y = yy - 13; escribir(nombres[k] || ' ', x, { tamano: 10 });
-    y = yy - 26; escribir(rol, x, { fuente: negrita, tamano: 10 });
+    y = yy - 13; escribir(nombres[k] || ' ', enLinea(nombres[k] || ' ', normal), { tamano: 10 });
+    y = yy - 26; escribir(rol, enLinea(rol, negrita), { fuente: negrita, tamano: 10 });
     y = yy;
   });
 

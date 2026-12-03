@@ -49,6 +49,7 @@
       <PcInput v-model="form.nombres" etiqueta="Nombres" requerido />
       <PcInput v-model="form.apellidos" etiqueta="Apellidos" requerido />
       <PcInput v-model="form.celular" etiqueta="Celular" tipo="tel" />
+      <PcInput v-model="form.ci" etiqueta="Cédula de identidad" mayusculas ayuda="Opcional. Se guarda cifrada; la usan los contratos del personal que firma el párroco" />
       <p v-if="form.id && vinculo({ id: form.id })" class="flex items-start gap-2 rounded-xl bg-exito/10 p-3 text-sm"><PcIcono nombre="verified_user" :tamano="20" class="text-exito" />
         <span>Tiene acceso al sistema como <b>{{ vinculo({ id: form.id }).usuario }}</b>. Ve su agenda y puede conectar su Google Calendar desde <b>Mi cuenta</b>.</span></p>
       <template v-else>
@@ -81,7 +82,7 @@ const columnas = [
   { campo: 'estado', titulo: 'Estado' },
 ];
 
-const VACIO = { id: null, tipo: null, nombres: '', apellidos: '', celular: '', acceso: false, correo: '' };
+const VACIO = { id: null, tipo: null, nombres: '', apellidos: '', celular: '', ci: '', acceso: false, correo: '' };
 
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();
@@ -113,9 +114,10 @@ const cargar = () => ejecutar(async () => {
 
 const limpiar = () => Object.assign(form, VACIO, { id: form.id });
 
-const abrir = (fila) => {
+const abrir = async (fila) => {
   Object.assign(form, VACIO, fila ? { id: fila.id, tipo: fila.tipo, nombres: fila.nombres, apellidos: fila.apellidos, celular: fila.celular ?? '' } : {});
   dialogo.value = true;
+  if (fila) form.ci = (await api.get(`/parroquia/clero/${fila.id}/ci`).catch(() => ({ ci: '' }))).ci ?? '';
 };
 
 const claveTemporal = ref(null);

@@ -176,6 +176,12 @@ rutas.post('/clero', async (req, res) => {
   return res.json(aviso ? await avisarAccesoAgregado(listo, aviso) : listo);
 });
 
+// Cédula de identidad del miembro del clero, para editarla (va cifrada; la usa el contrato del personal cuando firma).
+rutas.get('/clero/:id/ci', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT parroquia.f_ci_clero($1) AS ci', [Number(req.params.id) || 0]));
+  res.json({ ci: f?.ci ?? '' });
+});
+
 // Usuario vinculado al registro del clero y su conexión con Google Calendar.
 rutas.get('/clero/:id/acceso', async (req, res) => {
   const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT parroquia.f_acceso_clero($1) AS a', [Number(req.params.id) || 0]));
