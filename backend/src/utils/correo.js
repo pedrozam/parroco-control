@@ -314,6 +314,15 @@ export const recordarRespaldo = (destino, nombre, dias) =>
     `Hace ${dias} días que nadie descarga el respaldo de Párroco Control. Descárguelo en ${env.frontUrl}/empresa/respaldos y guárdelo en otro lugar seguro.`,
   );
 
+export const avisarAuditoriaAtrasada = (destino, nombre, pendientes, desde) =>
+  enviar(
+    destino,
+    'La auditoría no se está guardando en su base',
+    plantilla(`Hola, ${nombre}`, `<p>Hay <b>${pendientes}</b> registros de auditoría esperando desde el ${dmy(desde)}: la API no puede escribir en la base de auditoría.</p>
+      <p>El sistema sigue funcionando y no se pierde nada: lo pendiente se traslada solo cuando la base vuelva a responder. Revise el registro de la API (docker compose logs api).</p>`),
+    `Hay ${pendientes} registros de auditoría esperando desde el ${dmy(desde)}: la API no puede escribir en la base de auditoría. Revise docker compose logs api.`,
+  );
+
 // ---------------------------------------------------------------- entrega de parroquia
 export const invitarEntrega = (a) =>
   enviar(

@@ -282,8 +282,8 @@
                 class="min-h-9 flex-1 rounded-lg px-3 text-sm font-medium" :class="formIns.modo === m.id ? 'bg-acento/15 text-acento' : 'text-suave'" @click="formIns.modo = m.id">{{ m.n }}</button>
       </div>
       <template v-if="formIns.modo === 'REGISTRO'">
-        <PcPersonaPicker v-model="formIns.id_persona" etiqueta="Persona" requerido />
-        <PcInput v-model="formIns.correo" etiqueta="Correo" tipo="email" ayuda="Si no lo tiene en el registro: ahí recibe su cuenta" />
+        <PcPersonaPicker v-model="formIns.id_persona" etiqueta="Persona" requerido @persona="(p) => llenarDesdeFeligres(formIns, p, { correo: 'correo' })" />
+        <PcInput v-model="formIns.correo" etiqueta="Correo" tipo="email" ayuda="Ahí recibe su cuenta; si cambia, se actualiza en el registro" />
         <PcSelect v-model="formIns.id_parroquia_origen" etiqueta="Su parroquia" :buscar="buscarParroquias" ayuda="Opcional: si usa el sistema, también queda registrada allí" />
       </template>
       <PcDatosViajero v-else v-model="formIns" :tipos-documento="parametros.tipos_documento ?? []" :buscar-parroquias="buscarParroquias" />
@@ -337,6 +337,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { api } from '@/services/api';
+import { actualizarFeligres, llenarDesdeFeligres } from '@/services/feligres';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
@@ -442,7 +443,7 @@ const enviar = (ruta, datos, cerrar) => ejecutarGuardado(async () => {
   await cargar();
   toasts.exito(r.mensaje);
   if (r.clave_temporal) toasts.exito(`Contraseña temporal: ${r.clave_temporal}`);
-  cerrar?.();
+  await cerrar?.();
 });
 const guardarParte = (parte, datos, cerrar) => enviar('/peregrinaciones', { id: v.value.id, transaccion: 'EDITAR_VIAJE', parte, ...datos }, cerrar);
 const copiar = async () => { try { await navigator.clipboard.writeText(enlacePublico.value); toasts.exito('Enlace copiado'); } catch { toasts.error('No se pudo copiar'); } };
@@ -533,7 +534,12 @@ const inscribir = () => {
   const datos = modo === 'REGISTRO'
     ? { id_persona: resto.id_persona, correo: resto.correo, id_parroquia_origen: resto.id_parroquia_origen, id_opcion: resto.id_opcion, id_delegacion: resto.id_delegacion }
     : { ...resto, id_persona: null };
-  enviar('/peregrinaciones/inscripciones', { ...datos, id_viaje: v.value.id, transaccion: 'INSCRIBIR' }, () => (dialogoInscribir.value = false));
+  enviar('/peregrinaciones/inscripciones', { ...datos, id_viaje: v.value.id, transaccion: 'INSCRIBIR' }, async () => {
+    dialogoInscribir.value = false;
+    if (modo !== 'REGISTRO') return;
+    const aviso = await actualizarFeligres(datos.id_persona, { correo: datos.correo });
+    if (aviso) toasts.exito(aviso);
+  });
 };
 const accionInscripcion = (i, a) => {
   const ir = (extra, cerrar) => enviar('/peregrinaciones/inscripciones', { id: i.id, transaccion: a.transaccion, ...extra }, cerrar);

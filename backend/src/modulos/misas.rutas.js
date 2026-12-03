@@ -111,7 +111,9 @@ rutas.post('/solicitudes', async (req, res) => {
 });
 
 rutas.post('/intenciones', async (req, res) => {
-  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'misas.p_gestion_intencion', req.body)));
+  // Un pedido con varias intenciones (lista «intenciones») se registra entero o nada.
+  const procedimiento = Array.isArray(req.body?.intenciones) ? 'misas.p_registrar_intenciones' : 'misas.p_gestion_intencion';
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, procedimiento, req.body)));
 });
 
 rutas.get('/', async (req, res) => {

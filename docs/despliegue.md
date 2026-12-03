@@ -66,12 +66,50 @@ sudo certbot --nginx -d parrocontrol.pymsystems.com
 
 ```bash
 cd /var/www/parroco-control
-git pull
-docker compose build
-docker compose up -d
+./docker/actualizar.sh
 ```
 
-Las migraciones se aplican solas al levantar: `migrate` corre antes que la API.
+El script trae los cambios (`git pull`) y compila con el sistema funcionando. Luego muestra la página de actualización,
+reemplaza los contenedores (`docker compose up -d`) y la quita cuando `/api/salud` responde. Las migraciones se aplican
+solas al levantar: `migrate` corre antes que la API. Si la versión trae app de Android nueva, suba antes el APK y su
+`version.json` (ver `docs/app-movil.md`): la página muestra ese número. Para indicar otro: `./docker/actualizar.sh 2.2`.
+
+## Página de actualización
+
+Cuando los contenedores no responden, el nginx del servidor muestra una página propia (sólo HTML5 y CSS3, sin depender
+del sistema): «El sistema se está actualizando a la versión X.X», con la versión de `descargas/version.json`. Se ve
+durante `actualizar.sh` y también si alguien detiene Docker (`docker compose down`) o se cae la API. Las llamadas a
+`/api` reciben `503` con `{ "mantenimiento": true, "version": "X.X" }`, y la aplicación ya abierta (web, instalada o
+Android) muestra su propio aviso hasta que el sistema vuelve, y entonces se recarga.
+
+- `docker/mantenimiento/index.html` y `api.json`: plantillas. `preparar.sh` las completa en `docker/mantenimiento/sitio/`
+  (fuera del repositorio) con la versión y el logotipo; `actualizar.sh` lo corre en cada actualización.
+- Mostrar la página a mano (por ejemplo, para una tarea en la base): `touch docker/mantenimiento/sitio/activo`; se quita
+  con `rm docker/mantenimiento/sitio/activo`.
+
+Configuración, una sola vez:
+
+```bash
+cd /var/www/parroco-control
+git pull
+chmod +x docker/actualizar.sh docker/mantenimiento/preparar.sh
+./docker/mantenimiento/preparar.sh
+sudo nano /etc/nginx/sites-available/parrocontrol.pymsystems.com.conf
+```
+
+En ese archivo, que Certbot ya modificó, **no lo reemplace**: copie desde `docker/nginx-host/parrocontrol.pymsystems.com.conf`
+el bloque `map $uri $pc_mantenimiento { … }` al inicio del archivo, y las líneas desde `proxy_intercept_errors on;` hasta
+el cierre de `location @mantenimiento { … }` dentro del `server` que tiene `listen 443 ssl` (debajo de
+`client_max_body_size`). Luego:
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+touch docker/mantenimiento/sitio/activo     # pruebe: https://parrocontrol.pymsystems.com muestra la página
+rm docker/mantenimiento/sitio/activo
+```
+
+Sólo se intercepta el error 502 (el servidor no responde): los 503 propios de la API, por ejemplo cuando falla el correo,
+llegan tal cual.
 
 Si ya había desplegado antes de los certificados, el volumen de archivos quedó a nombre de root. Corríjalo una vez:
 
@@ -104,6 +142,8 @@ Restaurar (en el servidor, con la API detenida):
 mkdir -p /tmp/restaurar
 openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:'<RESPALDO_CLAVE>' -in pc_AAAAMMDD_HHMMSS.tar.gz.enc | tar -xz -C /tmp/restaurar
 docker exec -i pc_db psql -U <POSTGRES_USER> -d <POSTGRES_DB> < /tmp/restaurar/base.sql
+# La base de auditoría (respaldos desde la migración 1842000000000). La base y sus roles ya existen: los crea el migrate.
+docker exec -i pc_db psql -U <POSTGRES_USER> -d <AUD_PGDATABASE> < /tmp/restaurar/auditoria.sql
 docker run --rm -v parroco-control_pc_archivos:/datos -v /tmp/restaurar:/r alpine sh -c 'tar -xf /r/archivos.tar -C /datos && chown -R 1000:1000 /datos'
 rm -rf /tmp/restaurar
 ```
@@ -341,3 +381,53 @@ No pide pasos manuales.
 
 Después de aplicarlas, abra el portal y compruebe que la portada, Peregrinaciones, la sección de seguridad y el inicio de
 sesión muestran una foto.
+
+## Auditoría en su propia base
+
+La migración `1842000000000` lleva la auditoría (los cambios que registran los triggers y los ingresos al sistema) a
+otra base del mismo PostgreSQL, `AUD_PGDATABASE`, con su dueño y sus usuarios:
+
+| Rol | Contraseña en .env | Para qué |
+|---|---|---|
+| `pc_aud` | `AUD_DB_OWNER_PASSWORD` | Dueño de la base de auditoría; sólo aplica sus migraciones (`database/migrations-auditoria`) |
+| `pc_aud_escritor` | `AUD_DB_WRITER_PASSWORD` | La API agrega, borra por un reinicio de contabilidad y depura, sólo por funciones |
+| `pc_aud_lector` | `AUD_DB_READER_PASSWORD` | La API consulta, con seguridad por fila según lo que decide la base oficial |
+
+`pc_app` no puede conectarse a la base de auditoría, y los roles de auditoría no pueden conectarse a la oficial.
+
+**Antes de actualizar**, agregue al `.env` del servidor (cada contraseña con `openssl rand -hex 32`):
+
+```bash
+AUD_PGDATABASE=db_parroco_control_auditoria
+AUD_DB_OWNER_PASSWORD=
+AUD_DB_WRITER_PASSWORD=
+AUD_DB_READER_PASSWORD=
+```
+
+El contenedor `migrate` crea los roles y la base (`backend/scripts/preparar-auditoria.mjs`) y le aplica sus
+migraciones. Al arrancar, la API traslada lo que ya había en la base oficial: unos 20 segundos por cada 50 000
+registros. Las instalaciones locales no necesitan nada: `instalar.sh actualizar` (o `instalar.ps1 actualizar`) agrega
+las variables con claves nuevas.
+
+Cómo funciona:
+
+- Los triggers siguen escribiendo en `workflow.wf_auditoria` y `workflow.wf_accesos_log`, que quedan como bandeja de
+  salida dentro de la misma transacción. La API recibe un aviso (`NOTIFY pc_auditoria`) y traslada cada tanda a la base
+  de auditoría; confirmada allá, la borra de la bandeja. Además revisa cada 30 segundos.
+- Si la base de auditoría no responde, el sistema sigue funcionando: lo pendiente espera en la bandeja y se traslada
+  cuando vuelva. Si pasa una hora sin trasladarse, se avisa por correo a los Superadministradores (una vez al día). La
+  pantalla de Auditoría muestra «La auditoría no está disponible en este momento».
+- Cada registro lleva el hash del anterior (sha256). Cada día se guarda en la base oficial un sello con el último
+  eslabón. Administración > Auditoría > **Verificar integridad** recorre las dos cadenas y las compara con los sellos:
+  detecta un registro modificado, uno borrado o una cadena rehecha.
+- El reinicio de contabilidad sigue borrando la auditoría de esas tablas: allá queda el eslabón sin contenido, con el
+  motivo, para que la cadena siga verificable.
+- La retención (`AUDITORIA_RETENCION_DIAS`, 730 días) se cambia en Administración > Configuración, entre 30 y 3650 días.
+- El respaldo diario incluye `auditoria.sql`.
+
+Comprobar después de actualizar:
+
+```bash
+docker compose logs migrate | tail -5     # «Base de auditoría preparada»
+docker exec pc_db psql -U <POSTGRES_USER> -d <POSTGRES_DB> -c "SELECT count(*) FROM workflow.wf_auditoria"   # 0 al terminar el traslado
+```

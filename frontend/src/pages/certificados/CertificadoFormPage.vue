@@ -30,6 +30,18 @@
 
   </form>
 
+  <PcDialog v-model="eligiendoFormato" titulo="Imprimir certificado">
+    <form id="form-imprimir" @submit.prevent="imprimir">
+      <PcSelect v-model="formatoImpresion" etiqueta="Formato" :opciones="cert?.formatos ?? []" :buscable="false" :limpiable="false" requerido
+        ayuda="Elija el formato" />
+      <p class="mt-2 text-xs text-suave">Se usa la plantilla de ese formato configurada para el sacramento.</p>
+    </form>
+    <template #pie>
+      <PcBoton variante="secundario" @click="eligiendoFormato = false">Volver</PcBoton>
+      <PcBoton tipo="submit" form="form-imprimir" icono="picture_as_pdf" :cargando="cargando">{{ cert?.estado === 'BORRADOR' ? 'Vista previa' : 'Imprimir' }}</PcBoton>
+    </template>
+  </PcDialog>
+
   <PcDialog v-model="anulando" titulo="Anular certificado">
     <form id="form-anular" @submit.prevent="anular">
       <PcTextarea v-model="motivo" etiqueta="Motivo" requerido :largo="300" />
@@ -138,7 +150,18 @@ const anular = () => ejecutar(async () => {
   await cargar(cert.value.id_certificado);
 });
 
-const verPdf = () => ejecutar(() => abrirArchivo(`/certificados/${cert.value.id_certificado}/pdf`));
+// Con más de un formato configurado para el sacramento se elige en cuál imprimir; si hay uno solo, se imprime directo.
+const eligiendoFormato = ref(false);
+const formatoImpresion = ref(null);
+const imprimir = () => ejecutar(async () => {
+  await abrirArchivo(`/certificados/${cert.value.id_certificado}/pdf?formato=${formatoImpresion.value ?? cert.value.formato}`);
+  eligiendoFormato.value = false;
+});
+const verPdf = () => {
+  formatoImpresion.value = cert.value.formato;
+  if ((cert.value.formatos ?? []).length > 1) eligiendoFormato.value = true;
+  else imprimir();
+};
 
 onMounted(() => ejecutar(async () => {
   const [p, c] = await Promise.all([api.get('/certificados/parametros'), api.get('/parroquia/clero?ministros=OBISPO,SACERDOTE,DIACONO')]);

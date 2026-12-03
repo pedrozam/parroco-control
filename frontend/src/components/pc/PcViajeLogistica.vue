@@ -154,7 +154,7 @@
           <button v-for="m in [{ id: 'REGISTRO', n: 'Del registro' }, { id: 'ESCRITO', n: 'Otra persona' }]" :key="m.id" type="button" role="radio" :aria-checked="ho.modo === m.id"
                   class="min-h-9 flex-1 rounded-lg px-3 text-sm font-medium" :class="ho.modo === m.id ? 'bg-acento/15 text-acento' : 'text-suave'" @click="ho.modo = m.id">{{ m.n }}</button>
         </div>
-        <PcPersonaPicker v-if="ho.modo === 'REGISTRO'" v-model="ho.id_persona_anfitrion" etiqueta="Persona" :nombre-inicial="ho.nombre_persona" />
+        <PcPersonaPicker v-if="ho.modo === 'REGISTRO'" v-model="ho.id_persona_anfitrion" etiqueta="Persona" :nombre-inicial="ho.nombre_persona" @persona="llenarAnfitrion" />
         <PcInput v-else v-model="ho.anfitrion" etiqueta="Nombre" />
         <div class="grid gap-4 sm:grid-cols-2">
           <PcInput v-model="ho.telefono" etiqueta="Teléfono" tipo="tel" ayuda="Opcional" />
@@ -254,6 +254,7 @@ import { computed, reactive, ref } from 'vue';
 import { abrirArchivo, api, descargarArchivo } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
+import { actualizarFeligres, llenarDesdeFeligres } from '@/services/feligres';
 
 const props = defineProps({ l: { type: Object, required: true }, idViaje: { type: Number, required: true } });
 const emit = defineEmits(['cambio']);
@@ -302,7 +303,7 @@ const esAcogida = computed(() => props.l.tipos_hospedaje.find((t) => t.id === ho
 const enviar = (ruta, datos, cerrar) => ejecutar(async () => {
   const r = await api.post(ruta, datos);
   toasts.exito(r.mensaje);
-  cerrar?.();
+  await cerrar?.();
   emit('cambio');
 });
 const pedirMotivo = (titulo, accion) => { motivoTitulo.value = titulo; motivo.value = ''; pendiente.value = accion; dialogoMotivo.value = true; };
@@ -335,9 +336,21 @@ const abrirHospedaje = (h) => {
     entrada_hasta: h.entrada_hasta, salida_fecha: d10(h.salida_fecha), salida_hora: h.salida_hora ?? '', costo: h.costo !== null ? String(Number(h.costo)) : '', costo_detalle: h.costo_detalle ?? '', notas: h.notas ?? '' });
   dialogoHospedaje.value = true;
 };
+// Quien acoge, del registro: su celular y, en una casa de acogida, su dirección llenan el formulario; al guardar, lo
+// nuevo que se escribió pasa a su registro (un teléfono fijo no se copia como celular).
+const llenarAnfitrion = (p) => llenarDesdeFeligres(ho, p, esAcogida.value ? { telefono: 'celular', direccion: 'direccion' } : { telefono: 'celular' });
 const guardarHospedaje = () => {
   const { modo, nombre_persona: _n, ...resto } = ho;
-  enviar('/peregrinaciones/hospedajes', { ...resto, id_viaje: props.idViaje, transaccion: ho.id ? 'EDITAR_HOSPEDAJE' : 'CREAR_HOSPEDAJE', id_persona_anfitrion: modo === 'REGISTRO' ? ho.id_persona_anfitrion : null, anfitrion: modo === 'ESCRITO' ? ho.anfitrion : '' }, () => (dialogoHospedaje.value = false));
+  const acogida = esAcogida.value;
+  enviar('/peregrinaciones/hospedajes', { ...resto, id_viaje: props.idViaje, transaccion: ho.id ? 'EDITAR_HOSPEDAJE' : 'CREAR_HOSPEDAJE', id_persona_anfitrion: modo === 'REGISTRO' ? ho.id_persona_anfitrion : null, anfitrion: modo === 'ESCRITO' ? ho.anfitrion : '' }, async () => {
+    dialogoHospedaje.value = false;
+    if (modo !== 'REGISTRO') return;
+    const aviso = await actualizarFeligres(resto.id_persona_anfitrion, {
+      celular: /^[1-9][0-9]{7}$/.test(String(resto.telefono ?? '').trim()) ? resto.telefono : '',
+      direccion: acogida ? resto.direccion : '',
+    });
+    if (aviso) toasts.exito(aviso);
+  });
 };
 const nuevaHabitacion = () => ({ k: ++clave, id: null, nombre: '', tipo: null, capacidad: '2', huespedes: [] });
 const opcionesHuesped = (a) => {

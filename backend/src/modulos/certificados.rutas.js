@@ -25,6 +25,16 @@ const rutaImagen = (idParroquia, archivo) => {
 
 const fecha = (c, id) => filas(c, 'SELECT sacramentos.f_detalle_certificado($1) AS d', [id]);
 
+// Formatos en que se puede imprimir un certificado: los que tienen plantilla (de la parroquia o la base) para su sacramento.
+// El provisional de emergencia sólo sirve a un sacramento aún no registrado, y los demás sólo a uno registrado.
+const FORMATOS = { ARZOBISPADO: 'Formulario del Arzobispado', PROPIO: 'Formato propio', EMERGENCIA: 'Provisional de emergencia' };
+const formatosDe = async (c, d) => {
+  const lista = await filas(c, 'SELECT DISTINCT formato FROM sacramentos.plantillas WHERE tipo = $1', [d.tipo]);
+  return Object.keys(FORMATOS)
+    .filter((f) => lista.some((x) => x.formato === f) && (f === 'EMERGENCIA') === (d.formato === 'EMERGENCIA'))
+    .map((f) => ({ id: f, nombre: FORMATOS[f] }));
+};
+
 const enviarPdf = (res, bytes, nombre) => {
   res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${nombre}.pdf"`, 'Cache-Control': 'no-store' });
   res.send(Buffer.from(bytes));
@@ -102,7 +112,12 @@ rutas.get('/:id/pdf', async (req, res) => {
   const { certificado, plantilla } = await enContexto(req.ctx, async (c) => {
     const [{ d }] = await fecha(c, Number(req.params.id) || 0);
     if (!d) throw new ErrorApi(404, 'No encontramos ese certificado');
-    const [{ p }] = await filas(c, 'SELECT sacramentos.f_plantilla($1, $2) AS p', [d.tipo, d.formato]);
+    const formato = req.query.formato ? String(req.query.formato) : d.formato;
+    if (formato !== d.formato && !(await formatosDe(c, d)).some((f) => f.id === formato)) {
+      throw new ErrorApi(400, 'Este certificado no se imprime en ese formato');
+    }
+    const [{ p }] = await filas(c, 'SELECT sacramentos.f_plantilla($1, $2) AS p', [d.tipo, formato]);
+    if (!p) throw new ErrorApi(404, 'No hay plantilla para ese sacramento y formato');
     return { certificado: d, plantilla: p };
   });
   if (certificado.estado === 'ANULADO') throw new ErrorApi(400, 'Un certificado anulado no se imprime');
@@ -112,7 +127,10 @@ rutas.get('/:id/pdf', async (req, res) => {
 });
 
 rutas.get('/:id', async (req, res) => {
-  const [{ d }] = await enContexto(req.ctx, (c) => fecha(c, Number(req.params.id) || 0));
+  const d = await enContexto(req.ctx, async (c) => {
+    const [{ d: cert }] = await fecha(c, Number(req.params.id) || 0);
+    return cert && { ...cert, formatos: await formatosDe(c, cert) };
+  });
   if (!d) throw new ErrorApi(404, 'No encontramos ese certificado');
   res.json(d);
 });

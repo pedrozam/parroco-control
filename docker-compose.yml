@@ -25,14 +25,14 @@ services:
     mem_limit: 256m
     networks: [pc]
 
-  # Aplica las migraciones y prepara el rol de la API; termina y no queda corriendo.
+  # Aplica las migraciones, prepara el rol de la API y la base de auditoría (con sus roles); termina y no queda corriendo.
   migrate:
     build:
       context: .
       dockerfile: docker/backend.Dockerfile
     image: parroco-control-backend
     container_name: pc_migrate
-    command: sh -c "npm run migrate -- up && node scripts/preparar-rol-app.mjs"
+    command: sh -c "npm run migrate -- up && node scripts/preparar-rol-app.mjs && node scripts/preparar-auditoria.mjs"
     environment:
       PGHOST: db
       PGPORT: 5432
@@ -40,6 +40,10 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+      AUD_PGDATABASE: ${AUD_PGDATABASE}
+      AUD_DB_OWNER_PASSWORD: ${AUD_DB_OWNER_PASSWORD}
+      AUD_DB_WRITER_PASSWORD: ${AUD_DB_WRITER_PASSWORD}
+      AUD_DB_READER_PASSWORD: ${AUD_DB_READER_PASSWORD}
     depends_on:
       db:
         condition: service_healthy
@@ -61,6 +65,10 @@ services:
       PGDATABASE: ${POSTGRES_DB}
       DB_APP_USER: pc_app
       DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+      # Base de auditoría en el mismo PostgreSQL: la API escribe y lee con dos roles propios, sin el dueño.
+      AUD_PGDATABASE: ${AUD_PGDATABASE}
+      AUD_DB_WRITER_PASSWORD: ${AUD_DB_WRITER_PASSWORD}
+      AUD_DB_READER_PASSWORD: ${AUD_DB_READER_PASSWORD}
       PC_CLAVE_MAESTRA: ${PC_CLAVE_MAESTRA}
       JWT_SECRET: ${JWT_SECRET}
       CODIGO_SECRETO: ${CODIGO_SECRETO}

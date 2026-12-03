@@ -106,6 +106,12 @@ describe('auditoría y cuentas por HTTP', () => {
     const se = await entrar(secretaria.correo);
     assert.equal((await pedir('/auditoria/cambios', { cookie: se, parroquia: lugar })).estado, 400);
     assert.equal((await pedir('/auditoria/cuentas', { cookie: pa, parroquia: lugar })).estado, 400, 'el párroco no lista todas las cuentas');
+    assert.equal((await pedir('/auditoria/integridad', { cookie: pa, parroquia: lugar })).estado, 400, 'ni verifica la integridad');
+    const v = await pedir('/auditoria/integridad', { cookie: e });
+    assert.equal(v.estado, 200, v.datos.mensaje);
+    assert.equal(typeof v.datos.cambios.revisados, 'number');
+    const ficha = await pedir(`/auditoria/cuentas/${secretaria.id}`, { cookie: e });
+    assert.ok(Array.isArray(ficha.datos.ingresos), 'la ficha trae sus ingresos desde la base de auditoría');
   });
 
   it('Soporte envía el enlace de recuperación y sirve una sola vez', async () => {

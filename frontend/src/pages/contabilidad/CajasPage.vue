@@ -34,7 +34,10 @@
           <div class="flex flex-wrap gap-2">
             <PcBoton v-if="s.puede_arquear" variante="secundario" icono="calculate" @click="abrirArqueo(c, s)">{{ s.estado === 'ARQUEADA' ? 'Volver a contar' : 'Arquear' }}</PcBoton>
             <PcBoton v-if="s.puede_cerrar" icono="lock" @click="abrirCierre(c, s)">Cerrar caja</PcBoton>
-            <PcBoton v-if="s.estado === 'ARQUEADA'" variante="secundario" icono="print" @click="reporte(s)">Reporte</PcBoton>
+            <template v-if="s.estado === 'ARQUEADA'">
+              <PcBoton variante="secundario" icono="picture_as_pdf" @click="reporte(s)">Reporte PDF</PcBoton>
+              <PcBoton variante="secundario" icono="table_view" @click="reporteExcel(s)">Excel</PcBoton>
+            </template>
           </div>
         </div>
 
@@ -61,7 +64,10 @@
           <span v-if="Number(fila.digital_entregado)" class="block text-sm">Bs {{ bs(fila.digital_entregado) }} digital a {{ fila.cuenta_digital }}</span>
           <span class="block text-sm text-suave">Quedó Bs {{ bs(fila.remanente) }}</span>
         </template>
-        <template #acciones="{ fila }"><PcBoton variante="secundario" icono="print" @click="reporte(fila)">Reporte</PcBoton></template>
+        <template #acciones="{ fila }">
+          <PcBoton variante="secundario" icono="picture_as_pdf" @click="reporte(fila)">PDF</PcBoton>
+          <PcBoton variante="secundario" icono="table_view" @click="reporteExcel(fila)">Excel</PcBoton>
+        </template>
       </PcTable>
     </section>
   </template>
@@ -123,7 +129,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { abrirArchivo, api } from '@/services/api';
+import { abrirArchivo, api, descargarArchivo } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
@@ -217,6 +223,7 @@ const verificar = (m) => ejecutarGuardado(async () => {
 });
 
 const reporte = (s) => ejecutar(() => abrirArchivo(`/contabilidad/cajas/${s.id_sesion}/reporte`));
+const reporteExcel = (s) => ejecutar(() => descargarArchivo(`/contabilidad/cajas/${s.id_sesion}/reporte?formato=xlsx`, `arqueo-${s.id_sesion}.xlsx`));
 
 onMounted(() => ejecutar(consultar));
 </script>

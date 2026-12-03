@@ -104,7 +104,8 @@
       </section>
       <section>
         <h3 class="mb-1 font-semibold">Últimos ingresos</h3>
-        <p v-if="!detalle.ingresos.length" class="text-suave">Sin ingresos registrados.</p>
+        <p v-if="!detalle.ingresos" class="text-suave">La auditoría no está disponible en este momento.</p>
+        <p v-else-if="!detalle.ingresos.length" class="text-suave">Sin ingresos registrados.</p>
         <ul v-else class="space-y-1">
           <li v-for="(x, i) in detalle.ingresos" :key="i" class="flex flex-wrap items-center gap-2">
             <PcEstadoBadge :texto="x.resultado" :tono="x.tono" /><span class="text-suave">{{ fechaHora(x.fecha) }}{{ x.ip ? ` · IP ${x.ip}` : '' }}</span>

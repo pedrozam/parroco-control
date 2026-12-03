@@ -1,11 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Router } from 'express';
+import { alcanceDe, leerAuditoria } from '../db/auditoria.js';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar } from '../middlewares/autenticar.js';
 import { avisarAccesoAgregado, avisarCorreoCorregido, avisarMfaQuitado, entregarBienvenida, enviarEnlaceRecuperacion } from '../utils/correo.js';
 import { hashPassword, passwordTemporal } from '../utils/seguridad.js';
 
-// Auditoría y cuentas. Quién ve qué lo decide la base: la empresa todo, el párroco o responsable sólo su lugar.
+// Auditoría y cuentas. Quién ve qué lo decide la base oficial: la empresa todo, el párroco o responsable sólo su lugar.
+// Los registros están en la base de auditoría: se leen con ese alcance y su seguridad por fila lo hace cumplir.
 export const rutas = Router();
 rutas.use(autenticar);
 
@@ -14,14 +16,36 @@ const registrar = (e) => console.error(`Correo de cuentas: ${e.message}`);
 
 // ---------------------------------------------------------------- auditoría
 rutas.get('/filtros', async (req, res) => res.json(await uno(req, 'SELECT workflow.f_filtros_auditoria() AS r')));
-rutas.get('/cambios', async (req, res) => res.json(await uno(req, 'SELECT workflow.f_auditoria($1) AS r', [req.query])));
-rutas.get('/ingresos', async (req, res) => res.json(await uno(req, 'SELECT workflow.f_ingresos($1) AS r', [req.query])));
+const consultar = (funcion) => async (req, res) => {
+  const d = await uno(req, 'SELECT workflow.f_consulta_auditoria($1) AS r', [req.query]);
+  res.json(await leerAuditoria(alcanceDe(d), `SELECT auditoria.${funcion}($1) AS r`, [d]));
+};
+rutas.get('/cambios', consultar('f_cambios'));
+rutas.get('/ingresos', consultar('f_ingresos'));
+
+// Recorre las cadenas de hashes y las compara con los sellos diarios. Sólo la empresa.
+rutas.get('/integridad', async (req, res) => {
+  const { sellos, pendientes } = await uno(req, 'SELECT workflow.f_sellos_auditoria() AS r');
+  res.json({ ...(await leerAuditoria({ alcance: 'EMPRESA' }, 'SELECT auditoria.f_verificar($1) AS r', [JSON.stringify(sellos)])), pendientes });
+});
 rutas.get('/buscar/cuentas', async (req, res) => res.json({ datos: await uno(req, 'SELECT workflow.f_buscar_cuentas($1) AS r', [String(req.query.buscar ?? '')]) }));
 rutas.get('/buscar/lugares', async (req, res) => res.json({ datos: await uno(req, 'SELECT workflow.f_buscar_lugares($1) AS r', [String(req.query.buscar ?? '')]) }));
 
 // ---------------------------------------------------------------- cuentas de todos los usuarios
 rutas.get('/cuentas', async (req, res) => res.json(await uno(req, 'SELECT workflow.f_usuarios_globales($1) AS r', [req.query])));
-rutas.get('/cuentas/:id', async (req, res) => res.json(await uno(req, 'SELECT workflow.f_detalle_cuenta($1) AS r', [Number(req.params.id) || 0])));
+// La ficha sale de la base oficial (que ya exige ser de la empresa) y sus últimos ingresos, de la de auditoría. Si ésta
+// no responde, la ficha se muestra igual.
+rutas.get('/cuentas/:id', async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const { resultados, ...detalle } = await uno(req, 'SELECT workflow.f_detalle_cuenta($1) AS r', [id]);
+  try {
+    detalle.ingresos = await leerAuditoria({ alcance: 'EMPRESA' }, 'SELECT auditoria.f_ultimos_ingresos($1, $2) AS r', [id, resultados]);
+  } catch (e) {
+    if (e.estado !== 503) throw e;
+    detalle.ingresos = null;
+  }
+  res.json(detalle);
+});
 
 const hashEnlace = (token) => createHash('sha256').update(token).digest('hex');
 

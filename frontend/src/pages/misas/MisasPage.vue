@@ -21,8 +21,8 @@
     <section v-for="d in dias" :key="d.fecha" class="space-y-2">
       <h2 class="font-semibold capitalize" :class="d.fecha === hoy ? 'text-acento' : ''">{{ nombreDia(d.fecha) }}</h2>
       <ul class="divide-y divide-borde rounded-2xl border border-borde bg-superficie">
-        <li v-for="m in d.misas" :key="m.id_misa">
-          <RouterLink :to="`/misas/${m.id_misa}`" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-hover">
+        <li v-for="m in d.misas" :key="m.id_misa" class="flex flex-wrap items-center gap-2 pr-3 hover:bg-hover sm:flex-nowrap">
+          <RouterLink :to="`/misas/${m.id_misa}`" class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
             <span class="w-14 text-lg font-semibold">{{ m.hora.slice(0, 5) }}</span>
             <span class="min-w-0 flex-1">
               <span class="block font-medium">{{ m.tipo_misa_nombre }}{{ m.descripcion ? ` · ${m.descripcion}` : '' }}</span>
@@ -31,6 +31,13 @@
             <span class="text-sm text-suave">{{ m.intenciones }} {{ m.intenciones === '1' ? 'intención' : 'intenciones' }}</span>
             <PcEstadoBadge :texto="m.estado_descripcion" :tono="m.estado_tono" />
           </RouterLink>
+          <div v-if="Number(m.intenciones) > 0" class="flex shrink-0 gap-1 pb-3 pl-4 sm:p-0">
+            <button type="button" class="grid size-11 place-items-center rounded-xl border border-borde bg-elevada hover:bg-hover" :aria-label="`Imprimir las intenciones de la misa de las ${m.hora.slice(0, 5)}`"
+              title="Imprimir intenciones" @click="imprimir(m)"><PcIcono nombre="print" :tamano="20" /></button>
+            <button type="button" class="grid size-11 place-items-center rounded-xl border border-borde bg-elevada hover:bg-hover disabled:opacity-40" :disabled="!m.id_clero"
+              :aria-label="`Enviar por WhatsApp al celebrante las intenciones de la misa de las ${m.hora.slice(0, 5)}`"
+              :title="m.id_clero ? 'Enviar al celebrante por WhatsApp' : 'La misa no tiene celebrante'" @click="whatsapp(m)"><img src="/img/marca/whatsapp.png" alt="" class="size-5" /></button>
+          </div>
         </li>
       </ul>
     </section>
@@ -54,9 +61,10 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { api } from '@/services/api';
+import { abrirArchivo, api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
+import { enlaceWhatsappIntenciones } from '@/utils/intenciones';
 
 const route = useRoute();
 const router = useRouter();
@@ -103,6 +111,15 @@ const asignarCelebrantes = () => ejecutarAsignar(async () => {
   toasts.exito(mensaje);
   asignar.value = false;
   await cargar();
+});
+
+// Hoja de intenciones para el celebrante (con el visor se imprime directo) y el mismo texto por WhatsApp.
+const imprimir = (m) => ejecutar(() => abrirArchivo(`/misas/${m.id_misa}/intenciones.pdf`));
+const whatsapp = (m) => ejecutar(async () => {
+  const detalle = await api.get(`/misas/${m.id_misa}`);
+  const enlace = enlaceWhatsappIntenciones(detalle);
+  if (!enlace) throw new Error(`${detalle.celebrante ?? 'El celebrante'} no tiene celular registrado en el clero`);
+  window.open(enlace, '_blank', 'noopener');
 });
 
 const mover = (n) => { lunes.value = sumar(lunes.value, n); cargar(); };

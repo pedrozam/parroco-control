@@ -13,6 +13,7 @@
     "start": "node src/index.js",
     "migrate": "node-pg-migrate -m ../database/migrations",
     "preparar:rol": "node scripts/preparar-rol-app.mjs",
+    "preparar:auditoria": "node --env-file=.env scripts/preparar-auditoria.mjs",
     "crear:superadmin": "node scripts/crear-superadmin.mjs",
     "seed:demo": "node scripts/seed-demo.mjs",
     "test": "node --env-file=.env --test --test-concurrency=1 \"test/*.test.js\""

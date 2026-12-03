@@ -1,5 +1,5 @@
 <template>
-  <PcPageHeader titulo="Planillas de sueldos" descripcion="Planilla mensual del personal a contrato: sueldo por días trabajados, bonos y descuentos">
+  <PcPageHeader titulo="Planillas de sueldos" descripcion="Planilla mensual del personal que cobra: sueldo o pago por días trabajados, bonos y descuentos">
     <PcBoton v-if="puede(parametros.nueva_planilla, 'GENERAR_PLANILLA')" icono="request_page" @click="abrirGenerar">Generar planilla</PcBoton>
   </PcPageHeader>
 
@@ -57,7 +57,7 @@
   <PcDialog v-model="dialogoGenerar" titulo="Generar planilla">
     <form id="form-generar" class="space-y-4" @submit.prevent="generar">
       <PcSelect v-model="periodo" etiqueta="Mes" :opciones="meses" :buscable="false" requerido />
-      <p class="text-sm text-suave">Incluye al personal a contrato que trabajó en ese mes, con el sueldo proporcional a los días.</p>
+      <p class="text-sm text-suave">Incluye a todo el personal con pago que trabajó en ese mes: el sueldo o pago mensual, proporcional a los días; el pago por día, por los días de su horario en el mes.</p>
     </form>
     <template #pie>
       <PcBoton variante="secundario" @click="dialogoGenerar = false">Cancelar</PcBoton>

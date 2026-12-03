@@ -1,6 +1,6 @@
 <template>
   <div class="flex items-end gap-2">
-    <PcSelect :key="refresco" v-model="modelo" class="min-w-0 flex-1" :etiqueta="etiqueta" :buscar="buscar" :iniciales="elegidos" :requerido="requerido" :deshabilitar="deshabilitar" ayuda="Escriba nombre o documento" @elegir="(o) => emit('elegir', o)" @escribir="(t) => (escrito = t)" />
+    <PcSelect :key="refresco" v-model="modelo" class="min-w-0 flex-1" :etiqueta="etiqueta" :buscar="buscar" :iniciales="elegidos" :requerido="requerido" :deshabilitar="deshabilitar" ayuda="Escriba nombre o documento" @elegir="alElegir" @escribir="(t) => (escrito = t)" />
     <button
       v-if="puedeAgregar && !deshabilitar"
       type="button"
@@ -24,6 +24,7 @@ const permisos = new Map();
 // Primero se busca entre los feligreses; si no está, el botón lo registra sin salir del formulario.
 import { computed, onMounted, ref } from 'vue';
 import { api } from '@/services/api';
+import { fichaFeligres } from '@/services/feligres';
 import { useSesion } from '@/stores/sesion';
 
 const modelo = defineModel({ type: Number, default: null });
@@ -34,7 +35,8 @@ const props = defineProps({
   requerido: { type: Boolean, default: false },
   deshabilitar: { type: Boolean, default: false },
 });
-const emit = defineEmits(['elegir']);
+// «elegir» trae lo del buscador (id y nombre); «persona», la ficha completa (celular, correo, dirección…) para llenar el formulario.
+const emit = defineEmits(['elegir', 'persona']);
 
 const sesion = useSesion();
 const puedeAgregar = ref(false);
@@ -58,11 +60,22 @@ const separar = (texto) => {
   return { nombres: p.slice(0, corte).join(' '), primer_apellido: p[corte] ?? '', segundo_apellido: p[corte + 1] ?? '' };
 };
 
+const enviarFicha = async (id) => {
+  const ficha = await fichaFeligres(id);
+  if (ficha && modelo.value === id) emit('persona', ficha);
+};
+
+const alElegir = (o) => {
+  emit('elegir', o);
+  if (o?.id) enviarFicha(o.id);
+};
+
 const alGuardar = (p) => {
   nuevo.value = { id: p.id, nombre: p.nombre };
   modelo.value = p.id;
   refresco.value += 1;
   emit('elegir', p);
+  enviarFicha(p.id);
 };
 
 const consultarPermiso = async () => {

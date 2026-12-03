@@ -5,7 +5,7 @@ import express, { Router } from 'express';
 import { env } from '../config/env.js';
 import { enContexto, filas, gestionar } from '../db/contexto.js';
 import { autenticar, requiereParroquia } from '../middlewares/autenticar.js';
-import { arqueoPdf } from '../utils/arqueoPdf.js';
+import { arqueoExcel, arqueoPdf } from '../utils/arqueoPdf.js';
 import { borrarArchivo, carpeta, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
 import { comprobantePdf, opcionesRecibo } from '../utils/comprobantePdf.js';
 import { datosImpresion } from '../utils/impresion.js';
@@ -120,6 +120,11 @@ gestion('/cajas', 'contabilidad.p_gestion_caja');
 rutas.get('/cajas/:id/reporte', async (req, res) => {
   const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT contabilidad.f_reporte_arqueo($1) AS datos', [Number(req.params.id) || 0]));
   if (!fila.datos) throw new ErrorApi(404, 'No encontramos ese arqueo');
+  if (req.query.formato === 'xlsx') {
+    res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="arqueo-${req.params.id}.xlsx"`, 'Cache-Control': 'no-store' });
+    res.send(Buffer.from(await arqueoExcel(fila.datos)));
+    return;
+  }
   res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="arqueo-${req.params.id}.pdf"`, 'Cache-Control': 'no-store' });
   res.send(Buffer.from(await arqueoPdf(fila.datos)));
 });

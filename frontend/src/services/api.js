@@ -1,6 +1,7 @@
 import { useSesion } from '@/stores/sesion';
 import { useVisor } from '@/stores/visor';
 import { esApp, urlApi } from '@/services/base';
+import { revisarMantenimiento } from '@/services/mantenimiento';
 
 export class ErrorApi extends Error {
   constructor(estado, mensaje) {
@@ -28,6 +29,7 @@ const pedir = async (metodo, ruta, cuerpo) => {
   }
   const datos = await respuesta.json().catch(() => ({}));
   if (!respuesta.ok) {
+    revisarMantenimiento(respuesta.status, datos);
     if (respuesta.status === 401 && !ruta.startsWith('/auth/')) sesion.expirar();
     // Se publicó un acuerdo de confidencialidad mientras trabajaba: lo acepta antes de seguir.
     if (respuesta.status === 428) {
@@ -47,6 +49,7 @@ const encabezados = () => {
 const blob = async (respuesta) => {
   if (respuesta.ok) return respuesta.blob();
   const datos = await respuesta.json().catch(() => ({}));
+  revisarMantenimiento(respuesta.status, datos);
   throw new ErrorApi(respuesta.status, datos.mensaje ?? 'Ocurrió un error inesperado');
 };
 
@@ -101,7 +104,10 @@ export const descargarConEncabezado = async (ruta, nombre, encabezado) => {
 export const subirArchivo = async (ruta, archivo, { tipo = archivo.type, headers = {} } = {}) => {
   const respuesta = await fetch(urlApi(ruta), { method: 'POST', headers: { ...encabezados(), ...headers, 'Content-Type': tipo }, body: archivo });
   const datos = await respuesta.json().catch(() => ({}));
-  if (!respuesta.ok) throw new ErrorApi(respuesta.status, datos.mensaje ?? 'No se pudo subir el archivo');
+  if (!respuesta.ok) {
+    revisarMantenimiento(respuesta.status, datos);
+    throw new ErrorApi(respuesta.status, datos.mensaje ?? 'No se pudo subir el archivo');
+  }
   return datos;
 };
 
@@ -116,8 +122,9 @@ export const subirConAvance = (ruta, archivo, { parametros = {}, alAvanzar = () 
   xhr.onload = () => {
     let datos = {};
     try { datos = JSON.parse(xhr.responseText); } catch { /* respuesta sin JSON, por ejemplo del nginx */ }
-    if (xhr.status >= 200 && xhr.status < 300) resolver(datos);
-    else rechazar(new ErrorApi(xhr.status, datos.mensaje ?? (xhr.status === 413 ? 'El archivo es demasiado grande para el servidor' : 'No se pudo subir el archivo')));
+    if (xhr.status >= 200 && xhr.status < 300) return resolver(datos);
+    revisarMantenimiento(xhr.status, datos);
+    rechazar(new ErrorApi(xhr.status, datos.mensaje ?? (xhr.status === 413 ? 'El archivo es demasiado grande para el servidor' : 'No se pudo subir el archivo')));
   };
   xhr.onerror = () => rechazar(new ErrorApi(0, 'No hay conexión con el servidor'));
   xhr.send(archivo);

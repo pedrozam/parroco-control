@@ -5,7 +5,7 @@
 
   <PcTable :columnas="columnas" :filas="personal" clave="id" :cargando="cargando" icono-vacio="badge" texto-vacio="Todavía no hay personal registrado">
     <template #nombre="{ fila }"><span class="font-medium">{{ fila.nombre }}</span><span class="block text-suave">{{ [fila.cargo, fila.area].filter(Boolean).join(' · ') }}</span></template>
-    <template #vinculo="{ fila }">{{ fila.vinculo }}<span v-if="fila.sueldo_mensual" class="block text-suave">Bs {{ bs(fila.sueldo_mensual) }} al mes</span></template>
+    <template #vinculo="{ fila }">{{ fila.vinculo }}<span v-if="fila.sueldo_mensual" class="block text-suave">Bs {{ bs(fila.sueldo_mensual) }} al mes</span><span v-else-if="fila.pago_diario" class="block text-suave">Bs {{ bs(fila.pago_diario) }} por día</span></template>
     <template #fechas="{ fila }">Desde {{ dmy(fila.fecha_ingreso) }}<span v-if="fila.fecha_retiro" class="block text-suave">Hasta {{ dmy(fila.fecha_retiro) }}</span></template>
     <template #estado="{ fila }"><PcEstadoBadge :texto="fila.estado_descripcion" :tono="fila.estado_tono" /></template>
     <template #acciones="{ fila }"><div class="flex justify-end"><PcBoton variante="secundario" icono="visibility" @click="ver(fila.id)">Ver</PcBoton></div></template>
@@ -25,6 +25,28 @@
       <dl class="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
         <div v-for="d in datos" :key="d[0]"><dt class="text-suave">{{ d[0] }}</dt><dd class="font-medium">{{ d[1] || '—' }}</dd></div>
       </dl>
+
+      <section v-if="detalle.tipo_documento || detalle.documentos?.length">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="font-semibold">Documentos de respaldo</h3>
+          <div v-if="detalle.puede_documentos" class="flex flex-wrap gap-2">
+            <PcBoton v-if="detalle.tipo_documento" variante="secundario" icono="description" @click="abrirGenerar">Generar {{ NOMBRE_DOCUMENTO[detalle.tipo_documento].toLowerCase() }}</PcBoton>
+            <PcBoton variante="secundario" icono="upload_file" @click="abrirSubir">Subir firmado</PcBoton>
+          </div>
+        </div>
+        <p v-if="detalle.tipo_documento && !detalle.documentos.some((x) => x.tipo === detalle.tipo_documento && x.estado === 'VIGENTE')" class="mb-2 text-sm text-alerta">
+          Falta el {{ NOMBRE_DOCUMENTO[detalle.tipo_documento].toLowerCase() }} firmado: genérelo, imprímalo, fírmelo y súbalo aquí.
+        </p>
+        <ul v-if="detalle.documentos.length" class="divide-y divide-borde rounded-2xl border border-borde">
+          <li v-for="x in detalle.documentos" :key="x.id" class="flex flex-wrap items-center gap-3 px-4 py-2 text-sm" :class="x.estado === 'RETIRADO' ? 'opacity-60' : ''">
+            <PcIcono :nombre="x.mime === 'application/pdf' ? 'picture_as_pdf' : 'image'" :tamano="20" class="text-acento" />
+            <span class="min-w-0 flex-1"><span class="font-medium">{{ NOMBRE_DOCUMENTO[x.tipo] }}</span>{{ x.descripcion ? ` · ${x.descripcion}` : '' }}
+              <span class="block text-xs text-suave">Subido el {{ dmy(x.fecha) }} por {{ x.subido_por }}{{ x.estado === 'RETIRADO' ? ` · Retirado: ${x.motivo}` : '' }}</span></span>
+            <PcBoton variante="secundario" icono="visibility" @click="verDocumento(x)">Ver</PcBoton>
+            <PcBoton v-if="detalle.puede_documentos && x.estado === 'VIGENTE'" variante="secundario" icono="block" @click="abrirRetirarDocumento(x)">Retirar</PcBoton>
+          </li>
+        </ul>
+      </section>
 
       <section v-if="detalle.beneficios">
         <h3 class="mb-2 font-semibold">Beneficios sociales</h3>
@@ -90,13 +112,90 @@
         <PcFecha v-model="form.fecha_ingreso" etiqueta="Fecha de ingreso" :minimo="String(parametros.ingreso_minimo ?? '').slice(0, 10)" :maximo="hoy" requerido />
         <PcInput v-if="conSueldo" v-model="form.sueldo_mensual" etiqueta="Sueldo mensual (Bs)" modo-entrada="decimal" patron="^[0-9]{1,10}([.][0-9]{1,2})?$" mensaje-patron="Un monto válido" requerido />
       </div>
+      <!-- Eventual o voluntario: puede no recibir pago, o recibirlo por mes o por día. -->
+      <fieldset v-if="form.tipo_vinculo && !conSueldo" class="space-y-3">
+        <legend class="mb-1 text-sm font-medium">Pago</legend>
+        <div class="flex rounded-xl border border-borde p-1" role="radiogroup" aria-label="Pago">
+          <button v-for="m in MODALIDADES" :key="m.id" type="button" role="radio" :aria-checked="form.modalidad_pago === m.id"
+            class="min-h-9 flex-1 rounded-lg px-3 text-sm font-medium" :class="form.modalidad_pago === m.id ? 'bg-acento/15 text-acento' : 'text-suave'" @click="form.modalidad_pago = m.id">{{ m.nombre }}</button>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <PcInput v-if="form.modalidad_pago === 'MENSUAL'" v-model="form.sueldo_mensual" etiqueta="Pago mensual (Bs)" modo-entrada="decimal" patron="^[0-9]{1,10}([.][0-9]{1,2})?$" mensaje-patron="Un monto válido" requerido />
+          <PcInput v-if="form.modalidad_pago === 'DIARIO'" v-model="form.pago_diario" etiqueta="Pago por día (Bs)" modo-entrada="decimal" patron="^[0-9]{1,10}([.][0-9]{1,2})?$" mensaje-patron="Un monto válido" requerido />
+        </div>
+        <p v-if="form.modalidad_pago" class="text-xs text-suave">{{ form.modalidad_pago === 'DIARIO'
+          ? 'Entra en la planilla del mes: los días de su horario que caen en el mes por el pago diario. Las faltas se descuentan en la planilla.'
+          : 'Entra en la planilla del mes como un sueldo. No genera aguinaldo, vacaciones ni indemnización, que son del personal a contrato.' }}</p>
+      </fieldset>
+      <PcHorarioSemanal v-model="form.horario" :requerido="form.modalidad_pago === 'DIARIO' && !conSueldo"
+        :ayuda="form.modalidad_pago === 'DIARIO' && !conSueldo ? 'Marque los días que viene: con ellos se calcula su pago.' : 'Opcional: qué días viene y en qué horario, con uno o dos turnos por día.'" />
       <p class="text-xs text-suave">Para darle un usuario, primero agréguelo en Usuarios y seguridad &gt; Usuarios.</p>
       <PcTextarea v-model="form.observaciones" etiqueta="Observaciones" :largo="1000" />
     </form>
     <template #pie>
-      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(form, { ...VACIO, id: form.id })" />
+      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(form, { ...VACIO, horario: [], id: form.id })" />
       <PcBoton variante="secundario" @click="dialogoForm = false">Cancelar</PcBoton>
       <PcBoton tipo="submit" form="form-personal" :cargando="guardando">Guardar</PcBoton>
+    </template>
+  </PcDialog>
+
+  <PcDialog v-model="dialogoGenerar" :titulo="`Generar ${NOMBRE_DOCUMENTO[detalle?.tipo_documento]?.toLowerCase() ?? 'documento'}`" ancho="amplio" formulario>
+    <form id="form-generar" class="space-y-4" @submit.prevent="generar">
+      <p class="text-sm text-suave">Se arma con los datos del personal y de su ficha de feligrés (documento de identidad, edad, domicilio). Lo que falte sale como línea para completar a mano.</p>
+      <div v-for="a in avisosDocumento" :key="a" class="flex gap-2 rounded-xl border border-alerta/40 bg-alerta/10 p-3 text-sm"><PcIcono nombre="warning" :tamano="18" class="mt-0.5 shrink-0 text-alerta" />{{ a }}</div>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <PcInput v-model="formDoc.firmante" etiqueta="Firma por la parroquia" ayuda="Si lo deja vacío, el párroco" />
+        <PcInput v-model="formDoc.ci_firmante" etiqueta="Su cédula de identidad" ayuda="Opcional" />
+        <PcInput v-model="formDoc.nit" etiqueta="NIT de la parroquia" ayuda="Opcional" />
+        <PcInput v-model="formDoc.nacionalidad" etiqueta="Nacionalidad de la persona" ayuda="Opcional" />
+      </div>
+      <PcTextarea v-model="formDoc.funciones" :etiqueta="detalle?.tipo_documento === 'VOLUNTARIADO' ? 'En qué colabora' : 'Funciones'" :filas="2" :largo="600" ayuda="Si lo deja vacío se usan el cargo y el área" />
+      <PcInput v-if="detalle?.tipo_documento !== 'VOLUNTARIADO'" v-model="formDoc.lugar" etiqueta="Lugar de trabajo" ayuda="Si lo deja vacío, la dirección de la parroquia" />
+      <template v-if="detalle?.tipo_documento === 'CONTRATO_TRABAJO'">
+        <div class="flex rounded-xl border border-borde p-1" role="radiogroup" aria-label="Plazo">
+          <button v-for="p in [{ id: 'INDEFINIDO', n: 'Plazo indefinido' }, { id: 'FIJO', n: 'Plazo fijo' }]" :key="p.id" type="button" role="radio" :aria-checked="formDoc.plazo === p.id"
+            class="min-h-9 flex-1 rounded-lg px-3 text-sm font-medium" :class="formDoc.plazo === p.id ? 'bg-acento/15 text-acento' : 'text-suave'" @click="formDoc.plazo = p.id">{{ p.n }}</button>
+        </div>
+      </template>
+      <div v-if="detalle?.tipo_documento === 'SERVICIOS_EVENTUALES' || formDoc.plazo === 'FIJO' && detalle?.tipo_documento === 'CONTRATO_TRABAJO'" class="grid gap-4 sm:grid-cols-2">
+        <PcFecha v-model="formDoc.fecha_fin" etiqueta="Hasta" :minimo="String(detalle?.fecha_ingreso ?? '').slice(0, 10)" requerido />
+        <PcInput v-model="formDoc.motivo_plazo" :etiqueta="detalle?.tipo_documento === 'SERVICIOS_EVENTUALES' ? 'Tarea que se encarga' : 'Por qué es temporal'" requerido />
+      </div>
+      <PcInput v-if="detalle?.tipo_documento === 'VOLUNTARIADO'" v-model="formDoc.reembolso" etiqueta="Gastos que se le reembolsan" ayuda="Opcional, por ejemplo: transporte y refrigerio" />
+      <div class="grid gap-4 sm:grid-cols-2">
+        <PcInput v-model="formDoc.ciudad_firma" etiqueta="Ciudad donde se firma" ayuda="Opcional" />
+        <PcFecha v-model="formDoc.fecha_firma" etiqueta="Fecha de firma" requerido />
+      </div>
+      <p class="text-xs text-suave">Es un modelo de referencia: revíselo con un abogado antes de firmarlo. El contrato de trabajo se presenta para su refrendo en la Jefatura Departamental de Trabajo.</p>
+    </form>
+    <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="abrirGenerar" />
+      <PcBoton variante="secundario" @click="dialogoGenerar = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-generar" icono="description" :cargando="guardando">Generar</PcBoton>
+    </template>
+  </PcDialog>
+
+  <PcDialog v-model="dialogoSubir" titulo="Subir documento firmado">
+    <form id="form-subir" class="space-y-4" @submit.prevent="subir">
+      <PcSelect v-model="formSubir.tipo" etiqueta="Documento" :opciones="Object.entries(NOMBRE_DOCUMENTO).map(([id, nombre]) => ({ id, nombre }))" :buscable="false" requerido />
+      <PcInput v-model="formSubir.descripcion" etiqueta="Descripción" :ayuda="formSubir.tipo === 'OTRO' ? 'Por ejemplo: refrendo del Ministerio de Trabajo' : 'Opcional'" :requerido="formSubir.tipo === 'OTRO'" />
+      <PcArchivo v-model="archivoDoc" etiqueta="PDF o foto del documento firmado, de hasta 10 MB" :limite-mb="10" />
+    </form>
+    <template #pie>
+      <PcBotonLimpiar class="sm:mr-auto" @click="abrirSubir" />
+      <PcBoton variante="secundario" @click="dialogoSubir = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-subir" icono="upload_file" :cargando="guardando" :deshabilitado="!archivoDoc">Subir</PcBoton>
+    </template>
+  </PcDialog>
+
+  <PcDialog v-model="dialogoRetirarDoc" titulo="Retirar documento">
+    <form id="form-retirar-doc" class="space-y-4" @submit.prevent="retirarDocumento">
+      <p class="text-sm text-suave">El archivo se conserva, pero deja de figurar como vigente.</p>
+      <PcTextarea v-model="motivoDoc" etiqueta="Motivo" :filas="2" :largo="300" requerido />
+    </form>
+    <template #pie>
+      <PcBoton variante="secundario" @click="dialogoRetirarDoc = false">Cancelar</PcBoton>
+      <PcBoton tipo="submit" form="form-retirar-doc" variante="peligro" :cargando="guardando">Retirar</PcBoton>
     </template>
   </PcDialog>
 
@@ -156,7 +255,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { api } from '@/services/api';
+import { abrirArchivo, abrirArchivoPost, api, subirArchivo } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
@@ -166,7 +265,20 @@ const columnas = [
   { campo: 'fechas', titulo: 'Fechas' },
   { campo: 'estado', titulo: 'Estado' },
 ];
-const VACIO = { id: null, id_persona: null, tipo_vinculo: null, area: null, cargo: '', fecha_ingreso: '', sueldo_mensual: '', id_usuario: null, observaciones: '' };
+const VACIO = { id: null, id_persona: null, tipo_vinculo: null, area: null, cargo: '', fecha_ingreso: '', sueldo_mensual: '', modalidad_pago: '', pago_diario: '', horario: [], id_usuario: null, observaciones: '' };
+const MODALIDADES = [{ id: '', nombre: 'Sin pago' }, { id: 'MENSUAL', nombre: 'Pago mensual' }, { id: 'DIARIO', nombre: 'Pago por día' }];
+const NOMBRES_DIA = ['', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+// «Lun a Vie 08:00–12:00 y 15:00–19:00 · Sáb 09:00–13:00»: días seguidos con el mismo horario van juntos.
+const textoHorario = (h) => {
+  const grupos = [];
+  for (const d of h ?? []) {
+    const turnos = d.turnos.map((x) => `${x.desde}–${x.hasta}`).join(' y ');
+    const ultimo = grupos.at(-1);
+    if (ultimo && ultimo.turnos === turnos && ultimo.hasta === d.dia - 1) ultimo.hasta = d.dia;
+    else grupos.push({ desde: d.dia, hasta: d.dia, turnos });
+  }
+  return grupos.map((g) => `${NOMBRES_DIA[g.desde]}${g.hasta > g.desde ? `${g.hasta - g.desde > 1 ? ' a ' : ' y '}${NOMBRES_DIA[g.hasta]}` : ''} ${g.turnos}`).join(' · ');
+};
 
 const toasts = useToasts();
 const { cargando, ejecutar } = useCarga();
@@ -193,6 +305,60 @@ const dmy = (v) => (v ? String(v).slice(0, 10).split('-').reverse().join('/') : 
 const mesLargo = (v) => { const t = new Date(`${String(v).slice(0, 7)}-15T12:00:00`).toLocaleDateString('es-BO', { month: 'long', year: 'numeric' }); return t; };
 const clas = (g) => parametros.value.clasificadores?.[g] ?? [];
 const puede = (acciones, t) => (acciones ?? []).some((a) => a.transaccion === t);
+
+// ---------------------------------------------------------------- documentos de respaldo
+const NOMBRE_DOCUMENTO = { CONTRATO_TRABAJO: 'Contrato de trabajo', SERVICIOS_EVENTUALES: 'Contrato de servicios eventuales', VOLUNTARIADO: 'Acuerdo de servicio voluntario', OTRO: 'Otro documento' };
+const dialogoGenerar = ref(false);
+const dialogoSubir = ref(false);
+const dialogoRetirarDoc = ref(false);
+const formDoc = reactive({});
+const formSubir = reactive({ tipo: null, descripcion: '' });
+const archivoDoc = ref(null);
+const retirandoDoc = ref(null);
+const motivoDoc = ref('');
+const minutos = (h) => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
+// Lo que puede jugar en contra de la parroquia, según cómo está registrado el vínculo.
+const avisosDocumento = computed(() => {
+  const d = detalle.value;
+  if (!d) return [];
+  const horasDia = (d.horario ?? []).map((x) => x.turnos.reduce((s, t) => s + minutos(t.hasta) - minutos(t.desde), 0) / 60);
+  const semana = horasDia.reduce((s, h) => s + h, 0);
+  const avisos = [];
+  if (d.tipo_documento === 'CONTRATO_TRABAJO' && (semana > 48 || horasDia.some((h) => h > 8))) avisos.push(`El horario registrado suma ${semana} horas a la semana o más de 8 en un día: la ley fija como máximo 8 horas diarias y 48 semanales.`);
+  if (d.tipo_documento === 'VOLUNTARIADO' && d.modalidad_pago) avisos.push('Tiene registrado un pago fijo. Un pago regular junto con un horario fijo son rasgos de una relación laboral: ante un reclamo, lo que pesa es cómo se trabaja en la realidad, no el nombre del acuerdo. Si recibe un pago, conviene registrarlo como eventual o a contrato.');
+  if (d.tipo_documento === 'SERVICIOS_EVENTUALES' && d.modalidad_pago === 'MENSUAL') avisos.push('Tiene un pago mensual fijo. Si el servicio se vuelve permanente o se renueva una y otra vez, se considera una relación laboral: corresponde un contrato de trabajo.');
+  if (d.tipo_documento === 'SERVICIOS_EVENTUALES' && dmy(d.fecha_ingreso) && (Date.now() - new Date(`${String(d.fecha_ingreso).slice(0, 10)}T12:00:00`)) / 864e5 > 90) avisos.push('Trabaja desde hace más de 90 días. Si el servicio es continuo, ya no es eventual: revise si corresponde un contrato de trabajo.');
+  return avisos;
+});
+const abrirGenerar = () => {
+  Object.assign(formDoc, { firmante: '', ci_firmante: '', nit: '', nacionalidad: 'boliviana', funciones: '', lugar: '', plazo: 'INDEFINIDO',
+    fecha_fin: '', motivo_plazo: '', reembolso: '', ciudad_firma: '', fecha_firma: hoy.value });
+  dialogoGenerar.value = true;
+};
+const generar = () => ejecutarGuardado(async () => {
+  await abrirArchivoPost(`/personal/personas/${detalle.value.id_personal}/documento`, formDoc);
+  dialogoGenerar.value = false;
+});
+const abrirSubir = () => {
+  Object.assign(formSubir, { tipo: detalle.value.tipo_documento ?? 'OTRO', descripcion: '' });
+  archivoDoc.value = null;
+  dialogoSubir.value = true;
+};
+const subir = () => ejecutarGuardado(async () => {
+  const p = new URLSearchParams({ tipo: formSubir.tipo, descripcion: formSubir.descripcion });
+  const { mensaje } = await subirArchivo(`/personal/personas/${detalle.value.id_personal}/documentos?${p}`, archivoDoc.value, { tipo: 'application/octet-stream' });
+  toasts.exito(mensaje);
+  dialogoSubir.value = false;
+  await recargarDetalle();
+});
+const verDocumento = (x) => ejecutar(() => abrirArchivo(`/personal/documentos/${x.id}`));
+const abrirRetirarDocumento = (x) => { retirandoDoc.value = x; motivoDoc.value = ''; dialogoRetirarDoc.value = true; };
+const retirarDocumento = () => ejecutarGuardado(async () => {
+  const { mensaje } = await api.post('/personal/documentos/retirar', { id: retirandoDoc.value.id, motivo: motivoDoc.value });
+  toasts.exito(mensaje);
+  dialogoRetirarDoc.value = false;
+  await recargarDetalle();
+});
 const hoy = computed(() => String(parametros.value.hoy ?? '').slice(0, 10));
 const maxVacacion = computed(() => String(parametros.value.vacacion_maxima ?? '').slice(0, 10));
 const conSueldo = computed(() => Boolean(clas('TIPO_VINCULO').find((t) => t.id === form.tipo_vinculo)?.atributos?.con_sueldo));
@@ -202,7 +368,8 @@ const esDespido = computed(() => Boolean(clas('MOTIVO_RETIRO').find((t) => t.id 
 const conceptos = computed(() => clas('CONCEPTO_PAGO_PERSONAL').filter((c) => detalle.value?.con_sueldo || !c.atributos?.beneficio));
 const datos = computed(() => {
   const d = detalle.value;
-  return [['Ingreso', dmy(d.fecha_ingreso)], ['Sueldo mensual', d.sueldo_mensual ? `Bs ${bs(d.sueldo_mensual)}` : ''], ['Usuario', d.usuario],
+  const pago = d.modalidad_pago === 'DIARIO' ? `Bs ${bs(d.pago_diario)} por día` : d.sueldo_mensual ? `Bs ${bs(d.sueldo_mensual)} al mes` : 'Sin pago';
+  return [['Ingreso', dmy(d.fecha_ingreso)], [d.con_sueldo ? 'Sueldo' : 'Pago', pago], ['Horario', textoHorario(d.horario)], ['Usuario', d.usuario],
     ...(d.fecha_retiro ? [['Retiro', `${dmy(d.fecha_retiro)} · ${d.motivo_nombre}${d.con_preaviso ? ' con preaviso' : ''}`]] : []), ['Observaciones', d.observaciones]];
 });
 
@@ -218,11 +385,13 @@ const ver = (id) => ejecutar(async () => { detalle.value = null; dialogoVer.valu
 const abrirForm = (d) => {
   Object.assign(form, VACIO, d ? {
     id: d.id_personal, tipo_vinculo: d.tipo_vinculo, area: d.area, cargo: d.cargo ?? '', fecha_ingreso: String(d.fecha_ingreso).slice(0, 10), sueldo_mensual: d.sueldo_mensual ?? '',
+    modalidad_pago: d.con_sueldo ? '' : (d.modalidad_pago ?? ''), pago_diario: d.pago_diario ?? '', horario: structuredClone(d.horario ?? []),
     id_usuario: d.id_usuario, observaciones: d.observaciones ?? '',
   } : { fecha_ingreso: hoy.value });
   dialogoForm.value = true;
 };
 const guardar = () => ejecutarGuardado(async () => {
+  if (!conSueldo.value && form.modalidad_pago === 'DIARIO' && !form.horario.length) throw new Error('Marque los días que viene a trabajar: con ellos se calcula su pago');
   const { mensaje, id } = await api.post('/personal/personas', { ...form, transaccion: form.id ? 'EDITAR_PERSONAL' : 'CREAR_PERSONAL' });
   toasts.exito(mensaje);
   dialogoForm.value = false;

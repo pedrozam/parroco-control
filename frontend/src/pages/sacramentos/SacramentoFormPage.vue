@@ -6,7 +6,8 @@
       <PcSelect v-model="form.tipo" etiqueta="Sacramento" :opciones="tipos" :buscable="false" :deshabilitar="!esNuevo" ayuda="Elija el sacramento" requerido @elegir="alCambiarTipo" />
       <template v-if="atributos">
         <div class="grid gap-4" :class="atributos.segundo_sujeto ? 'sm:grid-cols-2' : ''">
-          <PcPersonaPicker v-model="form.id_persona" :etiqueta="atributos.etiquetas?.sujeto ?? 'Persona'" :nombre-inicial="registro?.persona" />
+          <PcPersonaPicker v-model="form.id_persona" :etiqueta="atributos.etiquetas?.sujeto ?? 'Persona'" :nombre-inicial="registro?.persona"
+            @persona="(p) => { if (!form.direccion) llenarDesdeFeligres(form, p, { direccion: 'direccion' }); }" />
           <PcPersonaPicker v-if="atributos.segundo_sujeto" v-model="form.id_persona_2" :etiqueta="atributos.etiquetas?.segundo ?? 'Segunda persona'" :nombre-inicial="registro?.persona_2" />
         </div>
         <p v-if="soloEmergencia" class="rounded-xl border border-borde bg-elevada px-4 py-3 text-sm text-suave">Su perfil registra sólo sacramentos de emergencia.</p>
@@ -123,6 +124,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/services/api';
+import { actualizarFeligres, llenarDesdeFeligres } from '@/services/feligres';
 import { useCarga } from '@/composables/useCarga';
 import { useCerrarDialogo } from '@/composables/useCerrarDialogo';
 import { useToasts } from '@/stores/toasts';
@@ -262,6 +264,11 @@ const guardar = (accion, confirmada = false) => ejecutar(async () => {
     });
     toasts.exito(mensaje);
     repetida.value = false;
+    // A domicilio: la dirección escrita pasa al registro de la persona.
+    if (form.a_domicilio && accion.transaccion !== 'ANULAR_SACRAMENTO') {
+      const aviso = await actualizarFeligres(form.id_persona, { direccion: form.direccion });
+      if (aviso) toasts.exito(aviso);
+    }
     if (accion.transaccion === 'ANULAR_SACRAMENTO') cerrar();
     else if (String(id) === route.params.id) await cargarRegistro();
     // Se queda donde se abrió: en Sacramentos o sobre el Inicio.

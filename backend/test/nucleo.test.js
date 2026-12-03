@@ -5,7 +5,9 @@ import { after, before, beforeEach, afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import { reporteExcel, reportePdf } from '../src/utils/reportesContabilidad.js';
+import { documentoPersonalPdf, enLetras } from '../src/utils/documentoPersonalPdf.js';
 import { armarReporteViaje, paraPdf, TIPOS_REPORTE_VIAJE } from '../src/utils/reportesViaje.js';
+import { comunionPdf } from '../src/utils/comunionPdf.js';
 
 const MAESTRA = process.env.PC_CLAVE_MAESTRA;
 const TOTAL_SEDES = 112;
@@ -671,6 +673,62 @@ describe('personal', () => {
     assert.equal((await gestionPersonal({ ...base, id_persona: 999999999, fecha_ingreso: hoy(), sueldo_mensual: '2500' })).correcto, false);
     await comoApp(secretaria, p);
     assert.equal((await q('SELECT * FROM personal.f_listar_personal()')).length, 0, 'la secretaría no ve sueldos');
+  });
+
+  it('eventual o voluntario con pago mensual o por día y su horario entran en la planilla', async () => {
+    const eventual = await id('TIPO_VINCULO', 'EVENTUAL');
+    const area = await id('AREA_PERSONAL', 'LIMPIEZA');
+    const lmv = [1, 3, 5].map((dia) => ({ dia, turnos: [{ desde: '08:00', hasta: '12:00' }, { desde: '15:00', hasta: '18:00' }] }));
+    const base = { transaccion: 'CREAR_PERSONAL', tipo_vinculo: eventual, area, fecha_ingreso: fecha(0, 0, -1) };
+    assert.match((await gestionPersonal({ ...base, id_persona: await persona('Teo'), modalidad_pago: 'DIARIO', pago_diario: '80' })).notificacion, /Marque los días/);
+    assert.match((await gestionPersonal({ ...base, id_persona: await persona('Teo'), modalidad_pago: 'DIARIO' })).notificacion, /pago por día/);
+    assert.match((await gestionPersonal({ ...base, id_persona: await persona('Teo'), horario: [{ dia: 2, turnos: [{ desde: '12:00', hasta: '08:00' }] }] })).notificacion, /después de la entrada para el martes/);
+    assert.match((await gestionPersonal({ ...base, id_persona: await persona('Teo'), horario: [{ dia: 2, turnos: [{ desde: '15:00', hasta: '18:00' }, { desde: '08:00', hasta: '12:00' }] }] })).notificacion, /segundo turno/);
+    const diario = await gestionPersonal({ ...base, id_persona: await persona('Teo'), modalidad_pago: 'DIARIO', pago_diario: '80', horario: [...lmv].reverse() });
+    assert.equal(diario.correcto, true, diario.notificacion);
+    const ficha = (await q('SELECT personal.f_personal($1) d', [diario.datoadicional]))[0].d;
+    assert.deepEqual([ficha.modalidad_pago, Number(ficha.pago_diario), ficha.sueldo_mensual, ficha.horario.map((h) => h.dia)], ['DIARIO', 80, null, [1, 3, 5]]);
+    const mensual = await gestionPersonal({ ...base, tipo_vinculo: await id('TIPO_VINCULO', 'VOLUNTARIO'), id_persona: await persona('Eva'), modalidad_pago: 'MENSUAL', sueldo_mensual: '500' });
+    assert.equal(mensual.correcto, true, mensual.notificacion);
+    const sinPago = await gestionPersonal({ ...base, id_persona: await persona('Leo'), horario: lmv });
+    assert.equal(sinPago.correcto, true, sinPago.notificacion);
+
+    const g = await llamar('personal.p_gestion_planilla', { transaccion: 'GENERAR_PLANILLA', periodo: mes(-1) });
+    assert.equal(g.correcto, true, g.notificacion);
+    const { d } = (await q('SELECT personal.f_planilla($1) d', [g.datoadicional]))[0];
+    const linea = (x) => d.lineas.find((l) => l.id_personal === x);
+    const inicio = new Date(`${mes(-1)}T12:00:00`);
+    let dias = 0;
+    for (const x = new Date(inicio); x.getMonth() === inicio.getMonth(); x.setDate(x.getDate() + 1)) if ([1, 3, 5].includes(x.getDay())) dias += 1;
+    assert.deepEqual([linea(diario.datoadicional).dias, Number(linea(diario.datoadicional).sueldo)], [dias, 80 * dias]);
+    assert.deepEqual([linea(mensual.datoadicional).dias, Number(linea(mensual.datoadicional).sueldo)], [30, 500]);
+    assert.equal(linea(sinPago.datoadicional), undefined, 'sin pago no entra en la planilla');
+    assert.equal((await q('SELECT personal.f_personal($1) d', [mensual.datoadicional]))[0].d.beneficios, null, 'sin beneficios sociales');
+  });
+
+  it('cada vínculo tiene su documento de respaldo, y lo firmado se sube y se retira sin borrarse', async () => {
+    assert.equal(enLetras(3520.5), 'tres mil quinientos veinte 50/100');
+    assert.equal(enLetras(1000000), 'un millón 00/100');
+    const contrato = await contratar('Ana', { cargo: 'Secretaria', horario: [{ dia: 1, turnos: [{ desde: '08:00', hasta: '12:00' }] }] });
+    const datos = (await q('SELECT personal.f_datos_documento($1) d', [contrato]))[0].d;
+    assert.deepEqual([datos.tipo, datos.nombre, Number(datos.sueldo_mensual)], ['CONTRATO_TRABAJO', 'Ana Mamani', 3000]);
+    const pdf = Buffer.from(await documentoPersonalPdf(datos, { plazo: 'INDEFINIDO' }));
+    assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+    const vol = await gestionPersonal({ transaccion: 'CREAR_PERSONAL', id_persona: await persona('Lía'), tipo_vinculo: await id('TIPO_VINCULO', 'VOLUNTARIO'),
+      area: await id('AREA_PERSONAL', 'PASTORAL'), fecha_ingreso: hoy() });
+    const dv = (await q('SELECT personal.f_datos_documento($1) d', [vol.datoadicional]))[0].d;
+    assert.equal(dv.tipo, 'VOLUNTARIADO');
+    assert.ok((await documentoPersonalPdf(dv, {})).length > 1000);
+
+    const doc = (await q('SELECT personal.f_agregar_documento($1, $2, $3, $4, $5) id', [contrato, 'CONTRATO_TRABAJO', 'Firmado', 'x.pdf', 'application/pdf']))[0].id;
+    assert.ok(doc);
+    assert.equal((await q('SELECT personal.f_agregar_documento($1, $2, $3, $4, $5) id', [contrato, 'NO_EXISTE', '', 'x.pdf', 'application/pdf']))[0].id, null);
+    assert.match((await llamar('personal.p_retirar_documento', { id: doc, motivo: 'no' })).notificacion, /motivo/);
+    assert.equal((await llamar('personal.p_retirar_documento', { id: doc, motivo: 'Se firmó uno nuevo' })).correcto, true);
+    const ficha = (await q('SELECT personal.f_personal($1) d', [contrato]))[0].d;
+    assert.deepEqual([ficha.tipo_documento, ficha.documentos.length, ficha.documentos[0].estado], ['CONTRATO_TRABAJO', 1, 'RETIRADO']);
+    await comoApp(secretaria, p);
+    assert.equal((await q('SELECT personal.f_datos_documento($1) d', [contrato]))[0].d, null, 'sin permiso de gestión no arma documentos');
   });
 
   it('planilla mensual proporcional a los días, y su pago sale como gasto', async () => {
@@ -2356,6 +2414,7 @@ describe('aislamiento entre parroquias', () => {
     for (const sql of [
       'SELECT * FROM parroquia.parroquia_claves',
       'SELECT * FROM workflow.wf_auditoria',
+      'SELECT * FROM workflow.wf_auditoria_sellos',
       'SELECT password_hash FROM workflow.wf_usuario',
       `SELECT parroquia.f_clave_interna(${a}, 1)`,
       'SELECT parroquia.f_clave_maestra()',
@@ -3537,12 +3596,13 @@ describe('certificados', () => {
     assert.ok(n1.startsWith(cod));
   });
 
-  it('sólo secretaría emite; un borrador se edita y un concluido no', async () => {
+  it('emiten secretaría y párroco, no el vicario; un borrador se edita y un concluido no', async () => {
     await comoApp(vicario, a);
     assert.equal((await generar({})).correcto, false);
     assert.ok((await q('SELECT * FROM sacramentos.f_listar_certificados()')).length >= 0);
     await comoApp(parroco, a);
-    assert.equal((await generar({})).correcto, false);
+    const delParroco = await generar({ numero: '111000' });
+    assert.equal(delParroco.correcto, true, delParroco.notificacion);
     await comoApp(secretaria, a);
     const { datoadicional: c } = await generar({ numero: '111222' });
     const editado = await cert({ id_certificado: c, transaccion: 'EDITAR_CERTIFICADO', fecha_emision: hoy, numero: '111223', solicitante: 'Otra', datos: { padrino: 'Corregido' } });
@@ -3924,6 +3984,57 @@ describe('comunión a domicilio y estipendios', () => {
     await comoApp(diacono, a);
     assert.equal((await com(base())).correcto, true);
     assert.equal((await com(base({ id_clero: 999999 }))).correcto, false);
+  });
+
+  it('agrega varios ministros de un grupo y uno de ellos queda de encargado', async () => {
+    const persona = async (nombres) => (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres, primer_apellido: 'Mamani' })).datoadicional;
+    const [p1, p2] = [await persona('Rosa'), await persona('Hugo')];
+    assert.equal((await llamar('sacramentos.p_agregar_ministros', { personas: [] })).correcto, false);
+    let r = await llamar('sacramentos.p_agregar_ministros', { personas: [p1, p2] });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.equal(r.notificacion, 'Se agregaron 2 ministros');
+    const grupo = r.datoadicional;
+    r = await llamar('sacramentos.p_agregar_ministros', { id_grupo: grupo, personas: [p1] });
+    assert.match(r.notificacion, /1 ya estaba en el grupo/);
+    const p = (await q('SELECT sacramentos.f_parametros_comunion() p'))[0].p;
+    assert.equal(p.puede_agregar_ministros, true);
+    assert.deepEqual(p.grupos_ministros.map((g) => g.id), [grupo]);
+    const rosa = p.ministros.find((m) => m.nombre === 'Rosa Mamani');
+    assert.match(rosa.id, /^M\d+$/);
+    assert.ok(p.ministros.some((m) => m.id === `C${ministro}`), 'el clero sigue en la lista');
+    const miembro = Number(rosa.id.slice(1));
+    assert.equal((await com(base({ id_clero: ministro, id_miembro: miembro }))).correcto, false, 'un solo encargado');
+    r = await com(base({ id_miembro: miembro }));
+    assert.equal(r.correcto, true, r.notificacion);
+    const [fila] = await q('SELECT encargado, ministro FROM sacramentos.f_listar_comunion($1)', [lunes]);
+    assert.deepEqual(fila, { encargado: rosa.id, ministro: 'Rosa Mamani' });
+    // Sin el permiso de Comunión a domicilio no se agregan ministros.
+    await comoApp(sacristan, a);
+    assert.equal((await llamar('sacramentos.p_agregar_ministros', { personas: [p1] })).correcto, false);
+  });
+
+  it('el párroco activa el control de la entrega y se marca cada visita', async () => {
+    const r = await com(base());
+    assert.equal(r.correcto, true, r.notificacion);
+    const visita = { id_comunion: r.datoadicional, fecha: dia(0) };
+    assert.equal((await q('SELECT sacramentos.f_parametros_comunion() p'))[0].p.control_entrega, false, 'empieza apagado');
+    assert.equal((await llamar('sacramentos.p_entrega_comunion', visita)).correcto, false, 'sin control no se marca');
+    assert.equal((await llamar('sacramentos.p_control_entrega_comunion', { activo: true })).correcto, false, 'sólo el párroco');
+    await comoApp(parroco, a);
+    assert.equal((await llamar('sacramentos.p_control_entrega_comunion', { activo: true })).correcto, true);
+    await comoApp(secretaria, a);
+    assert.equal((await llamar('sacramentos.p_entrega_comunion', { ...visita, fecha: dia(1) })).correcto, false, 'fecha futura');
+    let m = await llamar('sacramentos.p_entrega_comunion', visita);
+    assert.equal(m.correcto, true, m.notificacion);
+    let [fila] = await q('SELECT entregada, entregada_por FROM sacramentos.f_listar_comunion($1)', [lunes]);
+    assert.equal(fila.entregada, true);
+    assert.ok(fila.entregada_por);
+    const pdf = await comunionPdf({ parroquia: 'Parroquia A', lunes, encargado: 'Sin encargado asignado', visitas: await q('SELECT * FROM sacramentos.f_listar_comunion($1)', [lunes]) });
+    assert.equal(Buffer.from(pdf).subarray(0, 4).toString(), '%PDF');
+    m = await llamar('sacramentos.p_entrega_comunion', { ...visita, entregada: false });
+    assert.equal(m.correcto, true, m.notificacion);
+    [fila] = await q('SELECT entregada FROM sacramentos.f_listar_comunion($1)', [lunes]);
+    assert.equal(fila.entregada, false);
   });
 
   it('el estipendio del sacramento sale del arancel y no se puede cambiar desde el formulario', async () => {
@@ -4389,6 +4500,52 @@ describe('misas e intenciones', () => {
     assert.match((await intencion({ transaccion: 'REGISTRAR_INTENCION', id_misa: m, tipo: salud, nombres: 'Otra persona' })).notificacion, /una sola intención/);
     const c = await nueva({ hora: '07:00' });
     assert.match((await intencion({ transaccion: 'REGISTRAR_INTENCION', id_misa: c, tipo: fiesta, nombres: 'Preste' })).notificacion, /misa particular/);
+  });
+
+  it('un pedido con varias intenciones se registra entero y se cobra con un solo recibo', async () => {
+    const m = await nueva();
+    const r = await llamar('misas.p_registrar_intenciones', { id_misa: m, solicitante: 'Familia Rojas', celular: '71234567', intenciones: [
+      { tipo: salud, nombres: ['Ana Rojas', 'Luis Rojas'].join('\n'), cantidad: 2 },
+      { tipo: difunto, nombres: ['Juan Rojas', 'Rosa Mamani', 'Pedro Rojas'].join('\n'), cantidad: 3 },
+    ] });
+    assert.equal(r.correcto, true, r.notificacion);
+    const lote = (await det(m)).intenciones.filter((i) => i.id_lote === r.datoadicional);
+    assert.deepEqual(lote.map((i) => [i.cantidad, i.solicitante]).sort(), [[2, 'Familia Rojas'], [3, 'Familia Rojas']]);
+    // Todo o nada: si una falla, no queda ninguna del pedido.
+    const mal = await llamar('misas.p_registrar_intenciones', { id_misa: m, intenciones: [{ tipo: salud, nombres: 'Carla Pérez' }, { tipo: salud, nombres: '' }] });
+    assert.match(mal.notificacion, /^Intención 2:/);
+    assert.equal((await det(m)).intenciones.length, 2);
+
+    const efectivo = await id('MEDIO_PAGO', 'EFECTIVO');
+    const lista = lote.map((i) => i.id_intencion);
+    const c = await llamar('cobros.p_cobrar_varios', { origen: 'INTENCION', ids: lista, medio: efectivo });
+    assert.equal(c.correcto, true, c.notificacion);
+    const cobros = await Promise.all(lista.map(async (x) => (await q('SELECT cobros.f_estado_cobro($1, $2) e', ['INTENCION', x]))[0].e.cobro));
+    assert.ok(cobros.every(Boolean));
+    assert.equal(new Set(cobros.map((x) => x.numero)).size, 1);
+    const comp = (await q('SELECT cobros.f_comprobante($1) c', [c.datoadicional]))[0].c;
+    assert.equal(comp.lineas.length, 2);
+    assert.equal(Number(comp.monto), cobros.reduce((s, x) => s + Number(x.monto), 0));
+    assert.match((await llamar('cobros.p_cobrar_varios', { origen: 'INTENCION', ids: lista, medio: efectivo })).notificacion, /ya tiene un cobro/);
+    // Al corregir uno, el recibo compartido se anula y todos pasan al nuevo.
+    const k = await llamar('cobros.p_gestion_cobro', { transaccion: 'CORREGIR_COBRO', id_cobro: cobros[0].id_cobro, motivo: 'Pagó por QR', medio: await id('MEDIO_PAGO', 'QR'), referencia: 'QR-77' });
+    assert.equal(k.correcto, true, k.notificacion);
+    const despues = await Promise.all(lista.map(async (x) => (await q('SELECT cobros.f_estado_cobro($1, $2) e', ['INTENCION', x]))[0].e.cobro.numero));
+    assert.equal(new Set(despues).size, 1);
+    assert.notEqual(despues[0], cobros[0].numero);
+  });
+
+  it('lo que un formulario escribe del feligrés pasa a su registro sin borrar lo que ya tenía', async () => {
+    const p = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Elena', primer_apellido: 'Choque', celular: '71111111', direccion: 'Calle 1' })).datoadicional;
+    const contacto = (d) => llamar('comun.p_actualizar_contacto', { id_persona: p, ...d });
+    const ficha = async () => (await q('SELECT comun.f_detalle_persona($1) d', [p]))[0].d;
+    let r = await contacto({ celular: '72222222', direccion: '', correo: 'elena@prueba.bo' });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.match(r.notificacion, /celular, correo/);
+    assert.deepEqual([(await ficha()).celular, (await ficha()).direccion, (await ficha()).correo], ['72222222', 'Calle 1', 'elena@prueba.bo']);
+    r = await contacto({ celular: '72222222' });
+    assert.equal(r.datoadicional, 0);
+    assert.match((await contacto({ celular: '0123' })).notificacion, /8 dígitos/);
   });
 
   it('respeta las fechas y no cancela una misa con intenciones', async () => {
@@ -5739,6 +5896,9 @@ describe('contabilidad', () => {
       const [k] = await q('SELECT saldo_inicial, fecha_saldo::text f FROM contabilidad.cuentas WHERE id_cuenta = $1', [b]);
       assert.deepEqual([Number(k.saldo_inicial), k.f], [0, mes(0)]);
       assert.equal(Number((await q("SELECT count(*) n FROM workflow.wf_auditoria WHERE id_parroquia = $1 AND esquema = 'contabilidad' AND tabla = 'movimientos'", [a]))[0].n), 0, 'sin copia en la auditoría');
+      const [orden] = await q('SELECT esquema, tablas, hasta_id FROM workflow.wf_auditoria_borrados WHERE id_parroquia = $1', [a]);
+      assert.equal(orden?.esquema, 'contabilidad', 'deja la orden de borrar lo ya trasladado a la base de auditoría');
+      assert.ok(orden.tablas.includes('movimientos') && Number(orden.hasta_id) > 0);
       assert.equal(await contar('reinicios'), 1);
       assert.equal(Number((await q('SELECT count(*) n FROM contabilidad.movimientos WHERE id_movimiento = $1', [otroMov]))[0].n), 1, 'la otra parroquia sigue igual');
 
@@ -6140,6 +6300,35 @@ describe('auditoría y usuarios globales', () => {
   const cuenta = (d) => llamar('workflow.p_gestion_cuenta', d);
   const estado = async (u) => { await comoDueno(); return (await q('SELECT estado_wf, mfa_activo, correo::text, bloqueado_hasta, sesiones_desde FROM workflow.wf_usuario WHERE id_usuario = $1', [u]))[0]; };
 
+  // La base de auditoría, en su propia transacción que también se revierte.
+  let aud;
+  before(async () => {
+    aud = new pg.Client({ database: process.env.AUD_PGDATABASE });
+    await aud.connect();
+  });
+  after(() => aud.end());
+  beforeEach(() => aud.query('BEGIN'));
+  afterEach(() => aud.query('ROLLBACK'));
+
+  // Lo que hacen la API y el traslado: la base oficial valida el filtro y decide el alcance, lo de esta prueba pasa a
+  // la base de auditoría y se lee como pc_aud_lector con ese alcance.
+  const consulta = async (usuario, lugar, p) => {
+    await comoApp(usuario, lugar);
+    return (await q('SELECT workflow.f_consulta_auditoria($1) r', [p]))[0].r;
+  };
+  const ver = async (funcion, usuario, lugar, p = {}) => {
+    const d = await consulta(usuario, lugar, p);
+    await comoDueno();
+    const [{ r }] = await q('SELECT workflow.f_auditoria_por_trasladar(100000, now()) r');
+    await aud.query('SELECT auditoria.f_registrar_cambios($1), auditoria.f_registrar_ingresos($2)', [JSON.stringify(r.cambios), JSON.stringify(r.ingresos)]);
+    await aud.query('SET LOCAL ROLE pc_aud_lector');
+    await aud.query(`SELECT set_config('aud.alcance', $1, true), set_config('aud.id_parroquia', $2, true), set_config('aud.usuarios', $3, true)`,
+      [d.alcance, d.alcance === 'PARROQUIA' ? String(d.id_parroquia) : '', (d.usuarios ?? []).join(',')]);
+    const x = (await aud.query(`SELECT auditoria.${funcion}($1) r`, [d])).rows[0].r;
+    await aud.query('RESET ROLE');
+    return x;
+  };
+
   beforeEach(async () => {
     admin = await usuario('admin.audit@prueba.bo', 'SUPERADMIN');
     soporte = await usuario('soporte.audit@prueba.bo', 'SOPORTE');
@@ -6156,17 +6345,15 @@ describe('auditoría y usuarios globales', () => {
     const nuevo = await llamar('workflow.p_gestion_usuario_parroquia', { transaccion: 'ASIGNAR_USUARIO', correo: 'ayuda.vecina@prueba.bo', nombres: 'Ayu', apellidos: 'Da', perfil: 'SECRETARIA', password_hash: 'x' });
     assert.equal(nuevo.correcto, true, nuevo.notificacion);
 
-    await comoApp(admin, null);
-    const todo = (await q('SELECT workflow.f_auditoria($1) r', [{}]))[0].r;
+    const todo = await ver('f_cambios', admin, null);
     assert.equal(todo.alcance, 'EMPRESA');
-    const soloVecina = (await q('SELECT workflow.f_auditoria($1) r', [{ id_parroquia: otra }]))[0].r;
+    const soloVecina = await ver('f_cambios', admin, null, { id_parroquia: otra });
     assert.ok(soloVecina.filas.length && soloVecina.filas.every((f) => f.lugar === 'Parroquia Vecina'));
     assert.ok(soloVecina.filas.some((f) => f.tabla === 'Accesos de usuarios' && f.modulo === 'Usuarios'), 'usa los nombres legibles');
-    const porTabla = (await q('SELECT workflow.f_auditoria($1) r', [{ tabla: 'workflow.wf_perfiles_usuario', operacion: 'INSERT' }]))[0].r;
+    const porTabla = await ver('f_cambios', admin, null, { tabla: 'workflow.wf_perfiles_usuario', operacion: 'INSERT' });
     assert.ok(porTabla.filas.length && porTabla.filas.every((f) => f.tabla === 'Accesos de usuarios' && f.operacion === 'INSERT'));
 
-    await comoApp(parroco, p);
-    const suya = (await q('SELECT workflow.f_auditoria($1) r', [{ id_parroquia: otra }]))[0].r;
+    const suya = await ver('f_cambios', parroco, p, { id_parroquia: otra });
     assert.equal(suya.alcance, 'PARROQUIA');
     assert.ok(suya.filas.every((f) => f.lugar === null), 'el párroco no ve el nombre de los lugares');
     await comoDueno();
@@ -6174,36 +6361,42 @@ describe('auditoría y usuarios globales', () => {
     assert.ok(!suya.filas.some((f) => ids.includes(String(f.id))), 'aunque pida otra parroquia, sólo ve la suya');
 
     await comoApp(secretaria, p);
-    await falla(() => q('SELECT workflow.f_auditoria($1) r', [{}]), /denegada/);
-    await comoApp(soporte, null);
-    assert.equal((await q('SELECT workflow.f_auditoria($1) r', [{}]))[0].r.alcance, 'EMPRESA', 'Soporte también consulta');
+    await falla(() => q('SELECT workflow.f_consulta_auditoria($1) r', [{}]), /denegada/);
+    assert.equal((await ver('f_cambios', soporte, null)).alcance, 'EMPRESA', 'Soporte también consulta');
+
+    // Aunque la consulta pidiera otra parroquia, la base de auditoría sólo le muestra la suya al lector.
+    await aud.query('SET LOCAL ROLE pc_aud_lector');
+    await aud.query(`SELECT set_config('aud.alcance', 'PARROQUIA', true), set_config('aud.id_parroquia', $1, true)`, [String(p)]);
+    assert.equal((await aud.query('SELECT count(*)::int n FROM auditoria.cambios WHERE id_parroquia = $1', [otra])).rows[0].n, 0, 'la seguridad por fila');
+    await aud.query(`SELECT set_config('aud.alcance', '', true)`);
+    assert.equal((await aud.query('SELECT count(*)::int n FROM auditoria.cambios')).rows[0].n, 0, 'sin alcance no ve nada');
+    await aud.query('RESET ROLE');
   });
 
   it('las fechas van de lo que se guarda a hoy', async () => {
     await comoApp(admin, null);
     const [{ r }] = await q('SELECT workflow.f_filtros_auditoria() r');
     const minimo = new Date(r.desde_minimo).toISOString().slice(0, 10);
-    await falla(() => q('SELECT workflow.f_auditoria($1) r', [{ hasta: '2999-01-01' }]), /posterior a hoy/);
-    await falla(() => q('SELECT workflow.f_auditoria($1) r', [{ desde: '2000-01-01' }]), /Sólo se guarda desde/);
-    await falla(() => q('SELECT workflow.f_auditoria($1) r', [{ desde: hoy(), hasta: minimo }]), /anterior a la fecha hasta/);
-    await falla(() => q('SELECT workflow.f_auditoria($1) r', [{ desde: 'ayer' }]), /Revise la fecha/);
-    assert.ok((await q('SELECT workflow.f_auditoria($1) r', [{ desde: minimo, hasta: hoy() }]))[0].r.filas);
+    await falla(() => q('SELECT workflow.f_consulta_auditoria($1) r', [{ hasta: '2999-01-01' }]), /posterior a hoy/);
+    await falla(() => q('SELECT workflow.f_consulta_auditoria($1) r', [{ desde: '2000-01-01' }]), /Sólo se guarda desde/);
+    await falla(() => q('SELECT workflow.f_consulta_auditoria($1) r', [{ desde: hoy(), hasta: minimo }]), /anterior a la fecha hasta/);
+    await falla(() => q('SELECT workflow.f_consulta_auditoria($1) r', [{ desde: 'ayer' }]), /Revise la fecha/);
+    assert.ok((await ver('f_cambios', admin, null, { desde: minimo, hasta: hoy() })).filas);
   });
 
   it('los ingresos: la empresa con IP; el párroco sólo de su gente y sin IP', async () => {
     await comoDueno();
     await q(`SELECT workflow.f_registrar_acceso('secre.audit@prueba.bo', $1, 'CREDENCIAL_INVALIDA', '10.1.1.1', 'Prueba')`, [secretaria]);
     await q(`SELECT workflow.f_registrar_acceso('parroco.vecina@prueba.bo', $1, 'EXITOSO', '10.2.2.2', 'Prueba')`, [otroParroco]);
-    await comoApp(admin, null);
-    const e = (await q('SELECT workflow.f_ingresos($1) r', [{ correo: 'audit@prueba.bo' }]))[0].r;
+    const e = await ver('f_ingresos', admin, null, { correo: 'audit@prueba.bo' });
     const fila = e.filas.find((f) => f.correo === 'secre.audit@prueba.bo');
     assert.equal(fila.resultado, 'Contraseña equivocada');
     assert.equal(fila.ip, '10.1.1.1');
-    await comoApp(parroco, p);
-    const s = (await q('SELECT workflow.f_ingresos($1) r', [{}]))[0].r;
+    const s = await ver('f_ingresos', parroco, p);
     assert.ok(s.filas.some((f) => f.correo === 'secre.audit@prueba.bo'), 've a su secretaria');
     assert.ok(!s.filas.some((f) => f.correo === 'parroco.vecina@prueba.bo'), 'no ve a gente de otra parroquia');
     assert.ok(s.filas.every((f) => f.ip === null && f.agente === null), 'sin IP ni navegador');
+    await comoApp(parroco, p);
     const f = (await q('SELECT workflow.f_filtros_auditoria() r'))[0].r;
     assert.ok(f.usuarios.some((u) => u.id === secretaria) && !f.usuarios.some((u) => u.id === otroParroco));
   });
@@ -6296,16 +6489,28 @@ describe('auditoría y usuarios globales', () => {
     assert.match((await llamar('workflow.p_gestion_usuario_empresa', { transaccion: 'RETIRAR_USUARIO_EMPRESA', id: ultimo.id })).notificacion, /propio/);
   });
 
-  it('borra lo más antiguo que el plazo de retención', async () => {
-    await comoDueno();
-    await q(`UPDATE parametricas.par_configuracion SET valor = '30' WHERE clave = 'AUDITORIA_RETENCION_DIAS'`);
-    await q(`INSERT INTO workflow.wf_auditoria (fecha, esquema, tabla, operacion) VALUES (now() - interval '40 days', 'x', 'vieja', 'INSERT'), (now() - interval '10 days', 'x', 'nueva', 'INSERT')`);
-    await q(`INSERT INTO workflow.wf_accesos_log (fecha, correo, resultado) VALUES (now() - interval '40 days', 'vieja@prueba.bo', 'EXITOSO')`);
+  it('la retención se configura entre 30 y 3650 días y la base de auditoría borra lo anterior sin romper la cadena', async () => {
     await comoApp(admin, null);
-    assert.ok((await q('SELECT workflow.f_depurar_auditoria() n'))[0].n >= 2);
+    const config = (valor) => llamar('parametricas.p_gestion_configuracion', { transaccion: 'EDITAR_CONFIGURACION', clave: 'AUDITORIA_RETENCION_DIAS', valor });
+    assert.match((await config('10')).notificacion, /entre 30 y 3650/);
+    assert.match((await config('dos años')).notificacion, /número entero/);
+    assert.equal((await config('30')).correcto, true);
+
+    await aud.query('TRUNCATE auditoria.cambios, auditoria.ingresos, auditoria.borrados');
+    await aud.query(`UPDATE auditoria.cadenas SET primer_orden = 1, ultimo_orden = 0, ancla = sha256(convert_to(cadena, 'UTF8')), ultimo_hash = sha256(convert_to(cadena, 'UTF8'))`);
+    const cambio = (id, dias, tabla) => ({ id_auditoria: id, fecha: new Date(Date.now() - dias * 864e5).toISOString(), esquema: 'x', tabla, operacion: 'INSERT' });
+    await aud.query('SELECT auditoria.f_registrar_cambios($1), auditoria.f_registrar_ingresos($2)', [
+      JSON.stringify([cambio(1, 40, 'vieja'), cambio(2, 10, 'nueva')]),
+      JSON.stringify([{ id_acceso_log: 1, fecha: new Date(Date.now() - 40 * 864e5).toISOString(), correo: 'vieja@prueba.bo', resultado: 'EXITOSO' }])]);
     await comoDueno();
-    assert.deepEqual((await q(`SELECT tabla FROM workflow.wf_auditoria WHERE esquema = 'x' ORDER BY tabla`)).map((x) => x.tabla), ['nueva']);
-    assert.equal((await q(`SELECT count(*)::int n FROM workflow.wf_accesos_log WHERE correo = 'vieja@prueba.bo'`))[0].n, 0);
+    const [{ dias }] = await q('SELECT workflow.f_retencion_dias() dias');
+    assert.equal((await aud.query('SELECT auditoria.f_depurar($1) n', [dias])).rows[0].n, 2);
+    assert.deepEqual((await aud.query('SELECT tabla FROM auditoria.cambios')).rows.map((x) => x.tabla), ['nueva']);
+    assert.equal((await aud.query('SELECT count(*)::int n FROM auditoria.ingresos')).rows[0].n, 0);
+    await aud.query(`SELECT set_config('aud.alcance', 'EMPRESA', true)`);
+    const v = (await aud.query('SELECT auditoria.f_verificar(NULL) r')).rows[0].r;
+    assert.equal(v.correcta, true, JSON.stringify(v));
+    assert.deepEqual([v.cambios.desde, v.cambios.revisados], [2, 1], 'la cadena sigue desde el ancla');
   });
 });
 

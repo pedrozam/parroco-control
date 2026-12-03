@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Respaldo cifrado de la base y de los archivos subidos, en un solo archivo. Conserva los últimos 14 días en RESPALDO_DIR.
+# Respaldo cifrado de la base, de la base de auditoría y de los archivos subidos, en un solo archivo. Conserva los últimos 14 días en RESPALDO_DIR.
 # Los videos del portal no entran: pesan mucho y se vuelven a subir desde Sistema > Portal.
 # El Superadministrador lo descarga desde Administración > Respaldos para guardarlo fuera del servidor.
 # Uso desde cron: 0 3 * * * /var/www/parroco-control/docker/respaldo.sh
@@ -19,9 +19,11 @@ temporal="$(mktemp -d)"
 trap 'rm -rf "$temporal"' EXIT
 
 docker exec pc_db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner > "$temporal/base.sql"
+# La base de auditoría, con sus dueños y permisos: se restaura sobre la base vacía que crea preparar-auditoria.mjs.
+docker exec pc_db pg_dump -U "$POSTGRES_USER" -d "$AUD_PGDATABASE" --clean --if-exists > "$temporal/auditoria.sql"
 docker run --rm -v parroco-control_pc_archivos:/datos:ro -v "$temporal":/salida alpine tar -cf /salida/archivos.tar --exclude=./videos -C /datos .
 
-tar -C "$temporal" -cf - base.sql archivos.tar \
+tar -C "$temporal" -cf - base.sql auditoria.sql archivos.tar \
   | gzip \
   | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:RESPALDO_CLAVE -out "$archivo.parcial"
 mv "$archivo.parcial" "$archivo"

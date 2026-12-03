@@ -42,6 +42,11 @@ rutas.post('/coincidencias', async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM comun.f_coincidencias($1, $2)', [numeros, excluir])) });
 });
 
+// Lo que un formulario escribió del feligrés elegido (celular, correo, dirección) pasa a su registro.
+rutas.post('/contacto', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'comun.p_actualizar_contacto', req.body)));
+});
+
 rutas.get('/:id', async (req, res) => {
   const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT comun.f_detalle_persona($1) AS datos', [Number(req.params.id) || 0]));
   if (!fila.datos) throw new ErrorApi(404, 'No encontramos a esa persona');

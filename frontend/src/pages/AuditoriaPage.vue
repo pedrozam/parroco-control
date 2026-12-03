@@ -1,5 +1,16 @@
 <template>
-  <PcPageHeader titulo="Auditoría" :descripcion="esEmpresa ? 'Quién cambió qué y quién ingresó, en todo el sistema' : `Quién cambió qué y quién ingresó en ${sesion.esMovimiento ? 'este movimiento' : 'esta parroquia'}`" />
+  <PcPageHeader titulo="Auditoría" :descripcion="esEmpresa ? 'Quién cambió qué y quién ingresó, en todo el sistema' : `Quién cambió qué y quién ingresó en ${sesion.esMovimiento ? 'este movimiento' : 'esta parroquia'}`">
+    <PcBoton v-if="esEmpresa" variante="secundario" icono="verified_user" :cargando="verificando" @click="verificar">Verificar integridad</PcBoton>
+  </PcPageHeader>
+
+  <section v-if="integridad" class="mb-4 rounded-2xl border p-4 text-sm" :class="integridad.correcta ? 'border-exito/40 bg-exito/10' : 'border-peligro/40 bg-peligro/10'" role="status">
+    <p class="font-semibold">{{ integridad.correcta ? 'La auditoría está íntegra' : 'La auditoría fue alterada' }}</p>
+    <p v-for="c in CADENAS" :key="c.id" class="mt-1">
+      {{ c.nombre }}: {{ integridad[c.id].revisados.toLocaleString('es-BO') }} registros revisados<template v-if="integridad[c.id].borrados">, {{ integridad[c.id].borrados }} borrados por reinicios de contabilidad</template>.
+      <b v-if="integridad[c.id].error">{{ integridad[c.id].error }}<template v-if="integridad[c.id].id"> (n.º {{ integridad[c.id].id }})</template>.</b>
+    </p>
+    <p class="mt-1 text-xs text-suave">Cada registro lleva el hash del anterior y se compara con {{ integridad.sellos }} sellos diarios guardados en la base del sistema.<template v-if="integridad.pendientes"> {{ integridad.pendientes }} registros esperan su traslado a la base de auditoría.</template></p>
+  </section>
 
   <div class="mb-4 flex overflow-x-auto rounded-xl border border-borde p-1 sm:w-fit" role="tablist" aria-label="Secciones">
     <button v-for="t in PESTANAS" :key="t.id" type="button" role="tab" :aria-selected="ver === t.id" class="min-h-9 shrink-0 flex-1 rounded-lg px-4 text-sm font-medium whitespace-nowrap"
@@ -33,7 +44,7 @@
     <ul v-if="ver === 'cambios'" class="space-y-2">
       <li v-for="a in filas" :key="a.id" class="rounded-2xl border border-borde bg-superficie text-sm">
         <button type="button" class="flex w-full flex-wrap items-start gap-x-3 gap-y-1 p-3 text-left" :aria-expanded="abierto === a.id" @click="abierto = abierto === a.id ? null : a.id">
-          <PcEstadoBadge :texto="OPERACION[a.operacion].texto" :tono="OPERACION[a.operacion].tono" />
+          <PcEstadoBadge :texto="TIPO[a.operacion]?.texto ?? a.operacion" :tono="TIPO[a.operacion]?.tono ?? 'neutro'" />
           <span class="min-w-0 flex-1">
             <b>{{ a.tabla }}</b><span class="text-suave"> · {{ a.modulo }}{{ a.id_registro ? ` · n.º ${a.id_registro}` : '' }}</span>
             <span class="block text-xs text-suave">{{ fechaHora(a.fecha) }} · {{ a.usuario ?? 'El sistema' }}<template v-if="a.lugar"> · {{ a.lugar }}</template></span>
@@ -83,6 +94,9 @@ import { useToasts } from '@/stores/toasts';
 const PESTANAS = [{ id: 'cambios', nombre: 'Cambios' }, { id: 'ingresos', nombre: 'Ingresos' }];
 const OPERACION = { INSERT: { texto: 'Creó', tono: 'exito' }, UPDATE: { texto: 'Cambió', tono: 'alerta' }, DELETE: { texto: 'Borró', tono: 'peligro' } };
 const OPERACIONES = Object.entries(OPERACION).map(([id, o]) => ({ id, nombre: o.texto }));
+// La exportación de un libro también queda registrada, aunque no es un tipo de cambio que se filtre.
+const TIPO = { ...OPERACION, EXPORTAR: { texto: 'Exportó', tono: 'neutro' } };
+const CADENAS = [{ id: 'cambios', nombre: 'Cambios' }, { id: 'ingresos', nombre: 'Ingresos' }];
 // Campos que cambian en cada edición y no dicen nada a quien revisa.
 const RUIDO = new Set(['fecha_modificado', 'id_modificado_por', 'fecha_creado', 'id_creado_por']);
 
@@ -95,6 +109,8 @@ const filas = ref([]);
 const mas = ref(false);
 const masCargando = ref(false);
 const abierto = ref(null);
+const integridad = ref(null);
+const verificando = ref(false);
 const personaElegida = ref([]);
 const lugarElegido = ref([]);
 
@@ -145,6 +161,17 @@ const buscar = async (siguiente = false) => {
     toasts.error(e.message);
   } finally {
     masCargando.value = false;
+  }
+};
+
+const verificar = async () => {
+  verificando.value = true;
+  try {
+    integridad.value = await api.get('/auditoria/integridad');
+  } catch (e) {
+    toasts.error(e.message);
+  } finally {
+    verificando.value = false;
   }
 };
 

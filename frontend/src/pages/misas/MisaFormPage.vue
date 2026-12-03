@@ -6,7 +6,7 @@
       <PcBoton variante="secundario" icono="print" @click="imprimir">Imprimir intenciones</PcBoton>
       <a v-if="misa.celular_celebrante" :href="enlaceWhatsapp" target="_blank" rel="noopener"
         class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde bg-elevada px-4 text-sm font-semibold hover:bg-hover">
-        <PcIcono nombre="share" :tamano="18" />Enviar al celebrante
+        <img src="/img/marca/whatsapp.png" alt="" class="size-5" />Enviar al celebrante por WhatsApp
       </a>
     </div>
     <form id="form-misa" class="space-y-4 print:hidden" @submit.prevent="ejecutarAccion(accionPrincipal)">
@@ -90,7 +90,10 @@
       <ul v-else class="divide-y divide-borde rounded-2xl border border-borde bg-superficie print:border-0">
         <li v-for="(i, n) in misa.intenciones" :key="i.id_intencion" class="flex flex-wrap items-start gap-3 px-4 py-3">
           <div class="min-w-0 flex-1">
-            <p><span class="font-semibold">{{ n + 1 }}. {{ i.tipo_nombre }}:</span> {{ i.nombres }}</p>
+            <p class="flex flex-wrap items-center gap-2"><span class="font-semibold">{{ n + 1 }}.</span>
+              <span class="rounded-full bg-acento/10 px-2.5 py-0.5 text-xs font-semibold text-acento">{{ i.tipo_nombre }}</span>
+              <span v-if="i.cantidad > 1" class="text-xs text-suave">{{ i.cantidad }} nombres</span></p>
+            <p class="mt-1 whitespace-pre-line">{{ i.nombres }}</p>
             <p class="text-sm text-suave print:hidden">
               {{ i.solicitante ? `Pide ${i.solicitante}` : '' }}{{ i.celular ? ` · ${i.celular}` : '' }}{{ i.solicitante || i.celular ? ' · ' : '' }}{{ textoCobro(i) }}
             </p>
@@ -137,23 +140,56 @@
     <template #pie><PcBoton variante="secundario" @click="dialogoDirectorio = false">Cerrar</PcBoton></template>
   </PcDialog>
 
+  <PcCobroVarios v-model="dialogoCobroLote" origen="INTENCION" :items="itemsLote" titulo="Cobrar las intenciones con un solo recibo" @cambio="cargarMisa" />
+
   <PcDialog v-model="dialogoCobro" titulo="Cobro de la intención">
     <p class="mb-3 text-sm text-suave">{{ intencionCobro?.nombres }}</p>
     <PcCobro v-if="intencionCobro" origen="INTENCION" :id-origen="intencionCobro.id_intencion" @cambio="cargarMisa" />
     <template #pie><PcBoton variante="secundario" @click="dialogoCobro = false">Cerrar</PcBoton></template>
   </PcDialog>
 
-  <PcDialog v-model="dialogoIntencion" :titulo="formIntencion.id_intencion ? 'Editar intención' : 'Agregar intención'">
-    <form id="form-intencion" class="space-y-4" @submit.prevent="guardarIntencion">
-      <PcSelectClasificador v-model="formIntencion.tipo" grupo="TIPO_INTENCION" etiqueta="Tipo" requerido />
-      <PcTextarea v-model="formIntencion.nombres" etiqueta="Por quién se ofrece" :filas="2" requerido />
-      <PcInput v-if="misa?.varias_intenciones" v-model="formIntencion.cantidad" etiqueta="Cantidad de nombres" tipo="number" ayuda="Para calcular la ofrenda de la misa comunitaria" />
-      <PcSolicitante v-model:id-persona="formIntencion.id_solicitante" v-model:nombre="formIntencion.solicitante" v-model:celular="formIntencion.celular" />
-      <PcInput v-model="formIntencion.celular" etiqueta="Celular" tipo="tel" />
-      <p class="text-sm text-suave">La ofrenda sale de los aranceles. Se cobra después de guardar, con el botón Cobro.</p>
+  <PcDialog v-model="dialogoIntencion" :titulo="formIntencion.id_intencion ? 'Editar intención' : 'Agregar intenciones'" ancho="amplio">
+    <form id="form-intencion" class="space-y-5" @submit.prevent="guardarIntencion">
+      <section class="space-y-3">
+        <h3 class="text-sm font-semibold tracking-wide text-suave uppercase">Quién las pide</h3>
+        <PcSolicitante v-model:id-persona="formIntencion.id_solicitante" v-model:nombre="formIntencion.solicitante" v-model:celular="formIntencion.celular" />
+        <PcInput v-model="formIntencion.celular" etiqueta="Celular" tipo="tel" />
+      </section>
+
+      <section class="space-y-3">
+        <h3 class="text-sm font-semibold tracking-wide text-suave uppercase">{{ formIntencion.id_intencion ? 'Intención' : 'Intenciones' }}</h3>
+        <div v-for="(r, k) in filasIntencion" :key="r.clave" class="space-y-3 rounded-2xl border border-borde bg-superficie p-4">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-semibold">{{ filasIntencion.length > 1 ? `Intención ${k + 1}` : 'Tipo y nombres' }}</span>
+            <button v-if="filasIntencion.length > 1" type="button" class="grid size-9 place-items-center rounded-lg text-suave hover:bg-hover hover:text-peligro"
+              :aria-label="`Quitar la intención ${k + 1}`" @click="filasIntencion.splice(k, 1)"><PcIcono nombre="delete" :tamano="18" /></button>
+          </div>
+          <PcSelect v-model="r.tipo" etiqueta="Tipo de intención" :opciones="tiposIntencion" :buscable="tiposIntencion.length > 8" ayuda="Elija el tipo" requerido />
+          <PcTextarea v-model="r.nombres" etiqueta="Por quién se ofrece" :filas="Math.max(2, Math.min(6, lineasDe(r.nombres).length + 1))" ayuda="Un nombre por renglón" requerido
+            @update:model-value="sincronizarCantidad(r)" />
+          <PcInput v-if="misa?.varias_intenciones" v-model="r.cantidad" etiqueta="Cantidad de nombres" tipo="number"
+            ayuda="Se cuenta sola con los renglones; cámbiela si un renglón incluye a varias personas" @update:model-value="r.manual = true" />
+        </div>
+        <PcBoton v-if="!formIntencion.id_intencion && misa?.varias_intenciones && filasIntencion.length < 30" variante="secundario" icono="add" bloque @click="agregarFila">
+          Agregar otro tipo de intención
+        </PcBoton>
+      </section>
+
+      <section v-if="resumenIntencion.length" class="space-y-2">
+        <h3 class="text-sm font-semibold tracking-wide text-suave uppercase">Resumen · {{ resumenIntencion.length }} {{ resumenIntencion.length === 1 ? 'nombre' : 'nombres' }}</h3>
+        <div class="overflow-hidden rounded-2xl border border-borde">
+          <table class="w-full text-sm">
+            <thead class="bg-elevada text-left text-xs text-suave uppercase"><tr><th class="px-4 py-2 font-semibold">Nombre</th><th class="px-4 py-2 font-semibold">Tipo de intención</th></tr></thead>
+            <tbody class="divide-y divide-borde">
+              <tr v-for="(x, k) in resumenIntencion" :key="k"><td class="px-4 py-2">{{ x.nombre }}</td><td class="px-4 py-2 text-suave">{{ x.tipo }}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <p class="text-sm text-suave">La ofrenda sale de los aranceles. {{ formIntencion.id_intencion ? 'Se cobra con el botón Cobro.' : 'Al guardar se cobran todas juntas con un solo recibo.' }}</p>
     </form>
     <template #pie>
-      <PcBotonLimpiar class="sm:mr-auto" @click="Object.assign(formIntencion, INTENCION_VACIA, { id_intencion: formIntencion.id_intencion })" />
+      <PcBotonLimpiar class="sm:mr-auto" @click="limpiarIntencion" />
       <PcBoton variante="secundario" @click="dialogoIntencion = false">Cancelar</PcBoton>
       <PcBoton tipo="submit" form="form-intencion" :cargando="guardando">Guardar</PcBoton>
     </template>
@@ -192,8 +228,10 @@ import { abrirArchivo, api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useCerrarDialogo } from '@/composables/useCerrarDialogo';
 import { useToasts } from '@/stores/toasts';
+import { enlaceWhatsappIntenciones } from '@/utils/intenciones';
+import { actualizarFeligres } from '@/services/feligres';
 
-const INTENCION_VACIA = { id_intencion: null, tipo: null, nombres: '', cantidad: '1', solicitante: '', id_solicitante: null, celular: '' };
+const INTENCION_VACIA = { id_intencion: null, solicitante: '', id_solicitante: null, celular: '' };
 const AVANCE = ['PROGRAMAR_MISA', 'EDITAR_MISA', 'REGISTRAR_COLECTA'];
 
 const route = useRoute();
@@ -210,6 +248,29 @@ const form = reactive({});
 const propuestos = ref(null);
 const dialogoIntencion = ref(false);
 const formIntencion = reactive({ ...INTENCION_VACIA });
+// Cada fila es una intención de un tipo, con uno o varios nombres (uno por renglón).
+let claveFila = 0;
+const filaVacia = (tipo = null) => ({ clave: (claveFila += 1), tipo, nombres: '', cantidad: '1', manual: false });
+const filasIntencion = ref([filaVacia()]);
+const tiposIntencion = ref([]);
+const lineasDe = (t) => String(t ?? '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+const sincronizarCantidad = (r) => { if (!r.manual) r.cantidad = String(Math.max(1, lineasDe(r.nombres).length)); };
+const agregarFila = () => filasIntencion.value.push(filaVacia());
+const nombreTipo = (id) => tiposIntencion.value.find((x) => x.id === id)?.nombre ?? 'Sin tipo';
+const resumenIntencion = computed(() => filasIntencion.value.flatMap((r) => lineasDe(r.nombres).map((nombre) => ({ nombre, tipo: nombreTipo(r.tipo) }))));
+const limpiarIntencion = () => {
+  Object.assign(formIntencion, INTENCION_VACIA, { id_intencion: formIntencion.id_intencion });
+  filasIntencion.value = [filaVacia()];
+};
+// Cobro de todas las intenciones de un pedido con un solo recibo.
+const dialogoCobroLote = ref(false);
+const loteCobro = ref(null);
+const itemsLote = computed(() => (misa.value?.intenciones ?? []).filter((i) => loteCobro.value && i.id_lote === loteCobro.value)
+  .map((i) => ({ id: i.id_intencion, titulo: `Intención de misa: ${i.tipo_nombre}`, detalle: i.nombres, cobro: i.cobro })));
+const abrirCobroLote = (lote) => {
+  loteCobro.value = lote;
+  if (itemsLote.value.some((i) => i.cobro?.puede_cobrar)) dialogoCobroLote.value = true;
+};
 const dialogoDato = ref(false);
 const accionActual = ref(null);
 const dato = ref('');
@@ -224,7 +285,14 @@ const minimoFecha = computed(() => (misa.value && fecha(misa.value.fecha) < hoy.
 const totalOfrendas = computed(() => (misa.value?.intenciones ?? []).reduce((s, i) => s + Number(i.cobro?.monto ?? 0), 0));
 const dialogoCobro = ref(false);
 const intencionCobro = ref(null);
-const abrirCobro = (i) => { intencionCobro.value = i; dialogoCobro.value = true; };
+// Si la intención es parte de un pedido con otras por cobrar, se cobran juntas; si no, sola.
+const abrirCobro = (i) => {
+  const pendientes = (misa.value?.intenciones ?? []).filter((x) => i.id_lote && x.id_lote === i.id_lote && x.cobro?.puede_cobrar);
+  if (!i.cobro?.cobro && pendientes.length > 1) return abrirCobroLote(i.id_lote);
+  intencionCobro.value = i;
+  dialogoCobro.value = true;
+  return undefined;
+};
 const textoCobro = (i) => {
   const c = i.cobro;
   if (c.cobro) return `Bs ${bs(c.cobro.monto)} · cobrado, recibo ${c.cobro.numero}`;
@@ -242,12 +310,7 @@ const acciones = computed(() => (esNueva.value ? (parametros.value.acciones ?? [
 const accionPrincipal = computed(() => AVANCE.map((t) => acciones.value.find((a) => a.transaccion === t && t !== 'REGISTRAR_COLECTA')).find(Boolean) ?? null);
 const secundarias = computed(() => acciones.value.filter((a) => a !== accionPrincipal.value));
 
-const enlaceWhatsapp = computed(() => {
-  const m = misa.value;
-  const lineas = [`*Intenciones · ${nombreDia(m.fecha)}, ${m.hora.slice(0, 5)}*`, m.fuera_templo ? m.direccion : m.templo, ''];
-  m.intenciones.forEach((i, n) => lineas.push(`${n + 1}. ${i.tipo_nombre}: ${i.nombres}`));
-  return `https://wa.me/591${m.celular_celebrante}?text=${encodeURIComponent(lineas.join('\n'))}`;
-});
+const enlaceWhatsapp = computed(() => enlaceWhatsappIntenciones(misa.value));
 
 const llenar = (m) => Object.assign(form, m ? {
   tipo_misa: m.tipo_misa, descripcion: m.descripcion ?? '', fecha: fecha(m.fecha), hora: m.hora.slice(0, 5), duracion_min: String(m.duracion_min),
@@ -296,10 +359,10 @@ const confirmarDato = () => {
   enviar({ transaccion: t, ...(t === 'REGISTRAR_COLECTA' ? { colecta: dato.value, id_campana: campanaColecta.value || null } : t === 'CANCELAR_MISA' ? { motivo: dato.value } : { id_clero: dato.value }) });
 };
 
-const abrirIntencion = (i) => {
-  Object.assign(formIntencion, INTENCION_VACIA, i ? {
-    id_intencion: i.id_intencion, tipo: i.tipo, nombres: i.nombres, cantidad: String(i.cantidad), solicitante: i.solicitante ?? '', id_solicitante: i.id_solicitante, celular: i.celular ?? '',
-  } : {});
+const abrirIntencion = async (i) => {
+  if (!tiposIntencion.value.length) tiposIntencion.value = (await api.get('/parametricas/clasificador/TIPO_INTENCION')).datos;
+  Object.assign(formIntencion, INTENCION_VACIA, i ? { id_intencion: i.id_intencion, solicitante: i.solicitante ?? '', id_solicitante: i.id_solicitante, celular: i.celular ?? '' } : {});
+  filasIntencion.value = [i ? { ...filaVacia(i.tipo), nombres: i.nombres, cantidad: String(i.cantidad), manual: true } : filaVacia()];
   dialogoIntencion.value = true;
 };
 
@@ -308,9 +371,29 @@ const enviarIntencion = (datos) => ejecutar(async () => {
   toasts.exito(mensaje);
   dialogoIntencion.value = false;
   await cargarMisa();
+  return true;
 });
 
-const guardarIntencion = () => enviarIntencion({ ...formIntencion, transaccion: formIntencion.id_intencion ? 'EDITAR_INTENCION' : 'REGISTRAR_INTENCION' });
+const datosFila = (r) => ({ tipo: r.tipo, nombres: lineasDe(r.nombres).join('\n'), cantidad: misa.value?.varias_intenciones ? r.cantidad : '1' });
+// El celular escrito pasa al registro del feligrés que pide la intención.
+const actualizarSolicitante = async () => {
+  const aviso = await actualizarFeligres(formIntencion.id_solicitante, { celular: formIntencion.celular });
+  if (aviso) toasts.exito(aviso);
+};
+const guardarIntencion = () => {
+  if (formIntencion.id_intencion) {
+    return enviarIntencion({ ...formIntencion, ...datosFila(filasIntencion.value[0]), transaccion: 'EDITAR_INTENCION' }).then((ok) => ok && actualizarSolicitante());
+  }
+  // Un pedido: todas se registran juntas y luego se cobran con un solo recibo.
+  return ejecutar(async () => {
+    const { mensaje, id } = await api.post('/misas/intenciones', { id_misa: misa.value.id_misa, ...formIntencion, intenciones: filasIntencion.value.map(datosFila) });
+    toasts.exito(mensaje);
+    await actualizarSolicitante();
+    dialogoIntencion.value = false;
+    await cargarMisa();
+    abrirCobroLote(id);
+  });
+};
 
 const accionIntencion = (i, a) => {
   if (a.transaccion === 'EDITAR_INTENCION') abrirIntencion(i);

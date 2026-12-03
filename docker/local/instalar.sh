@@ -8,6 +8,13 @@ cd "$(dirname "$0")"
 
 clave() { head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
 dc() { docker compose "$@"; }
+# Agrega a .env lo que pidan las versiones nuevas (la base de auditoría) sin tocar lo que ya tiene.
+completar() {
+  grep -q '^AUD_PGDATABASE=' .env || echo 'AUD_PGDATABASE=parroco_auditoria' >> .env
+  for v in AUD_DB_OWNER_PASSWORD AUD_DB_WRITER_PASSWORD AUD_DB_READER_PASSWORD; do
+    grep -q "^$v=" .env || echo "$v=$(clave 32)" >> .env
+  done
+}
 
 case "${1:-instalar}" in
   instalar)
@@ -27,6 +34,7 @@ EOF
       chmod 600 .env
       echo "Se creó .env con claves nuevas. Guarde una copia fuera del servidor: sin PC_CLAVE_MAESTRA los datos no se pueden leer."
     fi
+    completar
     mkdir -p licencia respaldos
     dc up -d --build
     dc --profile herramientas run --rm herramientas codigo
@@ -38,6 +46,7 @@ EOF
     dc --profile herramientas run --rm herramientas preparar /licencia/actual.licencia
     ;;
   actualizar)
+    completar
     dc up -d --build
     ;;
   *)

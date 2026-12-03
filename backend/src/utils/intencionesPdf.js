@@ -79,12 +79,20 @@ export const intencionesPdf = async (m, { impresion = {} } = {}) => {
   const UTIL = ANCHO - M * 2 - 14;
   for (const [tipo, lista] of grupos) {
     espacio(40);
-    y -= 24; escribir(`${tipo} (${lista.length})`, M, { fuente: negrita, tamano: 13 });
+    // Entre paréntesis, cuántos nombres hay de ese tipo.
+    const cuantos = lista.reduce((s, x) => s + Math.max(1, Number(x.cantidad) || String(x.nombres || '').split(/\r?\n/).filter((n) => n.trim()).length), 0);
+    y -= 24; escribir(`${tipo} (${cuantos})`, M, { fuente: negrita, tamano: 13 });
     y -= 4; pagina.drawLine({ start: { x: M, y }, end: { x: ANCHO - M, y }, thickness: 0.4, color: GRIS });
     for (const i of lista) {
-      const lineas = ajustar(i.nombres || '—', normal, 13, UTIL);
+      // Un nombre por renglón, como se anotó; si se escribieron seguidos, van en uno solo.
+      const nombres = String(i.nombres || '—').split(/\r?\n/).map((n) => n.trim()).filter(Boolean);
+      const lineas = nombres.flatMap((n) => ajustar(n, normal, 13, UTIL - 12).map((l, k) => ({ l, vineta: k === 0 })));
       espacio(lineas.length * 17 + 16);
-      lineas.forEach((l) => { y -= 17; escribir(l, M + 14, { tamano: 13 }); });
+      lineas.forEach(({ l, vineta }) => {
+        y -= 17;
+        if (vineta) pagina.drawCircle({ x: M + 17, y: y + 4.5, size: 2, color: TINTA });
+        escribir(l, M + 26, { tamano: 13 });
+      });
       if (i.solicitante) { y -= 13; escribir(`Pide: ${i.solicitante}`, M + 14, { tamano: 9.5, color: GRIS }); }
       y -= 4;
     }

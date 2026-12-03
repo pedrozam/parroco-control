@@ -31,3 +31,6 @@ frontend/salida-apk/
 
 # Notas internas de trabajo (sólo en local)
 docs/decisiones-y-pendientes.md
+
+# Página de actualización armada en el servidor (docker/mantenimiento/preparar.sh)
+docker/mantenimiento/sitio/

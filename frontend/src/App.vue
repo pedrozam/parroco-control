@@ -3,6 +3,7 @@
   <PcToasts />
   <PcVisorArchivo />
   <PcSinConexion />
+  <PcMantenimiento />
   <PcActualizacionApp v-if="enApp" />
 </template>
 

@@ -80,5 +80,7 @@ rutas.get('/', async (req, res) => {
 });
 
 rutas.post('/', async (req, res) => {
-  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'cobros.p_gestion_cobro', req.body)));
+  // Con «ids», varios servicios del mismo origen se cobran con un solo recibo.
+  const procedimiento = Array.isArray(req.body?.ids) ? 'cobros.p_cobrar_varios' : 'cobros.p_gestion_cobro';
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, procedimiento, req.body)));
 });

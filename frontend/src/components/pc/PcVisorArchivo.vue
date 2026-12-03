@@ -10,6 +10,8 @@
             <button type="button" class="flex size-11 items-center justify-center rounded-lg text-suave hover:bg-hover" aria-label="Alejar" @click="zoom = Math.max(0.5, zoom - 0.25)"><PcIcono nombre="zoom_out" /></button>
             <button type="button" class="flex size-11 items-center justify-center rounded-lg text-suave hover:bg-hover" aria-label="Acercar" @click="zoom = Math.min(4, zoom + 0.25)"><PcIcono nombre="zoom_in" /></button>
           </template>
+          <button v-if="puedeImprimir" type="button" class="flex h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium text-texto hover:bg-hover disabled:opacity-50"
+            aria-label="Imprimir" :disabled="imprimiendo" @click="imprimir"><PcIcono nombre="print" /><span class="hidden sm:inline">Imprimir</span></button>
           <button type="button" class="flex size-11 items-center justify-center rounded-lg text-suave hover:bg-hover" aria-label="Descargar" @click="descargar"><PcIcono nombre="download" /></button>
           <DialogClose class="flex size-11 items-center justify-center rounded-lg text-suave hover:bg-hover" aria-label="Cerrar"><PcIcono nombre="close" /></DialogClose>
         </header>
@@ -34,7 +36,8 @@
 
 <script setup>
 // Muestra fotos y PDF dentro del sistema. El PDF se dibuja página por página para que también se vea en el celular.
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { registerPlugin } from '@capacitor/core';
 import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui';
 import { useVisor } from '@/stores/visor';
 import { useToasts } from '@/stores/toasts';
@@ -47,9 +50,13 @@ const paginas = ref(null);
 const area = ref(null);
 const cargandoPdf = ref(false);
 const errorPdf = ref(false);
+const imprimiendo = ref(false);
+const Impresora = registerPlugin('Impresora');
 
 const esImagen = computed(() => visor.actual?.tipo.startsWith('image/'));
 const esPdf = computed(() => visor.actual?.tipo === 'application/pdf');
+// En la app de Android se imprimen los PDF (diálogo de impresión de Android); en el navegador, también las fotos.
+const puedeImprimir = computed(() => esPdf.value || (esImagen.value && !esApp()));
 
 let turno = 0;
 const dibujarPdf = async (url) => {
@@ -89,6 +96,7 @@ const dibujarPdf = async (url) => {
 };
 
 watch(() => visor.actual, async (a) => {
+  quitarMarco();
   zoom.value = 1;
   turno++;
   errorPdf.value = false;
@@ -105,4 +113,51 @@ const descargar = async () => {
   }
   await guardarBlob(await (await fetch(url)).blob(), nombre).catch((e) => useToasts().error(e.message));
 };
+
+// Imprimir sin descargar. En el navegador, el archivo se carga en un marco oculto y se abre el diálogo de impresión del
+// propio navegador (con el tamaño de hoja del PDF: carta, media carta o factura). En la app de Android, el WebView no
+// imprime: se pasa el PDF al diálogo de impresión de Android (ImpresoraPlugin).
+let marco = null;
+const quitarMarco = () => { marco?.remove(); marco = null; };
+
+const aBase64 = (b) => new Promise((resolve, reject) => {
+  const lector = new FileReader();
+  lector.onload = () => resolve(String(lector.result).split(',')[1]);
+  lector.onerror = () => reject(lector.error);
+  lector.readAsDataURL(b);
+});
+
+const imprimir = async () => {
+  const { url, nombre } = visor.actual;
+  imprimiendo.value = true;
+  try {
+    if (esApp()) {
+      await Impresora.imprimir({ base64: await aBase64(await (await fetch(url)).blob()), nombre });
+      return;
+    }
+    quitarMarco();
+    marco = Object.assign(document.createElement('iframe'), { src: url, title: 'Impresión' });
+    marco.setAttribute('aria-hidden', 'true');
+    Object.assign(marco.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0', visibility: 'hidden' });
+    await new Promise((resolve) => {
+      marco.onload = () => setTimeout(() => {
+        try {
+          marco.contentWindow.focus();
+          marco.contentWindow.print();
+        } catch {
+          // Si el navegador no deja imprimir desde el marco, se abre el archivo en otra pestaña para imprimirlo desde ahí.
+          window.open(url, '_blank');
+        }
+        resolve();
+      }, 250);
+      document.body.appendChild(marco);
+    });
+  } catch (e) {
+    useToasts().error(e?.message || 'No se pudo imprimir el documento');
+  } finally {
+    imprimiendo.value = false;
+  }
+};
+
+onBeforeUnmount(quitarMarco);
 </script>

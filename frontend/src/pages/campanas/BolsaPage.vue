@@ -39,7 +39,8 @@
         <button v-for="t in [{ id: 'PERSONA', n: 'Feligrés' }, { id: 'EMPRESA', n: 'Empresa' }]" :key="t.id" type="button" role="radio" :aria-checked="form.tipo === t.id"
                 class="min-h-9 flex-1 rounded-lg px-3 text-sm font-medium" :class="form.tipo === t.id ? 'bg-acento/15 text-acento' : 'text-suave'" @click="form.tipo = t.id">{{ t.n }}</button>
       </div>
-      <PcPersonaPicker v-if="form.tipo === 'PERSONA' && form.de_feligres" v-model="form.id_persona" etiqueta="Feligrés" :nombre-inicial="form.nombre || null" requerido />
+      <PcPersonaPicker v-if="form.tipo === 'PERSONA' && form.de_feligres" v-model="form.id_persona" etiqueta="Feligrés" :nombre-inicial="form.nombre || null" requerido
+        @persona="(p) => llenarDesdeFeligres(form, p, { telefono: 'celular', correo: 'correo' })" />
       <PcInput v-else v-model="form.nombre" :etiqueta="form.tipo === 'EMPRESA' ? 'Nombre de la empresa' : 'Nombre'" requerido />
       <PcSelect v-model="form.oficios" etiqueta="Oficios" :opciones="oficios" multiple requerido ayuda="De 1 a 10" />
       <div class="grid gap-4 sm:grid-cols-2">
@@ -67,6 +68,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
 import { api } from '@/services/api';
+import { actualizarFeligres, llenarDesdeFeligres } from '@/services/feligres';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
 
@@ -104,10 +106,16 @@ const enviar = (d, cerrar) => ejecutarGuardado(async () => {
   const { mensaje } = await api.post('/campanas/bolsa', d);
   await cargar();
   toasts.exito(mensaje);
-  cerrar?.();
+  await cerrar?.();
 });
 const retirar = () => enviar({ id: retirando.value.id, transaccion: 'RETIRAR_PROFESIONAL' }, () => { dialogoRetirar.value = false; });
-const guardar = () => enviar({ ...form, transaccion: form.id ? 'EDITAR_PROFESIONAL' : 'REGISTRAR_PROFESIONAL' }, () => { dialogo.value = false; });
+// Si es un feligrés, el celular y el correo escritos pasan también a su registro.
+const guardar = () => enviar({ ...form, transaccion: form.id ? 'EDITAR_PROFESIONAL' : 'REGISTRAR_PROFESIONAL' }, async () => {
+  dialogo.value = false;
+  if (form.tipo !== 'PERSONA' || !form.de_feligres) return;
+  const aviso = await actualizarFeligres(form.id_persona, { celular: form.telefono, correo: form.correo });
+  if (aviso) toasts.exito(aviso);
+});
 const accion = (x, a) => {
   if (a.transaccion === 'EDITAR_PROFESIONAL') abrir(x);
   else if (a.transaccion === 'RETIRAR_PROFESIONAL') { retirando.value = x; dialogoRetirar.value = true; }

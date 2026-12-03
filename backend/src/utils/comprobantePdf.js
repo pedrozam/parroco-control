@@ -18,6 +18,8 @@ export const TAMANOS_RECIBO = Object.keys(TAMANOS);
 // Opciones que llegan en la consulta: ?tamano=...&firmas=0|1.
 export const opcionesRecibo = (q) => ({ tamano: TAMANOS_RECIBO.includes(q.tamano) ? q.tamano : 'CARTA_VERTICAL', firmas: q.firmas !== '0' });
 
+// Los nombres anotados uno por renglón van seguidos, separados por coma.
+const renglones = (t) => (t ? String(t).split(/\s*\n\s*/).filter(Boolean).join(', ') : t);
 const bs = (v) => `Bs ${Number(v).toLocaleString('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const ajustar = (t, fuente, tamano, ancho, maximo = 3) => {
@@ -117,8 +119,30 @@ export const comprobantePdf = async (c, { tamano = 'CARTA_VERTICAL', firmas = tr
     y += 6;
   };
   fila('Fecha', c.fecha);
-  fila('Concepto', c.concepto);
-  fila('Por', c.detalle);
+  // Un recibo que cubre varios servicios (por ejemplo, las intenciones de un mismo pedido) los lista con su monto.
+  const lineas = c.lineas?.length > 1 ? c.lineas : null;
+  if (lineas && angosto) {
+    y += 8; escribir('Conceptos', M, y, { tamano: 6.5, color: GRIS });
+    for (const l of lineas) {
+      for (const t of ajustar([l.concepto, renglones(l.detalle)].filter(Boolean).join(' · '), normal, 8.5, UTIL, 3)) { y += 10; escribir(t, M, y, { tamano: 8.5 }); }
+      y += 10; derecha(bs(l.monto), y, { tamano: 8.5 });
+      y += 2;
+    }
+    y += 3;
+  } else if (lineas) {
+    y += 10;
+    escribir('Conceptos', M, y, { tamano: 9, color: GRIS });
+    lineas.forEach((l, n) => {
+      if (n) y += 15;
+      const partes = ajustar([l.concepto, renglones(l.detalle)].filter(Boolean).join(' · '), normal, 10, UTIL - ETIQUETA - 80, 2);
+      partes.forEach((t, i) => { if (i) y += 13; escribir(t, M + ETIQUETA, y); });
+      derecha(bs(l.monto), y);
+    });
+    y += 6;
+  } else {
+    fila('Concepto', c.concepto);
+    fila('Por', renglones(c.detalle));
+  }
   fila('Presentado a', c.presentado_a);
   fila('Medio de pago', c.referencia ? `${c.medio} (ref. ${c.referencia})` : c.medio);
 

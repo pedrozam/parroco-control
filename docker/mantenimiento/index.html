@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<!--
+  Página de actualización de Párroco Control. La sirve el nginx del servidor cuando los contenedores no responden o
+  existe el archivo «activo» (ver docker/mantenimiento/preparar.sh y docs/despliegue.md). Sólo HTML5 y CSS3: no carga
+  nada del sistema, porque mientras se ve el sistema está detenido. {{VERSION}} y {{ISOTIPO}} los completa preparar.sh.
+-->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="refresh" content="30">
+  <meta name="robots" content="noindex">
+  <title>Actualizando · Párroco Control</title>
+  <link rel="icon" href="{{ISOTIPO}}">
+  <style>
+    :root {
+      color-scheme: dark;
+      --fondo: #0b0e10;
+      --superficie: #13171a;
+      --borde: #2c343a;
+      --texto: #e8f0f3;
+      --suave: #98a7af;
+      --acento: #5fe0f5;
+      --dorado: #f2c14e;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        color-scheme: light;
+        --fondo: #f2f7f9;
+        --superficie: #ffffff;
+        --borde: #d0dde3;
+        --texto: #15232a;
+        --suave: #566870;
+        --acento: #0a7c92;
+        --dorado: #b5830f;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background:
+        radial-gradient(60rem 30rem at 50% -10%, color-mix(in srgb, var(--acento) 14%, transparent), transparent 70%),
+        var(--fondo);
+      color: var(--texto);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    main {
+      width: 100%;
+      max-width: 34rem;
+      padding: 40px 32px;
+      border: 1px solid var(--borde);
+      border-radius: 24px;
+      background: var(--superficie);
+      text-align: center;
+      box-shadow: 0 24px 60px rgb(0 0 0 / 0.25);
+    }
+    .marca { display: inline-flex; align-items: center; gap: 12px; }
+    .marca img { width: 56px; height: 56px; }
+    .marca span { font-family: Georgia, "Times New Roman", serif; font-size: 1.6rem; font-weight: 600; letter-spacing: 0.01em; }
+    .engranaje {
+      width: 72px;
+      height: 72px;
+      margin: 36px auto 20px;
+      border-radius: 50%;
+      border: 6px solid color-mix(in srgb, var(--acento) 20%, transparent);
+      border-top-color: var(--acento);
+      animation: girar 1.1s linear infinite;
+    }
+    h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 1.65rem; font-weight: 600; line-height: 1.25; }
+    .version { color: var(--acento); white-space: nowrap; }
+    p { margin: 14px 0 0; color: var(--suave); }
+    .pie {
+      margin-top: 28px;
+      padding-top: 18px;
+      border-top: 1px solid var(--borde);
+      font-size: 0.85rem;
+    }
+    .punto {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      margin-right: 8px;
+      border-radius: 50%;
+      background: var(--dorado);
+      vertical-align: middle;
+      animation: latir 1.6s ease-in-out infinite;
+    }
+    @keyframes girar { to { transform: rotate(360deg); } }
+    @keyframes latir { 50% { opacity: 0.25; } }
+    @media (prefers-reduced-motion: reduce) {
+      .engranaje, .punto { animation: none; }
+    }
+    @media (max-width: 420px) {
+      main { padding: 32px 20px; }
+      h1 { font-size: 1.4rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="marca"><img src="{{ISOTIPO}}" alt=""><span>Párroco Control</span></div>
+    <div class="engranaje" role="presentation"></div>
+    <h1>El sistema se está actualizando {{VERSION}}</h1>
+    <p>Sus datos están seguros. En unos minutos podrá seguir trabajando donde lo dejó.</p>
+    <p class="pie"><span class="punto"></span>Esta página se recarga sola cada 30 segundos.</p>
+  </main>
+</body>
+</html>

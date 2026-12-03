@@ -27,6 +27,14 @@ export const env = {
     user: requerida('DB_APP_USER'),
     password: requerida('DB_APP_PASSWORD'),
   },
+  // Base de auditoría (mismo servidor salvo que se indique otro): la API escribe y lee con dos roles distintos.
+  auditoria: {
+    host: process.env.AUD_PGHOST || requerida('PGHOST'),
+    port: Number(process.env.AUD_PGPORT ?? process.env.PGPORT ?? 5432),
+    database: requerida('AUD_PGDATABASE'),
+    escritor: { user: process.env.AUD_DB_WRITER_USER || 'pc_aud_escritor', password: requerida('AUD_DB_WRITER_PASSWORD') },
+    lector: { user: process.env.AUD_DB_READER_USER || 'pc_aud_lector', password: requerida('AUD_DB_READER_PASSWORD') },
+  },
   // Si están BREVO_API_KEY y BREVO_SENDER_EMAIL se envía por la API de Brevo (HTTPS, puerto 443):
   // DigitalOcean bloquea los puertos de correo (25, 465 y 587). Si no, por SMTP.
   correo: {
