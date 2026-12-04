@@ -117,6 +117,14 @@ rutas.get('/directorio', async (req, res) => {
   res.json(rows[0].d);
 });
 
+// Con la suscripción suspendida la página no muestra nada de la parroquia ni recibe pedidos: responde 423 con el
+// aviso, y la página pública lo muestra en lugar de los datos.
+rutas.use('/p/:slug', async (req, _res, next) => {
+  const { rows: [{ nombre }] } = await pool.query('SELECT web.f_pagina_suspendida($1) AS nombre', [slug(req.params.slug)]);
+  if (nombre) throw new ErrorApi(423, `${nombre} tiene la cuenta suspendida, por eso su página no está disponible por ahora`);
+  next();
+});
+
 rutas.get('/p/:slug', async (req, res) => {
   const { rows } = await pool.query('SELECT web.f_pagina_publica($1) AS datos, web.f_pagina_publica_extra($1) AS extra', [slug(req.params.slug)]);
   if (!rows[0].datos) throw new ErrorApi(404, 'No encontramos la página de esta parroquia');

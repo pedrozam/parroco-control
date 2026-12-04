@@ -19,6 +19,10 @@
 
     <main>
       <PcSkeleton v-if="cargando" class="mx-auto mt-8 h-96 max-w-6xl" />
+      <PcEmptyState v-else-if="suspendida" icono="lock" titulo="Esta parroquia tiene la cuenta suspendida" class="mx-auto mt-16 max-w-xl">
+        <p class="text-suave">{{ suspendida }}</p>
+        <RouterLink class="mt-4 inline-block font-semibold text-acento" to="/parroquias">Ver otras parroquias</RouterLink>
+      </PcEmptyState>
       <PcEmptyState v-else-if="!p" icono="church" titulo="No encontramos esta parroquia" class="mt-16">
         <RouterLink to="/" class="font-semibold text-acento">Ir a Párroco Control</RouterLink>
       </PcEmptyState>
@@ -405,6 +409,7 @@ const toasts = useToasts();
 const sesion = useSesion();
 const { tema } = useTema();
 const p = ref(null);
+const suspendida = ref('');
 const cargando = ref(true);
 const dialogo = ref(false);
 const clasePedido = ref('SACRAMENTO');
@@ -518,8 +523,10 @@ onMounted(async () => {
     p.value = await api.get(`/publico/p/${encodeURIComponent(route.params.slug)}`);
     document.title = p.value.nombre;
     fotosBarajadas.value = barajar(p.value.fotos ?? []);
-  } catch {
+  } catch (e) {
     p.value = null;
+    // 423: la parroquia tiene la suscripción suspendida; se muestra el aviso en lugar de sus datos.
+    if (e.estado === 423) suspendida.value = e.message;
   } finally {
     cargando.value = false;
   }

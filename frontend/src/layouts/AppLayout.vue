@@ -203,6 +203,7 @@ const aviso = computed(() => sesion.avisoSuscripcion);
 const textoAviso = computed(() => {
   const a = aviso.value;
   const fecha = (v) => String(v).slice(0, 10).split('-').reverse().join('/');
+  if (a.estado === 'SUSPENDIDA' && a.parroquia) return 'La parroquia está suspendida: puede consultar, pero no registrar ni cambiar datos.';
   if (a.estado === 'SUSPENDIDA') return 'La suscripción está suspendida: puede consultar, pero no registrar ni cambiar datos.';
   if (a.estado === 'SOLO_CONSULTA') return `La suscripción venció el ${fecha(a.vence)}: puede consultar, pero no registrar ni cambiar datos hasta renovarla.`;
   if (a.estado === 'EN_GRACIA') return `La suscripción venció el ${fecha(a.vence)}. Puede seguir trabajando hasta el ${fecha(a.gracia_hasta)}; después quedará en sólo consulta.`;
