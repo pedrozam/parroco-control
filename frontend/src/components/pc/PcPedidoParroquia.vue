@@ -59,12 +59,23 @@
 
       <!-- ---------------------------------------------------------------- detalles de la intención -->
       <fieldset v-if="clase === 'INTENCION'" class="space-y-4">
-        <legend class="mb-1 text-sm font-semibold">Intención</legend>
-        <PcSelect v-model="form.tipo_intencion" etiqueta="Tipo de intención" :opciones="tiposIntencion" :buscable="false" :mostrar-descripcion="false" requerido
-                  ayuda="Por ejemplo, misa de difuntos (de alma)" />
-        <PcTextarea v-model="form.intencion" etiqueta="Por quién se ofrece (nombre completo)" :largo="500" :filas="2" requerido />
-        <PcInput v-model="form.detalle" etiqueta="Tiempo u ocasión que se menciona (opcional)" ayuda="Por ejemplo: 1 año de su fallecimiento, 50 años de matrimonio" />
-        <p v-if="tipoIntencion" class="text-sm">Ofrenda: <b>{{ ofrenda != null ? bs(ofrenda) : 'la que indique la parroquia' }}</b></p>
+        <legend class="mb-1 text-sm font-semibold">{{ grupos.length > 1 ? 'Intenciones' : 'Intención' }}</legend>
+        <div v-for="(g, k) in grupos" :key="g.clave" class="space-y-4 rounded-2xl border border-borde p-4">
+          <div v-if="grupos.length > 1" class="flex items-center justify-between gap-2">
+            <span class="text-sm font-semibold">Intención {{ k + 1 }}</span>
+            <button type="button" class="grid size-11 place-items-center rounded-lg text-suave hover:bg-hover hover:text-peligro" :aria-label="`Quitar la intención ${k + 1}`"
+                    @click="grupos.splice(k, 1)"><PcIcono nombre="delete" :tamano="20" /></button>
+          </div>
+          <PcSelect v-model="g.tipo" etiqueta="Tipo de intención" :opciones="tiposIntencion" :buscable="false" :mostrar-descripcion="false" requerido
+                    ayuda="Por ejemplo, misa de difuntos (de alma)" />
+          <PcTextarea v-model="g.nombres" etiqueta="Por quién se ofrece (nombre completo)" :largo="2000" :filas="Math.max(2, Math.min(6, lineasDe(g.nombres).length + 1))" requerido
+                      :ayuda="comunitaria ? 'Un nombre por renglón: la ofrenda es por cada nombre' : 'Un nombre por renglón'" />
+          <PcInput v-model="g.detalle" etiqueta="Tiempo u ocasión que se menciona (opcional)" ayuda="Por ejemplo: 1 año de su fallecimiento, 50 años de matrimonio" />
+          <p v-if="g.tipo" class="text-sm text-suave">
+            <template v-if="comunitaria">{{ cantidadDe(g) }} {{ cantidadDe(g) === 1 ? 'nombre' : 'nombres' }} · </template>Ofrenda: {{ ofrendaDe(g) != null ? bs(ofrendaDe(g)) : 'la que indique la parroquia' }}</p>
+        </div>
+        <PcBoton v-if="comunitaria && grupos.length < 30" variante="secundario" icono="add" bloque @click="agregarGrupo">Agregar otro tipo de intención</PcBoton>
+        <p v-if="grupos.some((g) => g.tipo)" class="text-sm">{{ grupos.length > 1 ? 'Ofrenda total' : 'Ofrenda' }}: <b>{{ ofrenda != null ? bs(ofrenda) : 'la que indique la parroquia' }}</b></p>
         <div class="flex rounded-xl border border-borde p-1" role="radiogroup" aria-label="Cómo pagará la ofrenda">
           <button v-for="t in formasPago" :key="t.id" type="button" role="radio" :aria-checked="form.pago === t.id"
                   class="min-h-11 flex-1 rounded-lg px-3 text-sm font-medium" :class="form.pago === t.id ? 'bg-acento/15 text-acento' : 'text-suave'" @click="form.pago = t.id">{{ t.n }}</button>
@@ -127,7 +138,7 @@ const emit = defineEmits(['update:modelValue']);
 const toasts = useToasts();
 const VACIO = {
   sacramento: null, a_domicilio: false, direccion: '', id_templo: null, fecha_deseada: '', hora: '', id_misa: null,
-  tipo_intencion: null, intencion: '', detalle: '', pago: null, referencia: '', nombre: '', telefono: '', correo: '', mensaje: '', sitio_web: '',
+  pago: null, referencia: '', nombre: '', telefono: '', correo: '', mensaje: '', sitio_web: '',
 };
 const form = reactive({ ...VACIO });
 const clase = ref(props.inicial);
@@ -149,8 +160,22 @@ const misa = computed(() => dia.value?.misas.find((m) => m.id === form.id_misa) 
 const pideHora = computed(() => (clase.value === 'SACRAMENTO' ? Boolean(form.sacramento) : form.id_misa === 0));
 const comunitaria = computed(() => Boolean(misa.value?.comunitaria));
 const tiposIntencion = computed(() => (props.pedidos.intenciones?.tipos ?? []).filter((t) => (comunitaria.value ? t.comunitaria : t.particular)));
-const tipoIntencion = computed(() => tiposIntencion.value.find((t) => t.id === form.tipo_intencion) ?? null);
-const ofrenda = computed(() => (tipoIntencion.value ? tipoIntencion.value[comunitaria.value ? 'monto_comunitaria' : 'monto_particular'] : null));
+// Grupos de la intención: en una misa que recibe varias, uno por tipo; en una particular, uno solo. Cada renglón es un
+// nombre y, en la misa comunitaria, una ofrenda; la cantidad no se escribe.
+let claves = 0;
+const grupoVacio = () => ({ clave: ++claves, tipo: null, nombres: '', detalle: '' });
+const grupos = ref([grupoVacio()]);
+const agregarGrupo = () => grupos.value.push(grupoVacio());
+const lineasDe = (t) => String(t ?? '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+const cantidadDe = (g) => (comunitaria.value ? Math.max(1, lineasDe(g.nombres).length) : 1);
+const ofrendaDe = (g) => {
+  const monto = tiposIntencion.value.find((t) => t.id === g.tipo)?.[comunitaria.value ? 'monto_comunitaria' : 'monto_particular'];
+  return monto != null ? Number(monto) * cantidadDe(g) : null;
+};
+const ofrenda = computed(() => {
+  const montos = grupos.value.filter((g) => g.tipo).map(ofrendaDe);
+  return montos.length && montos.every((x) => x != null) ? montos.reduce((s, x) => s + x, 0) : null;
+});
 const formasPago = computed(() => [...(props.pedidos.intenciones?.qr ? [{ id: 'QR', n: 'Pagar ahora por QR' }] : []), { id: 'OFICINA', n: 'Pagar en la oficina' }]);
 const bloqueado = computed(() => {
   if (clase.value === 'INTENCION' && form.id_misa === null) return true;
@@ -159,7 +184,12 @@ const bloqueado = computed(() => {
 });
 
 const cambiarClase = (c) => { clase.value = c; form.id_misa = null; form.hora = ''; verificacion.value = null; };
-const elegirMisa = (m) => { form.id_misa = m ? m.id : 0; form.hora = m ? m.hora : ''; verificacion.value = null; if (!tiposIntencion.value.some((t) => t.id === form.tipo_intencion)) form.tipo_intencion = null; };
+const elegirMisa = (m) => {
+  form.id_misa = m ? m.id : 0; form.hora = m ? m.hora : ''; verificacion.value = null;
+  // Una misa particular lleva una sola intención; los tipos que no corresponden a la misa se vacían.
+  if (!comunitaria.value && grupos.value.length > 1) grupos.value.splice(1);
+  grupos.value.forEach((g) => { if (!tiposIntencion.value.some((t) => t.id === g.tipo)) g.tipo = null; });
+};
 
 // Misas y horas ocupadas del día elegido.
 const consultar = async (extra = {}) => {
@@ -199,13 +229,14 @@ const elegirComprobante = async (e) => {
   }
 };
 
-const limpiar = () => { Object.assign(form, VACIO); comprobante.value = null; dia.value = null; verificacion.value = null; };
+const limpiar = () => { Object.assign(form, VACIO); comprobante.value = null; dia.value = null; verificacion.value = null; grupos.value = [grupoVacio()]; };
 
 const enviar = async () => {
   if (bloqueado.value) { toasts.error(clase.value === 'INTENCION' && form.id_misa === null ? 'Elija la misa' : 'Elija una hora libre'); return; }
   enviando.value = true;
   try {
-    const datos = { ...form, clase: clase.value, id_misa: form.id_misa || null, hora: pideHora.value ? form.hora : null };
+    const datos = { ...form, clase: clase.value, id_misa: form.id_misa || null, hora: pideHora.value ? form.hora : null,
+      ...(clase.value === 'INTENCION' ? { intenciones: grupos.value.map((g) => ({ tipo: g.tipo, nombres: lineasDe(g.nombres).join('\n'), detalle: g.detalle })) } : {}) };
     const r = await api.post(`/publico/p/${encodeURIComponent(props.slug)}/pedido`, datos);
     if (comprobante.value && r.codigo && form.pago === 'QR') {
       await subirArchivo(`/publico/p/${encodeURIComponent(props.slug)}/pedido/${r.codigo}/comprobante`, comprobante.value)

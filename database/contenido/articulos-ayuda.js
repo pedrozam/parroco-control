@@ -158,16 +158,18 @@ Si no hay internet, la app lo avisa. Lo que guardó para Peregrinaciones sigue d
   {
     m: ['GENERAL'], pub: true, perf: [],
     t: 'Cómo anotar una intención de Misa por internet',
-    r: 'Desde la página de la parroquia elija la Misa, indique por quién se ofrece y pague la ofrenda por QR o en la oficina.',
+    r: 'Desde la página de la parroquia elija la Misa, anote una o varias intenciones con sus nombres y pague la ofrenda por QR o en la oficina.',
     c: `# Pasos
 - En la página de la parroquia pulse «Anotar una intención».
 - Elija el templo, la fecha y la Misa.
-- Indique el tipo de intención (por ejemplo, difuntos, acción de gracias o salud), por quién se ofrece y el tiempo u ocasión.
+- Indique el tipo de intención (por ejemplo, difuntos, acción de gracias o salud), por quién se ofrece (un nombre por renglón) y, si quiere, el tiempo u ocasión.
+- En una Misa que recibe varias intenciones puede pulsar «Agregar otro tipo de intención» para anotar, en el mismo pedido, intenciones de otro tipo con sus nombres.
 - Pague la ofrenda:
 - Por QR: escanee el código, pague desde su banco y anote el número de operación y el comprobante.
 - En la oficina: la hora queda reservada hasta que pague.
 
 # Tenga en cuenta
+- La ofrenda es por cada nombre y la página muestra el total. En una Misa particular se anota una sola intención, con todos sus nombres.
 - La intención queda como pedido por confirmar hasta que la secretaría la anota en la Misa.
 - Si pide una Misa particular a una hora ocupada, el sistema lo avisa y no deja enviar.`,
   },

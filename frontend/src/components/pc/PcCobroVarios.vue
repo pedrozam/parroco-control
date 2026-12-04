@@ -48,6 +48,9 @@ const props = defineProps({
   // Cada uno: { id, titulo, detalle, cobro } donde cobro es el estado que da /cobros/estado (f_estado_cobro).
   items: { type: Array, required: true },
   titulo: { type: String, default: 'Cobrar con un solo recibo' },
+  // Lo que el fiel indicó al pedir desde la página: medio (código del clasificador) y número de operación.
+  medioSugerido: { type: String, default: null },
+  referenciaSugerida: { type: String, default: null },
 });
 const emit = defineEmits(['cambio']);
 
@@ -78,7 +81,8 @@ const preparar = () => ejecutar(async () => {
   parametros.value = await api.get('/cobros/parametros');
   const lista = parametros.value.talonarios;
   elegidos.value = props.items.filter(cobrable).map((i) => i.id);
-  Object.assign(form, { medio: parametros.value.medios[0]?.id ?? null, referencia: '', id_talonario: lista.length === 1 ? lista[0].id : null, numero: '' });
+  const sugerido = props.medioSugerido ? parametros.value.medios.find((m) => m.codigo === props.medioSugerido) : null;
+  Object.assign(form, { medio: sugerido?.id ?? parametros.value.medios[0]?.id ?? null, referencia: sugerido ? (props.referenciaSugerida ?? '') : '', id_talonario: lista.length === 1 ? lista[0].id : null, numero: '' });
 });
 
 watch(abierto, (v) => { if (v) preparar(); }, { immediate: true });

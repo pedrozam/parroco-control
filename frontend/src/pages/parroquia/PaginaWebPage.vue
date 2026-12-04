@@ -178,7 +178,7 @@
           <div class="flex flex-wrap items-start gap-2">
             <PcIcono :nombre="s.clase === 'INTENCION' ? 'volunteer_activism' : 'church'" :tamano="20" class="mt-0.5 text-acento" />
             <h3 class="min-w-0 flex-1 font-semibold">{{ s.nombre }}
-              <span class="font-normal text-suave">· {{ s.clase === 'INTENCION' ? `Intención: ${s.tipo_intencion}` : s.sacramento }}</span></h3>
+              <span class="font-normal text-suave">· {{ s.clase === 'INTENCION' ? (s.grupos?.length > 1 ? `${s.grupos.length} intenciones` : `Intención: ${s.tipo_intencion}`) : s.sacramento }}</span></h3>
             <PcEstadoBadge :texto="s.estado_descripcion" :tono="s.estado_tono" />
           </div>
           <p class="mt-1 text-sm">
@@ -189,7 +189,13 @@
           <p class="mt-1 text-sm"><a :href="`tel:${s.telefono}`" class="text-acento">{{ s.telefono }}</a>
             <template v-if="s.correo"> · <a :href="`mailto:${s.correo}`" class="break-all text-acento">{{ s.correo }}</a></template></p>
           <div v-if="s.clase === 'INTENCION'" class="mt-2 rounded-xl bg-hover/60 p-3 text-sm">
-            <p><span class="text-suave">Por:</span> {{ s.intencion }}<template v-if="s.detalle"> <span class="text-suave">·</span> {{ s.detalle }}</template></p>
+            <ul v-if="s.grupos" class="space-y-2">
+              <li v-for="(g, k) in s.grupos" :key="k">
+                <span v-if="s.grupos.length > 1" class="font-medium">{{ g.tipo_nombre }}<span class="font-normal text-suave"> · {{ g.cantidad }} {{ g.cantidad === 1 ? 'nombre' : 'nombres' }}{{ g.ofrenda != null ? ` · ${bs(g.ofrenda)}` : '' }}</span><br></span>
+                <span class="text-suave">Por:</span> <span class="whitespace-pre-line">{{ g.nombres }}</span><template v-if="g.detalle"> <span class="text-suave">·</span> {{ g.detalle }}</template>
+              </li>
+            </ul>
+            <p v-else><span class="text-suave">Por:</span> {{ s.intencion }}<template v-if="s.detalle"> <span class="text-suave">·</span> {{ s.detalle }}</template></p>
             <p class="mt-1">
               <span class="text-suave">Ofrenda:</span> {{ s.ofrenda != null ? bs(s.ofrenda) : 'según arancel' }}
               · {{ s.pago === 'QR' ? `Pagó por QR (operación ${s.referencia})` : 'Paga en la oficina' }}
@@ -199,7 +205,8 @@
           <p v-if="s.ocupado" class="mt-2 flex items-start gap-2 rounded-xl bg-alerta/10 p-2 text-sm text-alerta" role="status"><PcIcono nombre="warning" :tamano="18" />{{ s.ocupado }}</p>
           <p v-if="s.mensaje" class="mt-2 text-sm whitespace-pre-line text-suave">{{ s.mensaje }}</p>
           <p v-if="s.nota" class="mt-2 text-sm"><span class="text-suave">Nota:</span> {{ s.nota }}</p>
-          <div v-if="s.id_intencion && s.pago" class="mt-3"><PcCobro origen="INTENCION" :id-origen="s.id_intencion" :medio-sugerido="s.pago === 'QR' ? 'QR' : null" :referencia-sugerida="s.referencia" /></div>
+          <PcBoton v-if="s.intenciones_ids?.length > 1" variante="secundario" icono="point_of_sale" class="mt-3" @click="abrirCobroPedido(s)">Cobrar las intenciones con un solo recibo</PcBoton>
+          <div v-else-if="s.id_intencion && s.pago" class="mt-3"><PcCobro origen="INTENCION" :id-origen="s.id_intencion" :medio-sugerido="s.pago === 'QR' ? 'QR' : null" :referencia-sugerida="s.referencia" /></div>
           <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
             <span class="text-xs text-suave">Enviado el {{ fechaHora(s.fecha) }}</span>
             <PcAccionesWorkflow :acciones="s.acciones" @accion="(x) => abrirSolicitud(s, x)" :eliminar="{ clave: 'SOLICITUDES_WEB', id: s.id, nombre: s.nombre }" @eliminado="cargar" />
@@ -413,10 +420,15 @@
     </template>
   </PcDialog>
 
+  <PcCobroVarios v-model="dialogoCobroPedido" origen="INTENCION" :items="itemsCobroPedido" titulo="Cobrar las intenciones con un solo recibo"
+                 :medio-sugerido="pedidoCobro?.pago === 'QR' ? 'QR' : null" :referencia-sugerida="pedidoCobro?.referencia" @cambio="cargar" />
+
   <PcDialog v-model="dialogoSolicitud" :titulo="tituloAtencion" :descripcion="atendiendo ? `${atendiendo.s.nombre} · ${atendiendo.s.clase === 'INTENCION' ? atendiendo.s.tipo_intencion : atendiendo.s.sacramento}` : null" formulario>
     <form id="form-solicitud" class="space-y-3" @submit.prevent="atender">
       <template v-if="anotaIntencion">
-        <p class="text-sm">Se anota la intención por <b>{{ atendiendo.s.intencion }}</b>{{ atendiendo.s.detalle ? ` (${atendiendo.s.detalle})` : '' }}
+        <p v-if="atendiendo.s.grupos?.length > 1" class="text-sm">Se anotan las {{ atendiendo.s.grupos.length }} intenciones del pedido
+          {{ atendiendo.s.misa ? 'en la misa elegida' : 'y se programa una misa particular' }} del {{ dmy(atendiendo.s.fecha_deseada) }} a las {{ atendiendo.s.hora }} en {{ atendiendo.s.templo }}. Se cobran juntas con un solo recibo.</p>
+        <p v-else class="text-sm">Se anota la intención por <b>{{ atendiendo.s.grupos ? atendiendo.s.grupos[0].nombres.replaceAll('\n', ', ') : atendiendo.s.intencion }}</b>{{ atendiendo.s.detalle ? ` (${atendiendo.s.detalle})` : '' }}
           {{ atendiendo.s.misa ? 'en la misa elegida' : 'y se programa una misa particular' }} del {{ dmy(atendiendo.s.fecha_deseada) }} a las {{ atendiendo.s.hora }} en {{ atendiendo.s.templo }}.</p>
         <p class="text-sm text-suave">{{ atendiendo.s.pago === 'QR' ? `Revise en el banco el pago por QR (operación ${atendiendo.s.referencia}) y luego cóbrelo con medio QR.` : 'Queda pendiente de pago hasta que pase por la oficina.' }}</p>
       </template>
@@ -625,6 +637,17 @@ const atender = () => ejecutarGuardado(async () => {
   toasts.exito(mensaje);
   dialogoSolicitud.value = false;
   await cargar();
+});
+// Las intenciones de un pedido con varios grupos se cobran juntas con un solo recibo.
+const dialogoCobroPedido = ref(false);
+const pedidoCobro = ref(null);
+const itemsCobroPedido = ref([]);
+const abrirCobroPedido = (s) => ejecutar(async () => {
+  const estados = await Promise.all(s.intenciones_ids.map((id) => api.get(`/cobros/estado/INTENCION/${id}`)));
+  pedidoCobro.value = s;
+  itemsCobroPedido.value = s.intenciones_ids.map((id, k) => ({ id, titulo: `Intención de misa: ${s.grupos?.[k]?.tipo_nombre ?? ''}`, detalle: s.grupos?.[k]?.nombres, cobro: estados[k] }));
+  if (estados.some((e) => e?.puede_cobrar)) dialogoCobroPedido.value = true;
+  else toasts.exito('Las intenciones de este pedido ya están cobradas');
 });
 const verComprobante = (s) => abrirArchivo(`/web/solicitudes/${s.id}/comprobante`).catch((e) => toasts.error(e.message));
 

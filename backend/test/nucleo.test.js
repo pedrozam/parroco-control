@@ -1038,6 +1038,55 @@ describe('página parroquial', () => {
     assert.equal((await llamar('web.p_gestion_solicitud', { transaccion: 'ATENDER_SOLICITUD', id: s.id, nota: 'Se la llamó' })).correcto, true);
     assert.equal((await llamar('web.p_gestion_solicitud', { transaccion: 'ATENDER_SOLICITUD', id: s.id })).correcto, false, 'ya fue atendida');
   });
+
+  it('pide varias intenciones en un pedido: grupos por tipo, ofrenda por nombre y un lote al anotarlas', async () => {
+    await comoApp(parroco, p);
+    await llamar('parroquia.p_gestion_arancel', { transaccion: 'ACEPTAR_ESCALA' });
+    assert.equal((await guardar({ id_paleta: (await pagina()).paletas[0].id })).correcto, true);
+    const cfg = await llamar('web.p_gestion_pedidos', { solicitudes: false, sacramentos: [], intenciones: true, int_dias_min: '1', int_dias_max: '90', int_no_programadas: true });
+    assert.equal(cfg.correcto, true, cfg.notificacion);
+    const templo = (await llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo: await id('TIPO_TEMPLO', 'TEMPLO'), nombre: 'Templo San José' })).datoadicional;
+    const comunitaria = await id('TIPO_MISA', 'COMUNITARIA');
+    const m = await llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(3), hora: '19:00', duracion_min: 60, id_templo: templo });
+    assert.equal(m.correcto, true, m.notificacion);
+    const [difunto, salud] = [await id('TIPO_INTENCION', 'DIFUNTO'), await id('TIPO_INTENCION', 'SALUD')];
+    const [{ a, b }] = await q('SELECT web.f_ofrenda_publica($1, $2, $4) a, web.f_ofrenda_publica($1, $3, $4) b', [p, difunto, salud, comunitaria]);
+    assert.ok(Number(a) > 0 && Number(b) > 0, 'la escala trae la ofrenda de los dos tipos');
+
+    const pedir = async (d) => {
+      await anonimo();
+      await c.query(`SELECT set_config('pc.clave_maestra', $1, true)`, [MAESTRA]);
+      return (await q('SELECT web.f_enviar_pedido($1, $2, null) r', ['san-jose-web', { clase: 'INTENCION', nombre: 'Ana Pérez', telefono: '71234567', id_templo: templo, fecha_deseada: dia(3), pago: 'OFICINA', ...d }]))[0].r;
+    };
+    const grupos = [{ tipo: difunto, nombres: 'Juan Pérez\n  María   Rojas \n\n', detalle: '1 año de su fallecimiento' }, { tipo: salud, nombres: 'Rosa Mamani' }];
+    assert.match((await pedir({ id_misa: m.datoadicional, intenciones: [grupos[0], { tipo: salud, nombres: 'R' }] })).mensaje, /^Intención 2: indique el nombre completo/);
+    assert.match((await pedir({ hora: '16:00', intenciones: grupos })).mensaje, /misa particular lleva una sola intención/);
+    const r = await pedir({ id_misa: m.datoadicional, intenciones: grupos });
+    assert.equal(r.correcto, true, r.mensaje);
+    assert.equal(r.aviso.sacramento, '2 intenciones de misa');
+    await comoDueno();
+    const [fila] = await q('SELECT ofrenda, intenciones_cif::text cif FROM web.solicitudes WHERE id_solicitud = $1', [r.aviso.id]);
+    assert.equal(Number(fila.ofrenda), Number(a) * 2 + Number(b), 'el arancel por cada nombre de cada grupo');
+    assert.ok(!fila.cif.includes('Rosa'), 'los grupos se guardan cifrados');
+
+    await comoApp(secretaria, p);
+    const pedido = (await q('SELECT web.f_pagina_extra() d'))[0].d.pedidos.find((x) => x.id === r.aviso.id);
+    assert.deepEqual(pedido.grupos.map((g) => [g.nombres, g.cantidad, g.detalle]), [['Juan Pérez\nMaría Rojas', 2, '1 año de su fallecimiento'], ['Rosa Mamani', 1, null]]);
+    const anotar = await llamar('web.p_registrar_intencion', { id: r.aviso.id });
+    assert.equal(anotar.correcto, true, anotar.notificacion);
+    const ya = (await q('SELECT web.f_pagina_extra() d'))[0].d.pedidos.find((x) => x.id === r.aviso.id);
+    assert.equal(ya.intenciones_ids.length, 2, 'las dos intenciones quedan en el lote del pedido');
+    await comoDueno();
+    const ints = await q(`SELECT i.cantidad, i.id_lote, parroquia.f_descifrar(i.nombres_cif, i.version_clave, i.id_parroquia) nombres FROM misas.intenciones i
+                           WHERE i.id_intencion = ANY($1::int[]) ORDER BY i.id_intencion`, [ya.intenciones_ids]);
+    assert.deepEqual(ints.map((i) => [i.nombres, i.cantidad]), [['Juan Pérez\nMaría Rojas\n(1 año de su fallecimiento)', 2], ['Rosa Mamani', 1]]);
+    assert.equal(ints[0].id_lote, ints[1].id_lote);
+
+    // El formulario anterior (un tipo y un texto) se sigue aceptando.
+    const viejo = await pedir({ id_misa: m.datoadicional, tipo_intencion: salud, intencion: 'Pedro Quispe', detalle: 'cumpleaños' });
+    assert.equal(viejo.correcto, true, viejo.mensaje);
+    assert.equal(viejo.aviso.sacramento, 'una intención de misa (salud)');
+  });
 });
 
 describe('peregrinaciones', () => {
