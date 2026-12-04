@@ -2,6 +2,8 @@ import express from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { manejarErrores } from './middlewares/errores.js';
+import { pool } from './db/pool.js';
+import { salud } from './db/salud.js';
 import { rutas as auth } from './modulos/auth.rutas.js';
 import { rutas as inicio } from './modulos/inicio.rutas.js';
 import { rutas as parametricas } from './modulos/parametricas.rutas.js';
@@ -50,7 +52,8 @@ const json = express.json({ limit: '1mb' });
 app.use((req, res, next) => (req.path === '/api/estadisticas/excel' ? next() : json(req, res, next)));
 app.use(cookieParser());
 
-app.get('/api/salud', (_req, res) => res.json({ estado: 'ok' }));
+// Responde 503 si la base no contesta: el monitor de disponibilidad mide el servicio completo.
+app.get('/api/salud', salud(pool));
 // Instalación local con la licencia vencida: sólo consulta.
 app.use(bloqueoLicencia);
 app.use('/api/licencia-local', licenciaLocal);

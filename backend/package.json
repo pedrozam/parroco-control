@@ -31,5 +31,13 @@
     "pdf-lib": "^1.17.1",
     "pg": "^8.16.0",
     "qrcode": "^1.5.4"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "^11.1.1"
+    },
+    "node-pg-migrate": {
+      "glob": "^14.0.7"
+    }
   }
 }
