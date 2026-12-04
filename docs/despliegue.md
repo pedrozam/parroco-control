@@ -62,6 +62,13 @@ sudo nginx -t && sudo systemctl reload nginx
 sudo certbot --nginx -d parrocontrol.pymsystems.com
 ```
 
+## Monitor de disponibilidad
+
+UptimeRobot consulta `https://parrocontrol.pymsystems.com/api/salud` cada 5 minutos y avisa por correo cuando el
+sistema deja de responder y cuando vuelve. La dirección responde 200 si la API y la base contestan, y 503 si la base no
+responde en 3 segundos, así que el aviso cubre también una base caída. Durante una actualización la página de
+actualización devuelve error, por lo que puede llegar un aviso de caída corto; no requiere acción.
+
 ## Actualizar
 
 ```bash
