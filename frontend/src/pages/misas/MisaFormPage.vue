@@ -25,10 +25,7 @@
         <PcInput v-model="form.mapa_url" etiqueta="Enlace de Maps" />
         <label class="flex min-h-11 items-center gap-3 font-medium"><input v-model="form.recogen_celebrante" type="checkbox" class="size-5 accent-acento" />Vendrán a recoger al celebrante</label>
       </template>
-      <div v-else>
-        <PcSelect v-model="form.id_templo" etiqueta="Templo" :opciones="parametros.templos ?? []" mostrar-descripcion :buscable="false" requerido />
-        <PcIrModulo ruta="/parroquia/templos?nuevo=1" texto="Agregar un templo o capilla" modulo="Misas e intenciones" />
-      </div>
+      <PcLugarMisa v-else v-model:donde="form.donde" v-model:templo="form.id_templo" v-model:ambiente="form.id_ambiente" v-model:salon="form.salon" :parametros="parametros" :actual="misa" />
       <div class="flex flex-wrap items-end gap-2">
         <PcSelect v-model="form.id_clero" class="min-w-64 flex-1" etiqueta="Celebrante" :opciones="opcionesCelebrante" mostrar-descripcion limpiable :buscable="false" />
         <PcBoton variante="secundario" icono="auto_awesome" :cargando="proponiendo" @click="proponer">Proponer</PcBoton>
@@ -229,6 +226,7 @@ import { useCarga } from '@/composables/useCarga';
 import { useCerrarDialogo } from '@/composables/useCerrarDialogo';
 import { useToasts } from '@/stores/toasts';
 import { enlaceWhatsappIntenciones } from '@/utils/intenciones';
+import { lugarDesde, lugarParaEnviar } from '@/utils/lugarMisa';
 import { actualizarFeligres } from '@/services/feligres';
 
 const INTENCION_VACIA = { id_intencion: null, solicitante: '', id_solicitante: null, celular: '' };
@@ -315,10 +313,10 @@ const enlaceWhatsapp = computed(() => enlaceWhatsappIntenciones(misa.value));
 const llenar = (m) => Object.assign(form, m ? {
   tipo_misa: m.tipo_misa, descripcion: m.descripcion ?? '', fecha: fecha(m.fecha), hora: m.hora.slice(0, 5), duracion_min: String(m.duracion_min),
   fuera_templo: m.fuera_templo, direccion: m.direccion ?? '', mapa_url: m.mapa_url ?? '', recogen_celebrante: m.recogen_celebrante,
-  id_templo: m.id_templo, id_clero: m.id_clero, notas: m.notas ?? '',
+  id_templo: m.id_templo ?? parametros.value.templos?.find((t) => t.principal)?.id ?? null, ...lugarDesde(m, parametros.value), id_clero: m.id_clero, notas: m.notas ?? '',
 } : {
   tipo_misa: null, descripcion: '', fecha: '', hora: '', duracion_min: String(parametros.value.duracion ?? 60), fuera_templo: false, direccion: '',
-  mapa_url: '', recogen_celebrante: false, id_templo: parametros.value.templos?.find((t) => t.principal)?.id ?? null, id_clero: null, notas: '',
+  mapa_url: '', recogen_celebrante: false, id_templo: parametros.value.templos?.find((t) => t.principal)?.id ?? null, donde: 'TEMPLO', id_ambiente: null, salon: '', id_clero: null, notas: '',
 });
 
 const limpiar = () => { llenar(esNueva.value ? null : misa.value); propuestos.value = null; };
@@ -347,7 +345,7 @@ const enviar = (datos) => ejecutar(async () => {
 
 const ejecutarAccion = (a) => {
   if (!a) return;
-  if (['PROGRAMAR_MISA', 'EDITAR_MISA'].includes(a.transaccion)) { enviar({ ...form, transaccion: a.transaccion }); return; }
+  if (['PROGRAMAR_MISA', 'EDITAR_MISA'].includes(a.transaccion)) { const { donde, ...datos } = form; enviar({ ...datos, ...(form.fuera_templo ? {} : lugarParaEnviar(form, parametros.value)), transaccion: a.transaccion }); return; }
   accionActual.value = a;
   campanaColecta.value = misa.value?.id_campana ?? 0;
   dato.value = a.transaccion === 'REGISTRAR_COLECTA' ? String(misa.value.colecta ?? '') : a.transaccion === 'MARCAR_CELEBRADA' ? misa.value.id_clero : '';

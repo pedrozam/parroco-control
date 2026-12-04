@@ -25,7 +25,7 @@
         <PcInput v-model="form.hora" etiqueta="Hora" tipo="time" requerido />
         <PcInput v-model="form.duracion_min" etiqueta="Duración (min)" tipo="number" requerido />
       </div>
-      <PcSelect v-model="form.id_templo" etiqueta="Templo" :opciones="parametros.templos ?? []" mostrar-descripcion :buscable="false" requerido />
+      <PcLugarMisa v-model:donde="form.donde" v-model:templo="form.id_templo" v-model:ambiente="form.id_ambiente" v-model:salon="form.salon" :parametros="parametros" :actual="actual" />
       <PcSelectClasificador v-model="form.tipo_misa" grupo="TIPO_MISA" etiqueta="Tipo de misa" requerido />
       <PcInput v-model="form.descripcion" etiqueta="Descripción" ayuda="Por ejemplo, Misa de niños" />
       <PcSelect v-model="form.id_clero" etiqueta="Celebrante fijo (opcional)" :opciones="parametros.celebrantes ?? []" mostrar-descripcion limpiable :buscable="false" />
@@ -48,10 +48,11 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { api } from '@/services/api';
 import { useCarga } from '@/composables/useCarga';
 import { useToasts } from '@/stores/toasts';
+import { lugarDesde, lugarParaEnviar } from '@/utils/lugarMisa';
 
 const columnas = [
   { campo: 'cuando', titulo: 'Día y hora' },
-  { campo: 'templo', titulo: 'Templo' },
+  { campo: 'templo', titulo: 'Lugar' },
   { campo: 'misa', titulo: 'Misa' },
   { campo: 'celebrante', titulo: 'Celebrante' },
   { campo: 'vigencia', titulo: 'Vigencia' },
@@ -66,8 +67,9 @@ const parametros = ref({});
 const horarios = ref([]);
 const dialogo = ref(false);
 const desdeOriginal = ref('');
+const actual = ref(null);
 const vacio = () => ({ id_horario: null, dia_semana: null, dias: [], hora: '', duracion_min: String(parametros.value.duracion ?? 60), id_templo: parametros.value.templos?.find((t) => t.principal)?.id ?? null,
-  tipo_misa: null, descripcion: '', id_clero: null, vigente_desde: hoy.value, vigente_hasta: '' });
+  donde: 'TEMPLO', id_ambiente: null, salon: '', tipo_misa: null, descripcion: '', id_clero: null, vigente_desde: hoy.value, vigente_hasta: '' });
 const form = reactive({});
 
 const fecha = (v) => (v ? String(v).slice(0, 10) : '');
@@ -87,8 +89,9 @@ const limpiar = () => Object.assign(form, vacio(), { id_horario: form.id_horario
 
 const abrir = (fila) => {
   desdeOriginal.value = fila ? fecha(fila.vigente_desde) : '';
+  actual.value = fila;
   Object.assign(form, vacio(), fila ? {
-    id_horario: fila.id, dia_semana: fila.dia_semana, hora: fila.hora.slice(0, 5), duracion_min: String(fila.duracion_min), id_templo: fila.id_templo,
+    id_horario: fila.id, dia_semana: fila.dia_semana, hora: fila.hora.slice(0, 5), duracion_min: String(fila.duracion_min), id_templo: fila.id_templo ?? vacio().id_templo, ...lugarDesde(fila, parametros.value),
     tipo_misa: fila.tipo_misa, descripcion: fila.descripcion ?? '', id_clero: fila.id_clero, vigente_desde: fecha(fila.vigente_desde), vigente_hasta: fecha(fila.vigente_hasta),
   } : {});
   dialogo.value = true;
@@ -103,7 +106,8 @@ const enviar = (datos) => ejecutarGuardado(async () => {
 
 const guardar = () => {
   if (form.id_horario ? !form.dia_semana : !form.dias.length) { toasts.error(form.id_horario ? 'Elija el día' : 'Elija al menos un día'); return; }
-  const { dias, ...datos } = form;
+  const { dias, donde, ...resto } = form;
+  const datos = { ...resto, ...lugarParaEnviar(form, parametros.value) };
   enviar(form.id_horario ? { ...datos, transaccion: 'EDITAR_HORARIO' } : { ...datos, dias, transaccion: 'CREAR_HORARIO' });
 };
 
