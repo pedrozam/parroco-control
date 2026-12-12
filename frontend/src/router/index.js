@@ -53,6 +53,7 @@ const routes = [
       ] },
       { path: 'sacramentos/importar', component: () => import('@/pages/sacramentos/ImportarPage.vue'), meta: { parroquia: true } },
       { path: 'sacramentos/libros', component: () => import('@/pages/sacramentos/LibrosPage.vue'), meta: { parroquia: true } },
+      { path: 'sacramentos/requisitos', component: () => import('@/pages/sacramentos/PreparacionPage.vue'), meta: { parroquia: true } },
       { path: 'catequesis', component: () => import('@/pages/catequesis/CatequesisPage.vue'), meta: { parroquia: true } },
       { path: 'catequesis/:id', component: () => import('@/pages/catequesis/CursoPage.vue'), meta: { parroquia: true } },
       { path: 'comunion-domicilio', component: () => import('@/pages/sacramentos/ComunionPage.vue'), meta: { parroquia: true } },

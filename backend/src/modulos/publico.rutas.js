@@ -7,7 +7,7 @@ import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
 import { borrarArchivo, carpeta, enviarArchivo, guardarArchivo, leerArchivo } from '../utils/archivos.js';
 import {
-  avisarAporteRecibido, avisarComprobanteCompra, avisarConsultaSoporte, avisarDonacionRecibida, avisarEnlaceAyuda, avisarNuevaInscripcion, avisarPreinscripcion, avisarReserva, avisarSolicitud, avisarSolicitudSacramento,
+  avisarAporteRecibido, avisarComprobanteCompra, avisarConsultaSoporte, avisarDonacionRecibida, avisarEnlaceAyuda, avisarNuevaInscripcion, avisarPreinscripcion, avisarReserva, avisarReservaCatequesis, avisarSolicitud, avisarSolicitudSacramento,
 } from '../utils/correo.js';
 import { avisarCompra } from './campanas.rutas.js';
 import { avisarCorreos, enviarAdjunto, hashToken, subirAdjunto } from './soporte.rutas.js';
@@ -126,10 +126,11 @@ rutas.use('/p/:slug', async (req, _res, next) => {
 });
 
 rutas.get('/p/:slug', async (req, res) => {
-  const { rows } = await pool.query('SELECT web.f_pagina_publica($1) AS datos, web.f_pagina_publica_extra($1) AS extra', [slug(req.params.slug)]);
+  const { rows } = await pool.query('SELECT web.f_pagina_publica($1) AS datos, web.f_pagina_publica_extra($1) AS extra, web.f_preparacion_publica($1) AS preparacion',
+    [slug(req.params.slug)]);
   if (!rows[0].datos) throw new ErrorApi(404, 'No encontramos la página de esta parroquia');
   res.set('Cache-Control', 'public, max-age=60');
-  res.json({ ...rows[0].datos, ...rows[0].extra });
+  res.json({ ...rows[0].datos, ...rows[0].extra, preparacion: rows[0].preparacion });
 });
 
 // Foto de la parroquia o de una galería publicada.
@@ -175,6 +176,15 @@ rutas.post('/p/:slug/pedido', limitePedido, async (req, res) => {
   const r = await conClave(async (c) => (await c.query('SELECT web.f_enviar_pedido($1, $2, $3) AS r', [slug(req.params.slug), req.body ?? {}, req.ip ?? null])).rows[0].r);
   if (!r.correcto) throw new ErrorApi(r.ocupado ? 409 : 400, r.mensaje);
   if (r.aviso.correo_parroquia) avisarSolicitudSacramento(r.aviso).catch((e) => console.error('Aviso de pedido de la página:', e.message));
+  res.json({ mensaje: r.mensaje, codigo: r.codigo });
+});
+
+// Reserva de cupo en un grupo de catequesis para una o varias personas; la parroquia la confirma.
+rutas.post('/p/:slug/catequesis/reserva', limitePedido, async (req, res) => {
+  if (req.body?.sitio_web) return res.json({ mensaje: 'Recibimos su reserva. La parroquia la confirmará y se comunicará con usted.' });
+  const r = await conClave(async (c) => (await c.query('SELECT web.f_reservar_catequesis($1, $2, $3) AS r', [slug(req.params.slug), req.body ?? {}, req.ip ?? null])).rows[0].r);
+  if (!r.correcto) throw new ErrorApi(r.lleno ? 409 : 400, r.mensaje);
+  if (r.aviso.correo_parroquia) avisarReservaCatequesis(r.aviso).catch((e) => console.error('Aviso de reserva de catequesis:', e.message));
   res.json({ mensaje: r.mensaje, codigo: r.codigo });
 });
 

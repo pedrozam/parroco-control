@@ -365,6 +365,16 @@ export const avisarSolicitudSacramento = (a) =>
     `${a.nombre} pide ${a.sacramento} para el ${a.fecha}. Teléfono: ${a.telefono} ${a.correo ?? ''}\n${a.mensaje ?? ''}\nVea las solicitudes en ${env.frontUrl}/parroquia/pagina?ver=solicitudes`,
   );
 
+export const avisarReservaCatequesis = (a) =>
+  enviar(
+    a.correo_parroquia,
+    `Reserva de catequesis desde la página: ${String(a.nombre).replace(/[\r\n]+/g, ' ')}`,
+    plantilla('Nueva reserva de catequesis', `<p><b>${escapar(a.nombre)}</b> reservó cupo en <b>${escapar(a.curso)}</b>, ${escapar(a.grupo)}, para: ${escapar(a.personas)}.</p>
+      <p>Teléfono: ${escapar(a.telefono)}${a.correo ? `<br>Correo: ${escapar(a.correo)}` : ''}</p>
+      ${a.mensaje ? `<p>${escapar(a.mensaje)}</p>` : ''}${enlace('/catequesis?ver=reservas', 'Confirmar la reserva')}`),
+    `${a.nombre} reservó cupo en ${a.curso}, ${a.grupo}, para: ${a.personas}. Teléfono: ${a.telefono} ${a.correo ?? ''}\n${a.mensaje ?? ''}\nConfírmela en ${env.frontUrl}/catequesis?ver=reservas`,
+  );
+
 // ---------------------------------------------------------------- campañas: entradas y rifas
 // Un pedido trae su propio detalle (varias líneas, entrega, dónde recoger); una compra suelta, sus números.
 const numeros = (a) => a.detalle ?? (a.tipo === 'RIFA' ? `Números: ${a.numeros.join(', ')}` : `${a.numeros.length} entrada(s)`);

@@ -23,6 +23,16 @@ rutas.post('/requisitos', async (req, res) => {
   res.json(await enContexto(req.ctx, (c) => gestionar(c, 'catequesis.p_gestion_requisito', req.body)));
 });
 
+// Reservas de cupo hechas desde la página de la parroquia: se confirman eligiendo a cada persona en feligreses.
+rutas.get('/reservas', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT catequesis.f_reservas() AS datos'));
+  res.json({ datos: fila.datos });
+});
+
+rutas.post('/reservas', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'catequesis.p_gestion_reserva', req.body)));
+});
+
 rutas.get('/sesiones/:id', async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM catequesis.f_lista_sesion($1)', [Number(req.params.id) || 0])) });
 });

@@ -46,6 +46,17 @@ rutas.get('/misas', async (req, res) => {
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM sacramentos.f_misas_del_dia($1)', [fecha])) });
 });
 
+// Requisitos y preparación (curso o catequesis) de cada sacramento, y si se muestran en la página.
+rutas.get('/preparacion', async (req, res) => {
+  const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT sacramentos.f_preparacion() AS datos'));
+  if (!fila.datos) throw new ErrorApi(403, 'No tiene acceso a los requisitos de los sacramentos');
+  res.json(fila.datos);
+});
+
+rutas.post('/preparacion', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'sacramentos.p_gestion_preparacion', req.body)));
+});
+
 rutas.get('/:id', async (req, res) => {
   const [fila] = await enContexto(req.ctx, (c) => filas(c, 'SELECT sacramentos.f_detalle($1) AS datos', [Number(req.params.id) || 0]));
   if (!fila.datos) throw new ErrorApi(404, 'No encontramos ese registro');

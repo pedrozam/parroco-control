@@ -153,7 +153,26 @@ Si no hay internet, la app lo avisa. Lo que guardó para Peregrinaciones sigue d
 # Tenga en cuenta
 - Si la hora ya está ocupada por una Misa, otro sacramento u otro pedido, el sistema lo avisa y no deja enviar: elija otra.
 - La fecha debe respetar la anticipación mínima y máxima que fijó la parroquia.
-- La solicitud no es una confirmación: la secretaría la revisa y se comunica con usted para los requisitos.`,
+- Al elegir el sacramento, la página muestra los requisitos que debe llevar y si pide un curso o catequesis.
+- La solicitud no es una confirmación: la secretaría la revisa, se comunica con usted y la confirma cuando presente los requisitos.`,
+  },
+  {
+    m: ['GENERAL'], pub: true, perf: [],
+    t: 'Cómo reservar un cupo en la catequesis por internet',
+    r: 'En la página de la parroquia, en «Requisitos para los sacramentos», elija el curso y el grupo, anote a las personas y envíe la reserva.',
+    c: `Algunas parroquias publican en su página los requisitos de cada sacramento y los cursos o la catequesis que se deben pasar antes. Si el curso tiene inscripción abierta, puede reservar su cupo desde ahí.
+
+# Pasos
+- Abra la página de la parroquia y vaya a «Requisitos para los sacramentos».
+- Abra el sacramento: verá los requisitos, el curso y los grupos con sus días, horas y lugares libres.
+- Pulse «Reservar cupo» en el grupo que le convenga.
+- Anote a cada persona que pasará el curso, por ejemplo los padres y los padrinos de un bautizo (hasta 6 por reserva).
+- Complete sus datos de contacto y envíe la reserva.
+
+# Tenga en cuenta
+- Cada persona ocupa un lugar. Si el grupo tiene cupo, la página le dice cuántos lugares quedan.
+- Por internet se reserva hasta el día en que empieza el curso. Después, comuníquese con la parroquia.
+- Los lugares quedan apartados hasta que la secretaría confirme la reserva y los inscriba.`,
   },
   {
     m: ['GENERAL'], pub: true, perf: [],
@@ -529,12 +548,18 @@ Al dar acceso a un usuario con perfil de párroco, vicario o diácono, queda reg
     r: 'Cree cursos por sacramento, forme grupos con días y responsables, tome asistencia y apruebe según el porcentaje.',
     c: `# Curso
 - Abra Catequesis › Catequesis y pulse «Nuevo curso».
-- Elija el sacramento, las fechas y los requisitos.
+- Elija el sacramento y las fechas.
 
 # Grupos
 - En el curso pulse «Agregar grupo».
 - Indique los días de la semana (pueden ser varios) y el horario.
 - Elija responsables: pueden ser usuarios, feligreses o miembros de grupos parroquiales.
+- Si quiere, indique un cupo: los inscritos y las reservas de la página lo ocupan. Vacío, no hay límite.
+
+# Reservas desde la página
+- Si el sacramento pide curso y el curso se muestra en la página (Sacramentos › Requisitos y preparación), los fieles reservan su cupo en un grupo hasta el día de inicio.
+- Las reservas aparecen arriba en Catequesis. Pulse «Confirmar e inscribir», busque a cada persona en feligreses (o regístrela) y quedan inscritas.
+- Si no corresponde, pulse «Descartar» e indique el motivo: los lugares quedan libres.
 
 # Inscripción y asistencia
 - Pulse «Inscribir» para agregar a los catequizandos.
@@ -543,6 +568,30 @@ Al dar acceso a un usuario con perfil de párroco, vicario o diácono, queda reg
 
 # Aprobación
 Al final, quienes llegan al porcentaje de asistencia exigido quedan aprobados y pueden pasar a la solicitud del sacramento.`,
+  },
+  {
+    m: ['SACRAMENTOS', 'WEB'], pub: false, perf: [],
+    t: 'Requisitos y preparación de los sacramentos',
+    r: 'Indique qué pide cada sacramento para solicitarlo, si pide curso o catequesis y qué se muestra en la página de la parroquia.',
+    c: `Abra Sacramentos › Requisitos y preparación. Cada sacramento tiene su tarjeta; pulse «Configurar».
+
+# Requisitos
+- Marque «Pide presentar requisitos». El sistema carga requisitos sugeridos: revíselos, quite los que no pide y agregue los suyos.
+- La sección agrupa los requisitos (por ejemplo «Padrinos casados» o «Novios»). El detalle es una aclaración opcional, como «Anotar el número de celular».
+- Ordene los requisitos con las flechas. Con «Cargar los sugeridos» vuelve a la lista sugerida.
+
+# Curso o catequesis
+- Marque «Pide pasar un curso o catequesis» y descríbalo, por ejemplo cuándo y dónde se da.
+- Con el módulo Catequesis, el sacramento se liga con sus cursos: al programarlo, el sistema avisa si la persona no aprobó la catequesis. Es la misma casilla de Catequesis › Requisitos.
+- Sin el módulo Catequesis, el sistema recuerda al programar que el sacramento pide curso.
+
+# En la página de la parroquia
+- Marque «Mostrar los requisitos en la página web» o «Mostrar el curso en la página web»: aparecen en «Requisitos para los sacramentos».
+- Si el sacramento se pide por la página, el pedido muestra los requisitos aunque no estén publicados, para que el fiel sepa qué llevar.
+- Con el curso publicado y un curso abierto, el fiel reserva su cupo en un grupo hasta el día en que empieza.
+
+# Al programar
+Si el sacramento pide requisitos, el sistema recuerda revisar que se hayan presentado. Los avisos no impiden programar.`,
   },
   {
     m: ['SACRAMENTOS'], pub: false, perf: [],

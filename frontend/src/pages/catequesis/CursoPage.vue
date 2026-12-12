@@ -16,6 +16,9 @@
           <div>
             <h3 class="font-semibold">{{ g.nombre }}</h3>
             <p class="text-sm text-suave">{{ [g.dia, g.hora?.slice(0, 5), g.lugar].filter(Boolean).join(' · ') || 'Sin horario fijo' }}</p>
+            <p v-if="g.cupo" class="text-sm" :class="g.ocupados > g.cupo ? 'text-peligro' : g.ocupados === g.cupo ? 'text-alerta' : 'text-suave'">
+              {{ g.ocupados }} de {{ g.cupo }} lugares ocupados<template v-if="g.reservas"> ({{ g.reservas }} por reservas desde la página)</template></p>
+            <p v-else-if="g.reservas" class="text-sm text-suave">{{ g.reservas }} {{ g.reservas === 1 ? 'lugar reservado' : 'lugares reservados' }} desde la página, por confirmar</p>
             <div class="mt-1 flex flex-wrap items-center gap-1.5 text-sm">
               <span class="text-suave">Responsables:</span>
               <span v-if="!g.responsables.length" class="text-suave">sin asignar</span>
@@ -87,7 +90,10 @@
       <PcInput v-model="formGrupo.nombre" etiqueta="Nombre" ayuda="Por ejemplo, Grupo 1" requerido />
       <!-- El grupo se reúne uno o varios días: se crean sesiones en cada día elegido. -->
       <PcDiasSemana v-model="formGrupo.dias" etiqueta="Días en que se reúne" multiple />
-      <PcInput v-model="formGrupo.hora" class="sm:max-w-60" etiqueta="Hora" tipo="time" />
+      <div class="grid gap-4 sm:grid-cols-2">
+        <PcInput v-model="formGrupo.hora" etiqueta="Hora" tipo="time" />
+        <PcInput v-model="formGrupo.cupo" etiqueta="Cupo (opcional)" modo-entrada="numeric" patron="^([1-9][0-9]{0,2})$" mensaje-patron="De 1 a 500" ayuda="Vacío: sin límite. Los inscritos y las reservas de la página lo ocupan" />
+      </div>
       <PcSelectTemplo v-model:id-templo="formGrupo.id_templo" v-model:lugar="formGrupo.lugar" etiqueta-otro="Otro lugar o ambiente" />
       <fieldset class="space-y-3 rounded-2xl border border-borde p-3">
         <legend class="px-1 text-sm font-semibold">Responsables</legend>
@@ -190,7 +196,7 @@ const dialogoSesion = ref(false);
 const dialogoLista = ref(false);
 const dialogoInscripcion = ref(false);
 const formCurso = reactive({});
-const GRUPO_VACIO = { id_grupo: null, nombre: '', dias: [], hora: '', lugar: '', id_templo: null, responsables: [], personas: [] };
+const GRUPO_VACIO = { id_grupo: null, nombre: '', dias: [], hora: '', cupo: '', lugar: '', id_templo: null, responsables: [], personas: [] };
 const formGrupo = reactive({ ...GRUPO_VACIO });
 const formSesion = reactive({ fecha: '', tema: '' });
 const formInscripcion = reactive({ id_persona: null, id_grupo: null });
@@ -263,7 +269,7 @@ const guardarCurso = () => ejecutarGuardado(async () => {
 const limpiarGrupo = () => Object.assign(formGrupo, GRUPO_VACIO, { id_grupo: formGrupo.id_grupo });
 const abrirGrupo = (g) => {
   Object.assign(formGrupo, GRUPO_VACIO, g ? {
-    id_grupo: g.id_grupo, nombre: g.nombre, dias: g.dias?.length ? [...g.dias] : (g.dia_semana ? [g.dia_semana] : []), hora: g.hora?.slice(0, 5) ?? '', lugar: g.lugar ?? '', id_templo: g.id_templo, responsables: g.responsables.filter((r) => r.tipo !== 'PERSONA').map((r) => r.id),
+    id_grupo: g.id_grupo, nombre: g.nombre, dias: g.dias?.length ? [...g.dias] : (g.dia_semana ? [g.dia_semana] : []), hora: g.hora?.slice(0, 5) ?? '', cupo: g.cupo ? String(g.cupo) : '', lugar: g.lugar ?? '', id_templo: g.id_templo, responsables: g.responsables.filter((r) => r.tipo !== 'PERSONA').map((r) => r.id),
     personas: g.responsables.filter((r) => r.tipo === 'PERSONA').map((r) => ({ id: r.id, nombre: r.nombre })),
   } : { nombre: `Grupo ${(curso.value.grupos.length ?? 0) + 1}` });
   dialogoGrupo.value = true;

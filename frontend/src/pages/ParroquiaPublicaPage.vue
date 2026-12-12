@@ -117,13 +117,21 @@
           </ul>
         </section>
 
+        <!-- ---------------------------------------------------------------- requisitos para los sacramentos -->
+        <section v-if="preparacionPublica.length" id="requisitos" class="mx-auto max-w-6xl scroll-mt-20 px-4 py-14 sm:px-6" aria-labelledby="t-requisitos">
+          <p :class="ceja">Sacramentos</p>
+          <h2 id="t-requisitos" :class="titulo">Requisitos para los sacramentos</h2>
+          <p class="mt-2 max-w-3xl text-suave">Lo que la parroquia pide para cada sacramento{{ hayCursosAbiertos ? ', y los cursos en los que puede reservar su cupo' : '' }}.</p>
+          <PcRequisitosSacramentos class="mt-6" :sacramentos="preparacionPublica" @reservar="abrirReserva" />
+        </section>
+
         <!-- ---------------------------------------------------------------- pedidos en línea -->
         <section v-if="p.pedidos?.sacramentos?.length || p.pedidos?.intenciones" class="border-y border-borde bg-superficie" aria-label="Pedidos en línea">
           <div class="mx-auto grid max-w-6xl gap-4 px-4 py-14 sm:px-6 md:grid-cols-2">
             <div v-if="p.pedidos.sacramentos.length" class="flex flex-col rounded-2xl border border-borde bg-fondo p-6">
               <span :class="icono"><PcIcono nombre="edit_calendar" :tamano="24" /></span>
               <h2 class="mt-4 font-titulo text-2xl font-semibold">Pedir un sacramento</h2>
-              <p class="mt-2 flex-1 text-suave">Elija el templo, la fecha y la hora. La página le avisa si ya está ocupado y la parroquia se comunica con usted para los requisitos.</p>
+              <p class="mt-2 flex-1 text-suave">Elija el templo, la fecha y la hora. La página le avisa si ya está ocupado y le muestra qué debe llevar para confirmar el pedido.</p>
               <PcBoton class="mt-5 self-start" icono="arrow_forward" @click="abrirPedido('SACRAMENTO')">Empezar</PcBoton>
             </div>
             <div v-if="p.pedidos.intenciones" class="flex flex-col rounded-2xl border border-borde bg-fondo p-6">
@@ -351,7 +359,8 @@
       </div>
     </footer>
 
-    <PcPedidoParroquia v-if="p?.pedidos" v-model="dialogo" :slug="String(route.params.slug)" :parroquia="p.nombre" :pedidos="p.pedidos" :inicial="clasePedido" />
+    <PcPedidoParroquia v-if="p?.pedidos" v-model="dialogo" :slug="String(route.params.slug)" :parroquia="p.nombre" :pedidos="p.pedidos" :inicial="clasePedido" :preparacion="p.preparacion ?? []" />
+    <PcReservaCatequesis v-if="p" v-model="dialogoReserva" :slug="String(route.params.slug)" :eleccion="eleccionReserva" @reservado="recargarPreparacion" />
 
     <!-- Visor de fotos -->
     <div v-if="visor" class="animate-fade-in animate-duration-150 fixed inset-0 z-50 flex flex-col bg-black/90 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" role="dialog" aria-modal="true"
@@ -470,6 +479,7 @@ const secciones = computed(() => {
   if (!x) return [];
   return [
     { id: 'misas', nombre: 'Misas', si: true },
+    { id: 'requisitos', nombre: 'Requisitos', si: preparacionPublica.value.length },
     { id: 'parroquia', nombre: 'Parroquia', si: otrasFotos.value.length },
     { id: 'actividades', nombre: 'Actividades', si: x.actividades.length },
     { id: 'galerias', nombre: 'Galerías', si: x.galerias?.length },
@@ -492,6 +502,19 @@ const misasPorDia = computed(() => (p.value?.misas ?? []).reduce((lista, m) => {
 }, []));
 
 const abrirPedido = (clase) => { clasePedido.value = clase; dialogo.value = true; };
+
+// Requisitos y cursos publicados por sacramento; desde un grupo abierto se reserva cupo.
+const preparacionPublica = computed(() => (p.value?.preparacion ?? []).filter((s) => s.requisitos_publicos || s.curso_publico));
+const hayCursosAbiertos = computed(() => preparacionPublica.value.some((s) => s.curso_publico && s.curso?.cursos?.length));
+const dialogoReserva = ref(false);
+const eleccionReserva = ref(null);
+const abrirReserva = (e) => { eleccionReserva.value = e; dialogoReserva.value = true; };
+const recargarPreparacion = async () => {
+  try {
+    const d = await api.get(`/publico/p/${encodeURIComponent(route.params.slug)}?r=${Date.now()}`);
+    p.value.preparacion = d.preparacion;
+  } catch { /* se queda con lo que tenía */ }
+};
 
 // Bolsa de profesionales: quien se ofrece queda por aprobar.
 const dialogoBolsa = ref(false);

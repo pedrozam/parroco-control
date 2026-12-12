@@ -4125,6 +4125,178 @@ describe('catequesis', () => {
   });
 });
 
+describe('requisitos y preparación de los sacramentos', () => {
+  let admin, a, secretaria, sacristan, bautismo, matrimonio, domingo, persona, persona2, slug;
+
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const dia = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  const prep = (d) => llamar('sacramentos.p_gestion_preparacion', { transaccion: 'EDITAR_PREPARACION', ...d });
+  const config = async () => (await q('SELECT sacramentos.f_preparacion() d'))[0].d;
+  const anonimo = async () => {
+    await c.query('RESET ROLE');
+    await q("SELECT set_config('pc.id_parroquia', '', true), set_config('pc.id_usuario', '', true), set_config('pc.clave_maestra', $1, true)", [MAESTRA]);
+    await c.query('SET LOCAL ROLE pc_app');
+  };
+  const publica = async () => { await anonimo(); return (await q('SELECT web.f_preparacion_publica($1) d', [slug]))[0].d; };
+  const reservar = async (d) => { await anonimo(); return (await q('SELECT web.f_reservar_catequesis($1, $2, null) r', [slug, d]))[0].r; };
+  const sinModulo = async (codigo) => {
+    await comoDueno();
+    await q(`UPDATE empresa.suscripciones SET modulos = array_remove(modulos, (SELECT id_portal_modulo FROM empresa.portal_modulos WHERE codigo = $2))
+              WHERE id_suscripcion = (SELECT id_suscripcion FROM parroquia.parroquias WHERE id_parroquia = $1)`, [a, codigo]);
+  };
+  const sugeridos = (s) => s.sugerido.requisitos;
+
+  beforeEach(async () => {
+    admin = await usuario('admin.req@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia Villa Copacabana', 'parroco.req@prueba.bo');
+    secretaria = await usuario('sec.req@prueba.bo');
+    sacristan = await usuario('sac.req@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    await asignar(sacristan, 'SACRISTAN', a);
+    await comoDueno();
+    slug = `villa-copacabana-${a}`;
+    await q('UPDATE web.paginas SET slug = $2 WHERE id_parroquia = $1', [a, slug]);
+    await comoApp(secretaria, a);
+    bautismo = await id('TIPO_SACRAMENTO', 'BAUTISMO');
+    matrimonio = await id('TIPO_SACRAMENTO', 'MATRIMONIO');
+    domingo = await id('DIA_SEMANA', 'DOMINGO');
+    persona = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Rosa', primer_apellido: 'Quispe' })).datoadicional;
+    persona2 = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Mario', primer_apellido: 'Condori' })).datoadicional;
+  });
+
+  it('cada parroquia marca qué sacramento pide requisitos y curso, con los sugeridos y sus límites', async () => {
+    const d = await config();
+    assert.equal(d.puede_editar, true);
+    assert.deepEqual(d.sacramentos.map((s) => s.nombre), ['Bautismo', 'Primera Comunión', 'Confirmación', 'Matrimonio', 'Unción de los enfermos']);
+    const b = d.sacramentos.find((s) => s.id === bautismo);
+    assert.equal(b.pide_requisitos, false, 'nada viene marcado: lo marca la parroquia');
+    assert.ok(sugeridos(b).some((r) => r.seccion === 'Padrinos casados'), 'los sugeridos vienen de los modelos');
+    assert.ok(d.sacramentos.every((s) => s.sugerido.requisitos.length), 'todos los sacramentos traen requisitos sugeridos');
+
+    assert.match((await prep({ tipo: bautismo, pide_requisitos: true, requisitos: [] })).notificacion, /al menos un requisito/);
+    assert.match((await prep({ tipo: bautismo, pide_requisitos: true, requisitos: [{ nombre: 'x' }] })).notificacion, /Requisito 1/);
+    assert.match((await prep({ tipo: bautismo, pide_curso: true, curso_texto: '' })).notificacion, /Describa el curso/);
+    assert.match((await prep({ tipo: await id('TIPO_SACRAMENTO', 'RECONCILIACION') })).notificacion, /Elija el sacramento/);
+    const r = await prep({ tipo: bautismo, pide_requisitos: true, publicar_requisitos: true, requisitos: sugeridos(b), pide_curso: true, curso_texto: b.sugerido.curso_texto,
+      publicar_curso: true, indicaciones: 'Todo en folder amarillo' });
+    assert.equal(r.correcto, true, r.notificacion);
+    const b2 = (await config()).sacramentos.find((s) => s.id === bautismo);
+    assert.deepEqual(b2.requisitos.map((x) => x.nombre), sugeridos(b).map((x) => x.nombre), 'se guardan en el orden en que se anotan');
+    assert.equal(b2.publicar_curso, true);
+    // Sin pedir requisitos, no se publican.
+    assert.equal((await prep({ tipo: matrimonio, pide_requisitos: false, publicar_requisitos: true, requisitos: [] })).correcto, true);
+    assert.equal((await config()).sacramentos.find((s) => s.id === matrimonio).publicar_requisitos, false);
+
+    await comoApp(sacristan, a);
+    assert.equal(await config(), null, 'quien no gestiona sacramentos no la ve');
+    assert.match((await prep({ tipo: bautismo })).notificacion, /denegada/);
+  });
+
+  it('la casilla de Catequesis es el «pide curso», y al programar avisa según el módulo', async () => {
+    assert.equal((await llamar('catequesis.p_gestion_requisito', { transaccion: 'EDITAR_REQUISITO', tipo: bautismo, exige: true })).correcto, true);
+    const b = (await config()).sacramentos.find((s) => s.id === bautismo);
+    assert.equal(b.pide_curso, true);
+    assert.match(b.curso_texto, /Cursillos/, 'toma la descripción sugerida');
+    assert.equal((await q('SELECT exige FROM catequesis.f_listar_requisitos() WHERE id = $1', [bautismo]))[0].exige, true);
+    assert.equal((await prep({ tipo: bautismo, pide_requisitos: true, requisitos: [{ seccion: 'Padres', nombre: 'Fotocopia del carnet' }], pide_curso: true, curso_texto: b.curso_texto })).correcto, true);
+
+    const programar = async () => {
+      const s = (await llamar('sacramentos.p_gestion_sacramento', { transaccion: 'SOLICITAR_SACRAMENTO', tipo: bautismo, id_persona: persona })).datoadicional;
+      return llamar('sacramentos.p_gestion_sacramento', { id_sacramento: s, transaccion: 'PROGRAMAR_SACRAMENTO', id_persona: persona, fecha_programada: dia(3) });
+    };
+    const con = await programar();
+    assert.equal(con.correcto, true, con.notificacion);
+    assert.match(con.notificacion, /no tiene catequesis aprobada.*revise que haya presentado los requisitos/);
+
+    await sinModulo('CATEQUESIS');
+    await comoApp(secretaria, a);
+    const sin = await programar();
+    assert.equal(sin.correcto, true, sin.notificacion);
+    assert.match(sin.notificacion, /pide pasar el curso o la catequesis/, 'sin el módulo se sabe igual que pide curso');
+    assert.doesNotMatch(sin.notificacion, /aprobada/);
+  });
+
+  it('la página muestra lo publicado y, en el pedido, lo del sacramento que se puede pedir', async () => {
+    const d = await config();
+    const b = d.sacramentos.find((s) => s.id === bautismo);
+    const m = d.sacramentos.find((s) => s.id === matrimonio);
+    await prep({ tipo: bautismo, pide_requisitos: true, publicar_requisitos: true, requisitos: sugeridos(b), indicaciones: 'Todo en folder amarillo' });
+    await prep({ tipo: matrimonio, pide_requisitos: true, publicar_requisitos: false, requisitos: sugeridos(m) });
+    let w = await publica();
+    assert.deepEqual(w.map((x) => x.nombre), ['Bautismo'], 'el matrimonio no está publicado ni se pide por la página');
+    assert.equal(w[0].requisitos_publicos, true);
+    assert.equal(w[0].indicaciones, 'Todo en folder amarillo');
+
+    await comoDueno();
+    await q('UPDATE web.paginas SET solicitudes = true WHERE id_parroquia = $1', [a]);
+    await q('INSERT INTO web.sacramentos_pedido (id_parroquia, sacramento, habilitado, dias_min, dias_max) VALUES ($1, $2, true, 60, 400)', [a, matrimonio]);
+    w = await publica();
+    const mw = w.find((x) => x.nombre === 'Matrimonio');
+    assert.equal(mw.requisitos_publicos, false, 'no va en la sección');
+    assert.ok(mw.requisitos.length, 'pero el pedido avisa qué llevar');
+
+    await sinModulo('WEB');
+    assert.deepEqual(await publica(), [], 'sin el módulo de la página no se muestra');
+  });
+
+  it('reserva de cupo desde la página: varias personas, cupo, hasta el inicio y la secretaría confirma', async () => {
+    const b = (await config()).sacramentos.find((s) => s.id === bautismo);
+    await prep({ tipo: bautismo, pide_curso: true, curso_texto: b.sugerido.curso_texto, publicar_curso: true });
+    const curso = (d) => llamar('catequesis.p_gestion_curso', d);
+    const c1 = (await curso({ transaccion: 'CREAR_CURSO', tipo: bautismo, nombre: 'Cursillo prebautismal enero', fecha_inicio: dia(5), fecha_fin: dia(40), porcentaje_minimo: 75 })).datoadicional;
+    assert.match((await curso({ transaccion: 'GESTIONAR_GRUPO', id_curso: c1, nombre: 'Sábados', dia_semana: domingo, hora: '19:30', cupo: '0' })).notificacion, /cupo/);
+    const g = await curso({ transaccion: 'GESTIONAR_GRUPO', id_curso: c1, nombre: 'Sábados', dia_semana: domingo, hora: '19:30', cupo: '3' });
+    assert.equal(g.correcto, true, g.notificacion);
+    const g1 = g.datoadicional;
+
+    const w = await publica();
+    assert.equal(w[0].curso.cursos[0].grupos[0].libres, 3);
+    const base = { id_grupo: g1, nombre: 'Juana Mamani', telefono: '71234567', personas: [{ nombre: 'Juana Mamani', ci: '4567890', quien: 'Madre' }, { nombre: 'Luis Choque', quien: 'Padrino' }] };
+    assert.match((await reservar({ ...base, personas: [] })).mensaje, /al menos a una persona/);
+    assert.match((await reservar({ ...base, telefono: '0123' })).mensaje, /celular/);
+    assert.match((await reservar({ ...base, personas: [{ nombre: 'Ana', ci: '<script>' }] })).mensaje, /carnet/);
+    const ok = await reservar(base);
+    assert.equal(ok.correcto, true, ok.mensaje);
+    assert.match(ok.aviso.personas, /Luis Choque \(Padrino\)/);
+    const lleno = await reservar(base);
+    assert.equal(lleno.lleno, true);
+    assert.match(lleno.mensaje, /Queda un solo lugar/, 'la reserva pendiente ocupa cupo');
+    assert.equal((await publica())[0].curso.cursos[0].grupos[0].libres, 1);
+    await comoDueno();
+    const [{ cif }] = await q('SELECT personas_cif::text cif FROM catequesis.reservas WHERE id_curso = $1', [c1]);
+    assert.ok(!cif.includes('Luis'), 'las personas se guardan cifradas');
+
+    // Confirmar: se elige a cada persona en feligreses y queda inscrita.
+    await comoApp(secretaria, a);
+    const [r] = (await q('SELECT catequesis.f_reservas() d'))[0].d;
+    assert.deepEqual(r.personas.map((x) => x.nombre), ['Juana Mamani', 'Luis Choque']);
+    assert.equal((await q('SELECT catequesis.f_reservas_por_confirmar() n'))[0].n, 1);
+    const res = (d) => llamar('catequesis.p_gestion_reserva', { id_reserva: r.id, ...d });
+    assert.match((await res({ transaccion: 'CONFIRMAR_RESERVA', personas: [{}, {}] })).notificacion, /al menos a una persona/);
+    assert.match((await res({ transaccion: 'DESCARTAR_RESERVA' })).notificacion, /motivo/);
+    const conf = await res({ transaccion: 'CONFIRMAR_RESERVA', personas: [{ id_persona: persona }, { id_persona: persona2 }] });
+    assert.equal(conf.correcto, true, conf.notificacion);
+    assert.match(conf.notificacion, /2 personas inscritas/);
+    const det = (await q('SELECT catequesis.f_detalle_curso($1) d', [c1]))[0].d;
+    assert.equal(det.inscritos.length, 2);
+    assert.deepEqual([det.grupos[0].cupo, det.grupos[0].ocupados], [3, 2], 'confirmada, la reserva deja su lugar a los inscritos');
+    assert.equal((await res({ transaccion: 'CONFIRMAR_RESERVA', personas: [{ id_persona: persona }] })).correcto, false, 'ya fue confirmada');
+
+    // Dentro del sistema se sigue inscribiendo con el curso abierto, aunque pase el cupo (avisa).
+    const p3 = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Elena', primer_apellido: 'Rojas' })).datoadicional;
+    const p4 = (await llamar('comun.p_gestion_persona', { transaccion: 'CREAR_PERSONA', nombres: 'Pedro', primer_apellido: 'Vargas' })).datoadicional;
+    assert.equal((await llamar('catequesis.p_gestion_inscripcion', { transaccion: 'INSCRIBIR', id_curso: c1, id_grupo: g1, id_persona: p3 })).notificacion, 'Inscrito');
+    assert.match((await llamar('catequesis.p_gestion_inscripcion', { transaccion: 'INSCRIBIR', id_curso: c1, id_grupo: g1, id_persona: p4 })).notificacion, /pasó su cupo/);
+
+    // Por la página, sólo hasta el día de inicio.
+    await comoDueno();
+    await q('UPDATE catequesis.cursos SET fecha_inicio = current_date - 1 WHERE id_curso = $1', [c1]);
+    await q('UPDATE catequesis.grupos SET cupo = NULL WHERE id_grupo = $1', [g1]);
+    assert.match((await reservar(base)).mensaje, /ya empezó/);
+    assert.deepEqual((await publica())[0].curso.cursos, [], 'el curso ya empezado no se ofrece');
+  });
+});
+
 describe('comunión a domicilio y estipendios', () => {
   let admin, a, parroco, secretaria, sacristan, diacono, ministro, lunes;
 

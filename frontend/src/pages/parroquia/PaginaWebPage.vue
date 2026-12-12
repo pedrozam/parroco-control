@@ -332,6 +332,10 @@
           </table>
         </div>
         <p v-if="fp.solicitudes" class="text-xs text-suave">El mínimo va de 0 (hoy) a 365 días; el máximo, mayor que el mínimo y hasta 730. Por ejemplo, un matrimonio de 90 a 400 días.</p>
+        <div v-if="fp.solicitudes" class="space-y-1 text-xs text-suave">
+          <p>Al elegir el sacramento, el pedido muestra los requisitos y el curso que la parroquia configuró para él.</p>
+          <PcIrModulo ruta="/sacramentos/requisitos" texto="Configurar los requisitos" modulo="Sacramentos" />
+        </div>
       </fieldset>
 
       <fieldset class="space-y-3">

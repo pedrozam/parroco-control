@@ -57,6 +57,18 @@
         </div>
       </fieldset>
 
+      <!-- ---------------------------------------------------------------- lo que debe llevar -->
+      <section v-if="clase === 'SACRAMENTO' && preparado" class="space-y-3 rounded-2xl border border-acento/40 bg-acento/5 p-4" aria-label="Qué debe llevar">
+        <h3 class="flex items-center gap-2 font-semibold"><PcIcono nombre="checklist" :tamano="20" class="text-acento" />Para confirmar el pedido</h3>
+        <template v-if="preparado.requisitos.length">
+          <p class="text-sm text-suave">La parroquia confirma y anota el sacramento cuando presente estos requisitos en la oficina:</p>
+          <PcRequisitosLista :requisitos="preparado.requisitos" />
+        </template>
+        <p v-if="preparado.curso" class="flex gap-2 text-sm"><PcIcono nombre="school" :tamano="18" class="mt-0.5 shrink-0 text-acento" />
+          <span>Pide pasar un curso o catequesis: {{ preparado.curso.texto }}<template v-if="preparado.curso.cursos?.length"> Puede reservar su cupo en «Requisitos para los sacramentos».</template></span></p>
+        <p v-if="preparado.indicaciones" class="text-sm whitespace-pre-line text-suave">{{ preparado.indicaciones }}</p>
+      </section>
+
       <!-- ---------------------------------------------------------------- detalles de la intención -->
       <fieldset v-if="clase === 'INTENCION'" class="space-y-4">
         <legend class="mb-1 text-sm font-semibold">{{ grupos.length > 1 ? 'Intenciones' : 'Intención' }}</legend>
@@ -132,6 +144,7 @@ const props = defineProps({
   parroquia: { type: String, default: null },
   pedidos: { type: Object, required: true },
   inicial: { type: String, default: 'SACRAMENTO' },
+  preparacion: { type: Array, default: () => [] }, // requisitos y curso de cada sacramento (web.f_preparacion_publica)
 });
 const emit = defineEmits(['update:modelValue']);
 
@@ -153,6 +166,8 @@ const bs = (v) => `Bs ${Number(v ?? 0).toLocaleString('es-BO', { minimumFraction
 
 const hayAmbos = computed(() => props.pedidos.sacramentos?.length && props.pedidos.intenciones);
 const sacramento = computed(() => props.pedidos.sacramentos?.find((s) => s.id === form.sacramento) ?? null);
+// Requisitos y curso del sacramento elegido, para que el fiel sepa qué llevar.
+const preparado = computed(() => props.preparacion.find((x) => x.id === form.sacramento) ?? null);
 const rango = computed(() => (clase.value === 'INTENCION' ? props.pedidos.intenciones : sacramento.value));
 const domicilio = computed(() => clase.value === 'SACRAMENTO' && form.a_domicilio);
 const misa = computed(() => dia.value?.misas.find((m) => m.id === form.id_misa) ?? null);
