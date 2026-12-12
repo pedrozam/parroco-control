@@ -53,7 +53,7 @@
       </section>
     </template>
 
-    <PcAusenciasClero :id-clero="id" />
+    <PcAgendaClero :id-clero="id" />
 
     <section class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-3">

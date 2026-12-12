@@ -33,3 +33,13 @@ rutas.get('/agenda', async (req, res) => {
   if (!desde || !hasta || hasta < desde) throw new ErrorApi(422, 'Indique un rango de fechas válido');
   res.json({ datos: await enContexto(req.ctx, (c) => filas(c, 'SELECT * FROM misas.f_agenda_global($1, $2)', [desde, hasta])) });
 });
+
+// Su disponibilidad: lo que anota él rige en todas sus parroquias.
+rutas.get('/disponibilidad', async (req, res) => {
+  const [f] = await enContexto(req.ctx, (c) => filas(c, 'SELECT parroquia.f_agenda_clero(NULL) AS datos'));
+  res.json(f.datos ?? { sin_clero: true });
+});
+
+rutas.post('/disponibilidad', async (req, res) => {
+  res.json(await enContexto(req.ctx, (c) => gestionar(c, 'parroquia.p_gestion_agenda', { ...req.body, id_clero: null })));
+});

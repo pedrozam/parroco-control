@@ -34,7 +34,7 @@
 import { computed } from 'vue';
 
 const props = defineProps({ d: { type: Object, required: true } });
-const ICONOS = { MISA: 'church', SACRAMENTO: 'water_drop', CATEQUESIS: 'school', ACTIVIDAD: 'event', GRUPO: 'groups', RESERVA: 'meeting_room', COMUNION: 'volunteer_activism' };
+const ICONOS = { MISA: 'church', SACRAMENTO: 'water_drop', CATEQUESIS: 'school', ACTIVIDAD: 'event', GRUPO: 'groups', RESERVA: 'meeting_room', COMUNION: 'volunteer_activism', AGENDA: 'event_busy' };
 const fila = 'flex min-h-14 items-center gap-3 py-2 text-sm transition hover:bg-hover rounded-lg px-1';
 const dia = (v) => String(v).slice(0, 10);
 const hoy = computed(() => props.d.eventos.filter((e) => dia(e.inicio) === dia(props.d.hoy)));

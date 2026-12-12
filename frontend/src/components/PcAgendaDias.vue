@@ -31,6 +31,6 @@ defineProps({
   mostrarVacios: { type: Boolean, default: false },
 });
 defineEmits(['abrir']);
-const COLORES = { MISA: 'bg-acento', SACRAMENTO: 'bg-alerta', CATEQUESIS: 'bg-info', ACTIVIDAD: 'bg-exito' };
+const COLORES = { MISA: 'bg-acento', SACRAMENTO: 'bg-alerta', CATEQUESIS: 'bg-info', ACTIVIDAD: 'bg-exito', AGENDA: 'bg-peligro' };
 const titulo = (f) => new Date(`${f}T12:00:00`).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long' });
 </script>

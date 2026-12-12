@@ -330,6 +330,15 @@
                   <li v-for="(o, i) in p.oficina" :key="i" class="flex justify-between gap-3 px-3 py-2" :class="esHoy(o.dia) && 'font-semibold text-acento'"><span>{{ o.dia }}</span><span class="tabular-nums">{{ o.desde }} a {{ o.hasta }}</span></li>
                 </ul>
               </div>
+              <div v-if="p.sin_atencion?.length">
+                <h3 class="mb-2 font-semibold">Sin atención del clero</h3>
+                <ul class="divide-y divide-borde rounded-xl border border-borde">
+                  <li v-for="(s, i) in p.sin_atencion" :key="i" class="px-3 py-2">
+                    <span class="block font-medium">{{ s.clero }}</span>
+                    <span class="block text-suave first-letter:uppercase">{{ s.cuando }}{{ s.motivo ? ` · ${s.motivo}` : '' }}</span>
+                  </li>
+                </ul>
+              </div>
               <div v-if="p.redes.length" class="flex flex-wrap gap-2">
                 <a v-for="r in p.redes" :key="r.codigo" :href="r.url" target="_blank" rel="noopener noreferrer"
                    class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-borde px-3 text-sm font-medium transition hover:bg-hover">

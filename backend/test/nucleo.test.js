@@ -7866,29 +7866,178 @@ describe('asignación de celebrantes y ausencias', () => {
     assert.ok(Math.abs(n[padre1] - n[padre2]) <= 1, JSON.stringify(n));
   });
 
-  it('una ausencia libera sus misas, bloquea esos días y tiene límites de fechas', async () => {
-    const m = await llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(3), hora: '19:00', duracion_min: 60, id_templo: templo, id_clero: padre1 });
+  it('un tiempo no disponible bloquea al celebrante y no se guarda sobre lo ya programado', async () => {
+    const programar = (d) => llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, duracion_min: 60, id_templo: templo, ...d });
+    const m = await programar({ fecha: dia(3), hora: '19:00', id_clero: padre1 });
     assert.equal(m.correcto, true, m.notificacion);
-    const aus = (d) => llamar('parroquia.p_gestion_ausencia', { transaccion: 'CREAR_AUSENCIA', id_clero: padre1, motivo: 'Retiro espiritual', ...d });
-    assert.match((await aus({ desde: dia(-1), hasta: dia(5) })).notificacion, /de hoy a un año/);
-    assert.match((await aus({ desde: dia(366), hasta: dia(370) })).notificacion, /de hoy a un año/);
-    assert.match((await aus({ desde: dia(1), hasta: dia(92) })).notificacion, /90 días/);
-    const r = await aus({ desde: dia(1), hasta: dia(10) });
+    const ag = (d) => llamar('parroquia.p_gestion_agenda', { transaccion: 'CREAR_AGENDA', id_clero: padre1, clase: 'NO_DISPONIBLE', titulo: 'Retiro espiritual', repeticion: 'UNA_VEZ', ...d });
+    assert.match((await ag({ desde: dia(-1), hasta: dia(5) })).notificacion, /anterior a hoy/);
+    assert.match((await ag({ desde: dia(5), hasta: dia(1) })).notificacion, /anterior a la de inicio/);
+    assert.match((await ag({ desde: dia(1), hasta: '' })).notificacion, /hasta qué fecha/);
+    const choca = await ag({ desde: dia(1), hasta: dia(10) });
+    assert.equal(choca.correcto, false);
+    assert.match(choca.notificacion, /No se puede guardar: .*una celebración programada \(misa del .* a las 19:00\)/);
+    const re = await llamar('misas.p_gestion_misa', { transaccion: 'EDITAR_MISA', id_misa: m.datoadicional, tipo_misa: comunitaria, fecha: dia(3), hora: '19:00', duracion_min: 60, id_templo: templo, id_clero: padre2 });
+    assert.equal(re.correcto, true, re.notificacion);
+    const r = await ag({ desde: dia(1), hasta: dia(10) });
     assert.equal(r.correcto, true, r.notificacion);
-    assert.match(r.notificacion, /1 misa quedó sin celebrante/);
-    assert.match((await aus({ desde: dia(5), hasta: dia(12) })).notificacion, /se cruza/);
-    await comoDueno();
-    assert.equal((await q('SELECT id_clero FROM misas.misas WHERE id_misa = $1', [m.datoadicional]))[0].id_clero, null);
-    await comoApp(secretaria, a);
-    const otra = await llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(5), hora: '10:00', duracion_min: 60, id_templo: templo, id_clero: padre1 });
-    assert.match(otra.notificacion, /ausente/);
+    assert.match((await programar({ fecha: dia(5), hora: '10:00', id_clero: padre1 })).notificacion, /El celebrante no está disponible del .* \(Retiro espiritual\)/);
     const propuestos = (await q('SELECT id FROM misas.f_proponer_celebrante($1, $2, 60)', [dia(5), '10:00'])).map((x) => x.id);
-    // También se propone al párroco, que queda en el clero al recibir el acceso.
-    assert.ok(!propuestos.includes(padre1) && propuestos.includes(padre2), 'no propone al ausente');
-    const [{ datos }] = await q('SELECT parroquia.f_ausencias_clero($1) datos', [padre1]);
-    assert.equal(datos.ausencias.length, 1);
-    assert.equal((await llamar('parroquia.p_gestion_ausencia', { transaccion: 'ANULAR_AUSENCIA', id: datos.ausencias[0].id })).correcto, true);
-    assert.equal((await llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, fecha: dia(5), hora: '10:00', duracion_min: 60, id_templo: templo, id_clero: padre1 })).correcto, true);
+    assert.ok(!propuestos.includes(padre1) && propuestos.includes(padre2), 'no propone al que no está disponible');
+    const [{ datos }] = await q('SELECT parroquia.f_agenda_clero($1) datos', [padre1]);
+    assert.equal(datos.entradas.length, 1);
+    assert.equal(datos.entradas[0].titulo, 'Retiro espiritual');
+    assert.equal((await llamar('parroquia.p_gestion_agenda', { transaccion: 'ANULAR_AGENDA', id: datos.entradas[0].id })).correcto, true);
+    assert.equal((await programar({ fecha: dia(5), hora: '10:00', id_clero: padre1 })).correcto, true);
+  });
+});
+
+describe('agenda del clero', () => {
+  let admin, a, b, secretaria, parrocoB, padreU, templo, temploB, padre1, padre1B, padre2, comunitaria, sacerdote;
+  const id = async (g, x) => (await q('SELECT id FROM parametricas.f_clasificador($1) WHERE codigo = $2', [g, x]))[0].id;
+  const iso = (d) => d.toLocaleDateString('en-CA');
+  // El próximo día de la semana pedido (1 lunes … 7 domingo), al menos a dos días.
+  const proximo = (dow) => { const d = new Date(); d.setDate(d.getDate() + 2); while (((d.getDay() + 6) % 7) + 1 !== dow) d.setDate(d.getDate() + 1); return iso(d); };
+  const ag = (d) => llamar('parroquia.p_gestion_agenda', { transaccion: 'CREAR_AGENDA', clase: 'NO_DISPONIBLE', titulo: 'Atención en el colegio', ...d });
+  const misa = (d) => llamar('misas.p_gestion_misa', { transaccion: 'PROGRAMAR_MISA', tipo_misa: comunitaria, duracion_min: 60, id_templo: templo, ...d });
+  const cleroDe = async (u, p) => { await comoDueno(); const r = (await q('SELECT id_clero FROM parroquia.clero WHERE id_usuario = $1 AND id_parroquia = $2', [u, p]))[0]?.id_clero; return r; };
+
+  beforeEach(async () => {
+    admin = await usuario('admin.agenda@prueba.bo', 'SUPERADMIN');
+    a = await crearParroquia(admin, 'Parroquia Agenda Uno', 'parroco.agenda1@prueba.bo');
+    b = await crearParroquia(admin, 'Parroquia Agenda Dos', 'parroco.agenda2@prueba.bo');
+    parrocoB = await idPorCorreo('parroco.agenda2@prueba.bo');
+    secretaria = await usuario('sec.agenda@prueba.bo');
+    padreU = await usuario('padre.agenda@prueba.bo');
+    await asignar(secretaria, 'SECRETARIA', a);
+    // El mismo sacerdote celebra en las dos parroquias: queda en el clero de cada una con su usuario.
+    await asignar(padreU, 'VICARIO', a);
+    await asignar(padreU, 'VICARIO', b);
+    padre1 = await cleroDe(padreU, a);
+    padre1B = await cleroDe(padreU, b);
+    assert.ok(padre1 && padre1B, 'el vicario queda en el clero de las dos parroquias');
+    sacerdote = await id('TIPO_CLERO', 'SACERDOTE');
+    comunitaria = await id('TIPO_MISA', 'COMUNITARIA');
+    await comoApp(parrocoB, b);
+    temploB = (await llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo: await id('TIPO_TEMPLO', 'TEMPLO'), nombre: 'Templo Dos' })).datoadicional;
+    await comoApp(secretaria, a);
+    templo = (await llamar('misas.p_gestion_templo', { transaccion: 'CREAR_TEMPLO', tipo: await id('TIPO_TEMPLO', 'TEMPLO'), nombre: 'Templo Uno' })).datoadicional;
+    padre2 = (await llamar('parroquia.p_gestion_clero', { transaccion: 'CREAR_CLERO', tipo: sacerdote, nombres: 'Luis', apellidos: 'Rojas' })).datoadicional;
+  });
+
+  it('se repite cada semana o cada mes, todo el día o de una hora a otra', async () => {
+    assert.match((await ag({ id_clero: padre2, repeticion: 'SEMANAL', desde: iso(new Date()), dias: [] })).notificacion, /días de la semana/);
+    assert.match((await ag({ id_clero: padre2, repeticion: 'MENSUAL_DIA', desde: iso(new Date()), dia_mes: 32 })).notificacion, /del 1 al 31/);
+    assert.match((await ag({ id_clero: padre2, repeticion: 'SEMANAL', desde: iso(new Date()), dias: [2], todo_el_dia: false, hora_desde: '18:00', hora_hasta: '14:00' })).notificacion, /posterior/);
+    const martes = proximo(2);
+    const s = await ag({ id_clero: padre2, repeticion: 'SEMANAL', desde: iso(new Date()), dias: [2], todo_el_dia: false, hora_desde: '14:00', hora_hasta: '18:00' });
+    assert.equal(s.correcto, true, s.notificacion);
+    assert.match((await misa({ fecha: martes, hora: '15:00', id_clero: padre2 })).notificacion, /no está disponible los martes de 14:00 a 18:00 \(Atención en el colegio\)/);
+    assert.match((await misa({ fecha: martes, hora: '13:30', id_clero: padre2 })).notificacion, /no está disponible/, 'una misa de 13:30 a 14:30 se cruza');
+    assert.equal((await misa({ fecha: martes, hora: '10:00', id_clero: padre2 })).correcto, true, 'fuera de ese horario sí');
+    assert.match((await q('SELECT misas.f_choque_sacramento($1, $2, null, $3, $4, 60, null, null) x', [a, padre2, martes, '16:00']))[0].x, /no está disponible/, 'también los sacramentos');
+
+    const y = new Date().getFullYear() + 1;
+    const m1 = await ag({ id_clero: padre2, repeticion: 'MENSUAL_SEMANA', desde: `${y}-01-01`, semana: 1, dia_semana: 1, titulo: 'Reunión del decanato' });
+    const m2 = await ag({ id_clero: padre2, repeticion: 'MENSUAL_DIA', desde: `${y}-01-01`, dia_mes: 31 });
+    const m3 = await ag({ id_clero: padre2, repeticion: 'MENSUAL_SEMANA', desde: `${y}-01-01`, semana: 5, dia_semana: 5 });
+    const libre = await ag({ id_clero: padre2, clase: 'COMPROMISO', titulo: 'Almuerzo con su familia', repeticion: 'SEMANAL', desde: iso(new Date()), dias: [3] });
+    for (const r of [m1, m2, m3, libre]) assert.equal(r.correcto, true, r.notificacion);
+    await comoDueno();
+    const aplica = async (idAg, fecha) => (await q('SELECT parroquia.f_agenda_aplica(a, $2) x FROM parroquia.clero_agenda a WHERE id_agenda = $1', [idAg, fecha]))[0].x;
+    const cuando = async (idAg) => (await q('SELECT parroquia.f_agenda_cuando(a) x FROM parroquia.clero_agenda a WHERE id_agenda = $1', [idAg]))[0].x;
+    // Primer lunes: en el mes que empieza en lunes es el 1; el 8 ya es el segundo.
+    const primerLunes = new Date(y, 0, 1); while (primerLunes.getDay() !== 1) primerLunes.setDate(primerLunes.getDate() + 1);
+    const segundoLunes = new Date(primerLunes); segundoLunes.setDate(segundoLunes.getDate() + 7);
+    assert.equal(await aplica(m1.datoadicional, iso(primerLunes)), true);
+    assert.equal(await aplica(m1.datoadicional, iso(segundoLunes)), false);
+    assert.equal(await cuando(m1.datoadicional), `el primer lunes de cada mes, desde el 01/01/${y}`);
+    // El 31 cae el último día en los meses más cortos.
+    const finFebrero = new Date(y, 2, 0);
+    assert.equal(await aplica(m2.datoadicional, iso(finFebrero)), true);
+    assert.equal(await aplica(m2.datoadicional, `${y}-04-30`), true);
+    assert.equal(await aplica(m2.datoadicional, `${y}-05-30`), false);
+    const ultimoViernes = new Date(y, 6, 31); while (ultimoViernes.getDay() !== 5) ultimoViernes.setDate(ultimoViernes.getDate() - 1);
+    const penultimo = new Date(ultimoViernes); penultimo.setDate(penultimo.getDate() - 7);
+    assert.equal(await aplica(m3.datoadicional, iso(ultimoViernes)), true);
+    assert.equal(await aplica(m3.datoadicional, iso(penultimo)), false);
+    assert.equal(await cuando(m3.datoadicional), `el último viernes de cada mes, desde el 01/01/${y}`);
+    // Un sacramento sólo con fecha choca con lo de todo el día, no con lo de unas horas.
+    assert.match((await q('SELECT parroquia.f_agenda_choque($1, $2, null, null) x', [padre2, iso(primerLunes)]))[0].x, /el primer lunes de cada mes/);
+    assert.equal((await q('SELECT parroquia.f_agenda_choque($1, $2, null, null) x', [padre2, martes]))[0].x, null);
+    // El compromiso que no lo deja no disponible no bloquea.
+    await comoApp(secretaria, a);
+    assert.equal((await misa({ fecha: proximo(3), hora: '12:00', id_clero: padre2 })).correcto, true);
+  });
+
+  it('lo que anota el sacerdote rige en todas sus parroquias y puede ser privado', async () => {
+    const jueves = proximo(4);
+    await comoApp(padreU, a);
+    const r = await ag({ repeticion: 'SEMANAL', desde: iso(new Date()), dias: [4], titulo: 'Clases en el seminario', privado: true });
+    assert.equal(r.correcto, true, r.notificacion);
+    assert.match(r.notificacion, /en ninguna de sus parroquias/);
+    const mia = (await q('SELECT parroquia.f_agenda_clero(null) d'))[0].d;
+    assert.equal(mia.propio, true);
+    assert.equal(mia.entradas[0].titulo, 'Clases en el seminario');
+    assert.equal(mia.entradas[0].personal, true);
+
+    await comoApp(parrocoB, b);
+    const enB = await misa({ fecha: jueves, hora: '19:00', id_templo: temploB, id_clero: padre1B });
+    assert.match(enB.notificacion, /no está disponible los jueves$/, 'en la otra parroquia también, sin el motivo privado');
+
+    await comoApp(secretaria, a);
+    const vista = (await q('SELECT parroquia.f_agenda_clero($1) d', [padre1]))[0].d;
+    assert.equal(vista.entradas[0].titulo, null, 'la secretaría no ve el motivo privado');
+    assert.equal(vista.entradas[0].puede, false);
+    assert.equal((await llamar('parroquia.p_gestion_agenda', { transaccion: 'ANULAR_AGENDA', id: r.datoadicional })).correcto, false, 'sólo el sacerdote quita lo suyo');
+    const cal = (await q('SELECT pastoral.f_calendario($1, $2, null, false) d', [jueves, jueves]))[0].d;
+    const ev = cal.eventos.find((e) => e.tipo === 'AGENDA');
+    assert.equal(ev?.titulo, 'No disponible', 'el calendario lo muestra sin el motivo');
+
+    // Lo que anota la secretaría rige sólo en su parroquia.
+    const viernes = proximo(5);
+    const s = await ag({ id_clero: padre1, repeticion: 'SEMANAL', desde: iso(new Date()), dias: [5], titulo: 'Visita a los enfermos' });
+    assert.equal(s.correcto, true, s.notificacion);
+    assert.match((await misa({ fecha: viernes, hora: '19:00', id_clero: padre1 })).notificacion, /\(Visita a los enfermos\)/);
+    await comoApp(parrocoB, b);
+    assert.equal((await misa({ fecha: viernes, hora: '19:00', id_templo: temploB, id_clero: padre1B })).correcto, true);
+    await comoApp(padreU, a);
+    assert.equal((await q('SELECT parroquia.f_agenda_clero(null) d'))[0].d.entradas.length, 2, 'el sacerdote ve también lo que le anotaron');
+    assert.equal((await llamar('parroquia.p_gestion_agenda', { transaccion: 'ANULAR_AGENDA', id: r.datoadicional })).correcto, true);
+  });
+
+  it('la página no deja pedir una hora sin sacerdote disponible y publica lo marcado', async () => {
+    const miercoles = proximo(3);
+    await comoDueno();
+    const curas = (await q(`SELECT c.id_clero FROM parroquia.clero c JOIN parametricas.par_clasificador t ON t.id_clasificador = c.tipo AND t.codigo IN ('SACERDOTE', 'OBISPO')
+                             WHERE c.id_parroquia = $1 AND c.estado = 'ACTIVO' AND c.origen = 'PROPIO'`, [a])).map((x) => x.id_clero);
+    assert.ok(curas.length >= 2, 'el párroco, el vicario y el padre Luis');
+    const [{ slug }] = await q('SELECT slug FROM web.paginas WHERE id_parroquia = $1', [a]);
+    await comoApp(secretaria, a);
+    const ids = [];
+    for (const c of curas) {
+      const r = await ag({ id_clero: c, repeticion: 'SEMANAL', desde: iso(new Date()), dias: [3], todo_el_dia: false, hora_desde: '09:00', hora_hasta: '12:00', publicar: c === padre2 });
+      assert.equal(r.correcto, true, r.notificacion);
+      ids.push(r.datoadicional);
+    }
+    const disp = async (hora) => {
+      await comoDueno();
+      return (await q('SELECT web.f_disponibilidad($1, $2) d', [slug, { id_templo: templo, fecha: miercoles, hora }]))[0].d;
+    };
+    let d = await disp('10:00');
+    assert.deepEqual(d.ocupado.filter((o) => o.que === 'Sin sacerdote disponible').map((o) => [o.desde, o.hasta]), [['09:00', '12:00']]);
+    assert.deepEqual(d.verificacion, { libre: false, motivo: 'A esa hora no hay un sacerdote disponible' });
+    assert.equal((await disp('13:00')).verificacion.libre, true);
+
+    const w = (await q('SELECT web.f_pagina_publica($1) d', [slug]))[0].d;
+    assert.deepEqual(w.sin_atencion, [{ clero: 'Luis Rojas', cuando: 'los miércoles de 09:00 a 12:00', motivo: 'Atención en el colegio' }]);
+
+    // Con un sacerdote libre, la hora se puede pedir.
+    await comoApp(secretaria, a);
+    assert.equal((await llamar('parroquia.p_gestion_agenda', { transaccion: 'ANULAR_AGENDA', id: ids[0] })).correcto, true);
+    d = await disp('10:00');
+    assert.equal(d.verificacion.libre, true);
+    assert.equal(d.ocupado.filter((o) => o.que === 'Sin sacerdote disponible').length, 0);
   });
 });
 

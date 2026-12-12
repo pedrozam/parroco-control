@@ -82,6 +82,7 @@ const TIPOS = [
   { id: 'SACRAMENTO', nombre: 'Sacramentos', color: 'bg-alerta' },
   { id: 'CATEQUESIS', nombre: 'Catequesis', color: 'bg-info' },
   { id: 'ACTIVIDAD', nombre: 'Actividades', color: 'bg-exito' },
+  { id: 'AGENDA', nombre: 'Agenda del clero', color: 'bg-peligro' },
 ];
 const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 

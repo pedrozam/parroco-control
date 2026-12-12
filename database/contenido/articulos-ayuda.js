@@ -152,6 +152,7 @@ Si no hay internet, la app lo avisa. Lo que guardó para Peregrinaciones sigue d
 
 # Tenga en cuenta
 - Si la hora ya está ocupada por una Misa, otro sacramento u otro pedido, el sistema lo avisa y no deja enviar: elija otra.
+- Tampoco se puede pedir una hora en que ningún sacerdote de la parroquia está disponible: la página la muestra como «Sin sacerdote disponible».
 - La fecha debe respetar la anticipación mínima y máxima que fijó la parroquia.
 - Al elegir el sacramento, la página muestra los requisitos que debe llevar y si pide un curso o catequesis.
 - La solicitud no es una confirmación: la secretaría la revisa, se comunica con usted y la confirma cuando presente los requisitos.`,
@@ -648,7 +649,7 @@ El sistema no deja programar si el celebrante o el templo ya están ocupados a e
     r: 'Asigne celebrantes a mano o automáticamente por disponibilidad y equidad, e invite a sacerdotes externos cuando el clero está ocupado.',
     c: `# Asignación automática
 - En Misas programadas pulse «Asignar celebrantes».
-- El sistema propone a los sacerdotes libres, repartiendo las Misas con equidad y respetando las ausencias del clero.
+- El sistema propone a los sacerdotes libres, repartiendo las Misas con equidad y respetando la agenda de cada sacerdote (los tiempos en que no está disponible).
 - Revise la propuesta y confirme.
 
 # En una Misa
@@ -707,12 +708,39 @@ Lo eliminado queda con su motivo en Configuración › Registros eliminados.`,
     c: `# Mi agenda
 Clero › Mi agenda muestra sus Misas, sacramentos e intenciones de dos semanas en todas las parroquias donde celebra.
 
+# Compromisos y días no disponibles
+En la misma pantalla, en «Mi disponibilidad», anote sus compromisos y los días u horas en que no atiende, una vez o repetidos (por ejemplo, todos los martes). Lo que anota usted rige en todas sus parroquias. Vea «Agenda del sacerdote: compromisos y días no disponibles».
+
 # Colaboraciones
 - En Clero › Colaboraciones verá las invitaciones de otras parroquias: pulse «Aceptar» o «No puedo».
 - «Editar mi ficha» controla cómo aparece en el directorio de sacerdotes.
 
 # Google Calendar y celular
 Pulse «Conectar» en Mi agenda o en Mi cuenta para que sus celebraciones aparezcan en su Google Calendar y en su celular.`,
+  },
+  {
+    m: ['MISAS'], pub: false, perf: [],
+    t: 'Agenda del sacerdote: compromisos y días no disponibles',
+    r: 'Cada sacerdote anota sus compromisos y los días u horas en que no atiende, una vez o repetidos; en ese tiempo no se le asignan Misas ni sacramentos.',
+    c: `# Dónde se anota
+- El sacerdote, con su usuario: Clero › Mi agenda › «Mi disponibilidad».
+- El párroco o la secretaría, por cualquier sacerdote: Clero › Clero, abra la ficha del sacerdote y vaya a «Agenda».
+
+# Qué se anota
+- **No disponible:** días u horas en que no atiende. En ese tiempo no se le asignan Misas ni sacramentos, ni a mano ni de forma automática.
+- **Compromiso:** algo que no es de la parroquia, como una reunión o una visita. Si marca «Me deja no disponible», bloquea igual; si no, solo se ve en el calendario.
+
+# Cuándo
+- **Una vez:** de una fecha a otra.
+- **Cada semana:** los días que elija, por ejemplo todos los martes.
+- **Cada mes:** un día del mes (el 15), o un día de una semana del mes (el primer lunes, el último viernes).
+- Todo el día o de una hora a otra. Las repeticiones pueden tener fecha de fin o seguir sin fin.
+
+# Tenga en cuenta
+- No se puede guardar un tiempo no disponible que choque con Misas o sacramentos ya programados de ese sacerdote. Primero reasígnelos a otro celebrante o cámbielos de fecha.
+- Lo que anota el propio sacerdote rige en todas las parroquias donde celebra; lo que anota la secretaría, solo en esa parroquia.
+- El sacerdote puede marcar lo suyo como **privado**: los demás ven solo «Ocupado».
+- Con «Mostrar en la página», la página de la parroquia lo publica junto al horario de oficina. Cuando ningún sacerdote de la parroquia está disponible, la página no deja pedir esa hora.`,
   },
   {
     m: ['PARROQUIA', 'MISAS'], pub: false, perf: [],
@@ -732,6 +760,7 @@ Cada horario, Misa y sacramento se programa en un templo, y el sistema evita dos
     c: `- Abra Misas e intenciones › Calendario.
 - Elija la vista y use «Anterior», «Hoy» y «Siguiente».
 - Filtre por sacerdote para ver la agenda de uno solo.
+- La capa «Agenda del clero» muestra los compromisos y los tiempos en que cada sacerdote no está disponible. Lo privado se ve como «Ocupado».
 - Pulse una actividad para ver el detalle.
 
 # En su celular

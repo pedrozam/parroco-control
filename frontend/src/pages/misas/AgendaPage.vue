@@ -30,6 +30,8 @@
     </li>
   </ul>
 
+  <div class="mt-8"><PcAgendaClero /></div>
+
   <PcDialog v-model="dialogoGoogle" titulo="Google Calendar y celular" descripcion="Su agenda en Google Calendar o en cualquier calendario">
     <PcGoogleCalendar v-if="dialogoGoogle" :datos="google" @cambio="(g) => (google = g)" />
     <template #pie><PcBoton variante="secundario" @click="dialogoGoogle = false">Cerrar</PcBoton></template>
